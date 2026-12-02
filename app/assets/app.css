@@ -878,3 +878,194 @@ body.light .mapCard { background: #ffffff; }
   border-color: transparent;
   color: #ffffff;
 }
+
+
+/* ============================================================================
+   v7.4 OviMap-Grade Features Styled in Apple / DJI Design Language
+   ============================================================================ */
+.zoom-badge {
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+  border-top: 1px solid var(--glass-hairline);
+  margin-top: 2px;
+  user-select: none;
+}
+
+/* Track Point Inspector Floating Glass Card */
+.trk-info-card {
+  position: fixed;
+  left: 14px;
+  right: 70px;
+  top: calc(var(--safeT) + 64px);
+  z-index: 660;
+  padding: 13px 15px;
+  border-radius: 20px;
+  background: var(--glass-strong-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: var(--blur-lg);
+  -webkit-backdrop-filter: var(--blur-lg);
+  box-shadow: var(--glass-shadow), var(--glass-spec);
+  color: var(--txt);
+}
+body.style-dji .trk-info-card { border-radius: 8px; }
+.trk-info-card.hidden { display: none; }
+.tic-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--glass-hairline);
+}
+.tic-head b {
+  font-size: 14.5px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tic-btns { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.tic-btns button {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-hairline);
+  background: rgba(128, 128, 128, 0.14);
+  color: var(--txt);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.tic-btns button#ticDetail { color: var(--accent); border-color: var(--accent); }
+.tic-body {
+  font-size: 12px;
+  line-height: 1.62;
+  color: var(--txt);
+  font-variant-numeric: tabular-nums;
+}
+.tic-body span { color: var(--dim); }
+
+/* Waypoint Lightweight Floating Quick Pill */
+.wpt-quick-pill {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--safeB) + 124px);
+  z-index: 680;
+  height: 46px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--glass-strong-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: var(--blur-lg);
+  -webkit-backdrop-filter: var(--blur-lg);
+  box-shadow: var(--glass-shadow), var(--glass-spec);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 90vw;
+}
+body.style-dji .wpt-quick-pill { border-radius: 8px; }
+.wpt-quick-pill.hidden { display: none; }
+.wqp-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--txt);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wqp-btn.accent { color: var(--accent); }
+.wqp-name {
+  border: none;
+  background: transparent;
+  color: var(--txt);
+  font-size: 14px;
+  font-weight: 650;
+  padding: 0 12px;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wqp-div { width: 1px; height: 20px; background: var(--glass-hairline); }
+.wqp-close {
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: transparent;
+  color: var(--dim);
+  font-size: 13px;
+}
+
+/* Waypoint 4-Column Circular Action Grid (OviMap-inspired, Apple/DJI styled) */
+.wpt-act-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px 6px;
+  margin: 14px 0 6px;
+  padding: 14px 8px;
+  border-radius: 18px;
+  background: rgba(128, 128, 128, 0.08);
+  border: 1px solid var(--glass-hairline);
+}
+body.style-dji .wpt-act-grid { border-radius: 8px; }
+body.light .wpt-act-grid { background: #ffffff; }
+.wpt-act-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  color: var(--txt);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 0;
+}
+.wpt-act-ico {
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+body.style-dji .wpt-act-ico { border-radius: 8px; }
+.wpt-act-ico svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wpt-act-item.danger { color: var(--danger); }
+.wpt-act-item.danger .wpt-act-ico { background: rgba(255, 69, 58, 0.14); }
+
+/* Waypoint Photo Attachments Strip */
+.wpt-photos {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 0 8px;
+}
+.wpt-photo-thumb {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 1px solid var(--glass-hairline);
+  flex-shrink: 0;
+}

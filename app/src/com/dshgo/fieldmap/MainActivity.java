@@ -497,6 +497,25 @@ public class MainActivity extends Activity implements GpsService.Listener {
 
     // ---- JS 桥 ----
     class Bridge {
+        @JavascriptInterface public void openExternalNav(final String uriStr, final String fallbackUri) {
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uriStr));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                } catch (Throwable e1) {
+                    if (fallbackUri != null && fallbackUri.length() > 0) {
+                        try {
+                            Intent i2 = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(fallbackUri));
+                            i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(i2);
+                            return;
+                        } catch (Throwable ignored) {}
+                    }
+                    toast("未安装对应的地图软件");
+                }
+            }});
+        }
         @JavascriptInterface public void sos(final String phone, final String text) {
             runOnUiThread(new Runnable() { public void run() {
                 try {

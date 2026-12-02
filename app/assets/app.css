@@ -1150,3 +1150,133 @@ body.light .wx-hr-item { background: #ffffff; }
 .wx-hr-item .wh-p { font-size: 10.5px; color: var(--dim); }
 .wx-hr-item .wh-p.wet { color: var(--accent); font-weight: 600; }
 .wx-hr-item .wh-w { font-size: 10px; color: var(--dim); }
+
+/* ============================================================================
+   v7.6 Global Alignment Audit Fix + 2bulu Recording Panel + 3-Source Weather
+   ============================================================================ */
+/* 1. Strict Flex Centering Audit across ALL interactive controls */
+#btnRecord,
+.pill, .pill-seg, .pill-icon, .wx-pill,
+.fab, .zoom-badge,
+.segBtn, .chip, .dataTab, .btn-ghost, .btn-wide, .act,
+.pauseBtn, .dlg-btns button, .move-wpt-btns button, .tic-btns button, #navStop,
+.wqp-btn, .wqp-name, .wqp-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1;
+}
+#btnRecord { min-width: 148px; padding: 0 28px !important; gap: 8px; }
+#btnRecord b { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+#btnRecord .dot { flex-shrink: 0; }
+.btn-ghost, .btn-wide { display: flex; width: 100%; }
+.pill-group .pill-seg { display: flex; }
+
+/* Keep coordChip above recPanel when recording */
+body.rec-active #coordChip { bottom: calc(var(--safeB) + 236px); }
+body.rec-active .leaflet-bottom { bottom: 224px; }
+
+/* 2. Weather Alerts & Minutely Precipitation */
+.wx-head-btns { display: flex; align-items: center; gap: 6px; }
+.wx-alert {
+  padding: 10px 13px; border-radius: 14px; margin-bottom: 10px;
+  background: rgba(255, 69, 58, 0.14); border: 1px solid rgba(255, 69, 58, 0.42);
+  color: var(--danger); display: flex; flex-direction: column; gap: 3px;
+}
+body.light .wx-alert { background: #fff2f0; }
+.wx-alert b { font-size: 13px; font-weight: 700; }
+.wx-alert small { font-size: 11.5px; color: var(--txt); opacity: 0.88; line-height: 1.4; }
+.wx-minutely {
+  padding: 9px 13px; border-radius: 14px; margin-bottom: 10px;
+  background: rgba(41, 151, 255, 0.12); border: 1px solid rgba(41, 151, 255, 0.30);
+  display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--txt);
+}
+.wx-minutely b { flex-shrink: 0; font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--cta-bg); color: #fff; }
+
+/* 3. 2bulu-Inspired Apple Liquid Glass Recording Dashboard */
+.rec-panel {
+  position: fixed; left: 10px; right: 10px; bottom: calc(var(--safeB) + 10px);
+  z-index: 620; border-radius: 28px;
+  padding: 6px 16px 14px;
+  background: var(--glass-strong-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: var(--blur-lg); -webkit-backdrop-filter: var(--blur-lg);
+  box-shadow: var(--glass-shadow), var(--glass-spec);
+  color: var(--txt);
+  transition: transform 0.22s cubic-bezier(.2,.8,.2,1), opacity 0.18s ease;
+}
+.rec-panel.hidden { opacity: 0; pointer-events: none; transform: translateY(28px); }
+.rp-grab-row { display: flex; justify-content: center; padding: 2px 0 6px; cursor: pointer; }
+.rp-grab { width: 38px; height: 4px; border-radius: 999px; background: var(--glass-hairline); }
+
+.rp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.rp-status { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rp-dot { width: 9px; height: 9px; border-radius: 999px; background: #30d158; box-shadow: 0 0 10px rgba(48, 209, 88, 0.7); flex-shrink: 0; animation: pulseDot 1.6s infinite; }
+.rec-panel.is-paused .rp-dot { background: var(--warn); box-shadow: none; animation: none; }
+@keyframes pulseDot { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.85); } }
+.rp-status b { font-size: 16px; font-weight: 700; letter-spacing: -0.2px; color: var(--txt); }
+.rp-alt-chip, .rp-hr-chip {
+  font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px;
+  background: rgba(128, 128, 128, 0.14); color: var(--dim); font-variant-numeric: tabular-nums;
+}
+.rp-hr-chip { color: var(--danger); background: rgba(255, 69, 58, 0.14); }
+.rp-fold-btn {
+  width: 30px; height: 30px; border-radius: 999px; border: none;
+  background: rgba(128, 128, 128, 0.14); color: var(--txt);
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: transform 0.2s ease;
+}
+.rec-panel.collapsed .rp-fold-btn { transform: rotate(180deg); }
+.rec-panel.collapsed .rp-actions { display: none !important; }
+.rec-panel.collapsed .rp-metrics { margin-bottom: 0; padding-bottom: 2px; }
+
+.rp-metrics {
+  display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 6px;
+  padding: 6px 0 14px; border-bottom: 1px solid var(--glass-hairline);
+  margin-bottom: 12px;
+}
+.rp-stat { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; }
+.rp-stat b {
+  font-size: 20px; font-weight: 700; color: var(--txt);
+  font-variant-numeric: tabular-nums; letter-spacing: -0.4px; line-height: 1.05;
+}
+.rp-stat.hero b { font-size: 30px; color: #30d158; letter-spacing: -0.8px; }
+body.light .rp-stat.hero b { color: #0071e3; }
+.rec-panel.is-paused .rp-stat.hero b { color: var(--warn); }
+.rp-stat small { font-size: 11px; color: var(--dim); font-weight: 500; }
+
+.rp-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.rp-actions.hidden { display: none !important; }
+.rp-act {
+  border: none; background: transparent; color: var(--txt); padding: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.rp-act em { font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--dim); line-height: 1; }
+.rp-ico {
+  width: 52px; height: 52px; border-radius: 999px; position: relative;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(128, 128, 128, 0.16); color: var(--txt);
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+body.light .rp-ico { background: rgba(0, 0, 0, 0.06); }
+.rp-act:active .rp-ico { transform: scale(0.93); }
+.rp-ico.cam { background: #30d158; color: #ffffff; box-shadow: 0 6px 16px rgba(48, 209, 88, 0.34); }
+.rp-ico.resume { background: #30d158; color: #ffffff; box-shadow: 0 6px 16px rgba(48, 209, 88, 0.34); }
+.rp-ico.stop { background: var(--danger); color: #ffffff; box-shadow: 0 6px 16px rgba(255, 69, 58, 0.34); }
+
+/* Hold-to-Pause Circular SVG Progress Ring (800ms fill) */
+.rp-ico.hold { width: 56px; height: 56px; background: rgba(255, 159, 10, 0.14); color: var(--warn); }
+.hold-ring { position: absolute; inset: 0; transform: rotate(-90deg); pointer-events: none; }
+.hold-bg { fill: none; stroke: rgba(255, 159, 10, 0.22); stroke-width: 3; }
+.hold-fg {
+  fill: none; stroke: var(--warn); stroke-width: 3.4; stroke-linecap: round;
+  stroke-dasharray: 157.08; stroke-dashoffset: 157.08;
+  transition: stroke-dashoffset 0.12s ease-out;
+}
+.rp-act.holding .hold-fg {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.8s linear;
+}
+.rp-act.holding .rp-ico.hold { transform: scale(0.94); }

@@ -31,13 +31,11 @@ jobs:
       - name: Rename APK
         run: |
           mkdir -p release_out
-          VER=$(grep -oE "versionName '[^']+'" app/build.gradle | head -1 | cut -d"'" -f2)
-          cp app/build/outputs/apk/debug/app-debug.apk "release_out/FieldMap-v${VER}-Apple-Glass.apk"
-          ls -la release_out
+          cp app/build/outputs/apk/debug/app-debug.apk release_out/FieldMap-v7.4-Apple-DJI.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FieldMap-APK
-          path: release_out/*.apk
+          name: FieldMap-v7.4-APK
+          path: release_out/FieldMap-v7.4-Apple-DJI.apk
           retention-days: 30

@@ -28,7 +28,7 @@
   </div>
 </div>
 
-<!-- Top Lightweight Read-Only Bar: Weather Micro-Pill | Dynamic Island | Settings -->
+<!-- Top Bar: Weather Micro-Pill | Dynamic Island | Fused (Data | Settings) -->
 <header id="topbar">
   <button class="pill wx-pill" id="btnWeather" aria-label="专业天气">
     <span class="ico" id="wxPillIco"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></span>
@@ -41,12 +41,18 @@
       <span id="tSub">高德卫星</span>
     </div>
   </div>
-  <button class="pill pill-icon" id="btnSettings" aria-label="设置">
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.56V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.7 15a1.7 1.7 0 0 0-1.56-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.7 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.1a1.7 1.7 0 0 0 1.56 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-  </button>
+  <div class="pill-group">
+    <button class="pill-seg" id="btnData" aria-label="我的数据">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+    </button>
+    <span class="pill-div"></span>
+    <button class="pill-seg" id="btnSettings" aria-label="设置">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.56V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.7 15a1.7 1.7 0 0 0-1.56-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.7 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.1a1.7 1.7 0 0 0 1.56 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </div>
 </header>
 
-<!-- Right Vertical Map Control Bar (Ergonomic Thumb Zone) -->
+<!-- Right Vertical Map Control Bar: Compass | Zoom | Layers | Tools | Locate | Import -->
 <div id="rightStack">
   <div class="fab compass" id="compassBox">
     <div class="rose">
@@ -57,6 +63,9 @@
   <div class="zoom-badge" id="zoomBadge" title="当前缩放级别">14.0</div>
   <button class="fab" id="btnLayers" aria-label="底图与叠加层">
     <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>
+  </button>
+  <button class="fab" id="btnTools" aria-label="户外工具箱">
+    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/></svg>
   </button>
   <button class="fab" id="btnLocate" aria-label="定位">
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>
@@ -107,6 +116,7 @@
   <button id="navStop">结束</button>
 </div>
 
+<!-- Legacy HUD kept hidden when recPanel is active for compatibility -->
 <div id="hud" class="hidden">
   <div class="hud-row"><span id="hudDist">0.00</span><small>公里</small></div>
   <div class="hud-row"><span id="hudTime">00:00</span><small>用时</small></div>
@@ -116,13 +126,9 @@
 
 <div id="coordChip"></div>
 
-<!-- Bottom One-Handed Ergonomic Floating Dock: Data | Record | Tools -->
+<!-- Idle Bottom Bar: Single Centered Start Record Pill -->
 <div id="bottomBar">
-  <div class="recRow dock">
-    <button id="btnData" class="dockBtn" aria-label="我的数据">
-      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
-      <span>数据</span>
-    </button>
+  <div class="recRow">
     <button id="btnPause" class="pauseBtn hidden" aria-label="暂停">
       <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
         <rect x="7" y="5.5" width="3.6" height="13" rx="1.6"/>
@@ -130,9 +136,81 @@
       </svg>
     </button>
     <button id="btnRecord" class="rec"><span class="dot"></span><b>开始记录</b></button>
-    <button id="btnTools" class="dockBtn" aria-label="户外工具箱">
-      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
-      <span>工具</span>
+  </div>
+</div>
+
+<!-- 2bulu-Inspired Apple Liquid Glass Recording Dashboard (Shown when Recording / Paused) -->
+<div id="recPanel" class="rec-panel hidden">
+  <div class="rp-grab-row" id="rpToggle" aria-label="展开或收起记录面板">
+    <span class="rp-grab"></span>
+  </div>
+  <div class="rp-head">
+    <div class="rp-status">
+      <i class="rp-dot" id="rpDot"></i>
+      <b id="rpStateTxt">徒步记录中</b>
+      <span class="rp-alt-chip" id="rpAltChip">海拔 —</span>
+      <span class="rp-hr-chip hidden" id="rpHrChip">— bpm</span>
+    </div>
+    <button class="rp-fold-btn" id="rpFoldBtn" aria-label="收起或展开">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+  </div>
+
+  <div class="rp-metrics">
+    <div class="rp-stat">
+      <b id="rpPace">--'--''</b>
+      <small>平均配速</small>
+    </div>
+    <div class="rp-stat hero">
+      <b id="rpDist">0.00</b>
+      <small>里程(公里)</small>
+    </div>
+    <div class="rp-stat">
+      <b id="rpTime">00:00:00</b>
+      <small>运动耗时</small>
+    </div>
+  </div>
+
+  <!-- Action Row: Recording State (Hold-to-Pause prevents accidental taps) -->
+  <div class="rp-actions" id="rpActsRec">
+    <button class="rp-act" id="rpWpt">
+      <span class="rp-ico"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 1 1 13 0c0 5.2-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.2"/></svg></span>
+      <em>打点</em>
+    </button>
+    <button class="rp-act primary" id="rpPhoto">
+      <span class="rp-ico cam"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5h2.6l1.4-2h8l1.4 2H20a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.4"/></svg></span>
+      <em>拍摄</em>
+    </button>
+    <button class="rp-act" id="rpTools">
+      <span class="rp-ico"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/></svg></span>
+      <em>工具</em>
+    </button>
+    <button class="rp-act hold-pause" id="rpHoldPause">
+      <span class="rp-ico hold">
+        <svg class="hold-ring" viewBox="0 0 56 56" width="56" height="56"><circle class="hold-bg" cx="28" cy="28" r="25"/><circle class="hold-fg" cx="28" cy="28" r="25"/></svg>
+        <svg class="hold-glyph" viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><rect x="7" y="5.5" width="3.6" height="13" rx="1.6"/><rect x="13.4" y="5.5" width="3.6" height="13" rx="1.6"/></svg>
+      </span>
+      <em>长按暂停</em>
+    </button>
+  </div>
+
+  <!-- Action Row: Paused State (Matches 2bulu Paused Layout: Settings | Resume | Stop | Photo) -->
+  <div class="rp-actions hidden" id="rpActsPaused">
+    <button class="rp-act" id="rpSet">
+      <span class="rp-ico"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.56V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.7 15a1.7 1.7 0 0 0-1.56-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.7 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.1a1.7 1.7 0 0 0 1.56 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>
+      <em>设置</em>
+    </button>
+    <button class="rp-act" id="rpResume">
+      <span class="rp-ico resume"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M8 5.5l11 6.5-11 6.5z"/></svg></span>
+      <em>继续</em>
+    </button>
+    <button class="rp-act" id="rpStop">
+      <span class="rp-ico stop"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
+      <em>结束</em>
+    </button>
+    <button class="rp-act" id="rpPhoto2">
+      <span class="rp-ico cam"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5h2.6l1.4-2h8l1.4 2H20a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.4"/></svg></span>
+      <em>拍摄</em>
     </button>
   </div>
 </div>

@@ -386,11 +386,12 @@
     if (S.rec.layer) S.map.removeLayer(S.rec.layer);
     S.rec = null;
     S.hrLast = null;
-    $('btnPhoto').classList.add('hidden');
-    $('btnPause').classList.add('hidden');
+    if ($('btnPhoto')) $('btnPhoto').classList.add('hidden');
+    if ($('btnPause')) $('btnPause').classList.add('hidden');
     $('btnRecord').classList.remove('recording', 'paused');
     $('btnRecord').querySelector('b').textContent = '开始记录';
     $('hud').classList.add('hidden');
+    showRecPanel(false);
     if (!pts.length) { toast('这段记录几乎没有移动，未保存'); return; }
     var t = {
       id: 't' + Date.now(), name: '轨迹 ' + fmtNow(), created: startedAt,
@@ -443,12 +444,12 @@
     S.lastT = 0;
     S.lastSpokenKm = 0;
     S.sessionId = 's' + Date.now();
-    $('btnPhoto').classList.remove('hidden');
-    $('btnPause').classList.remove('hidden');
-    setPauseIcon(false);
+    if ($('btnPhoto')) $('btnPhoto').classList.add('hidden');
+    if ($('btnPause')) $('btnPause').classList.add('hidden');
     $('btnRecord').classList.add('recording');
     $('btnRecord').querySelector('b').textContent = '记录中';
-    $('hud').classList.remove('hidden');
+    $('hud').classList.add('hidden');
+    showRecPanel(true);
     S.follow = true; $('btnLocate').classList.add('on');
     if (NATIVE) { N.startTrack(); } else { startWatch(); }
     if (S.hr.addr && !S.hr.on && NATIVE) N.hrConnect(S.hr.addr);
@@ -568,10 +569,61 @@
     }, 1000);
   }
 
+  function fmtHms(ms) {
+    var s = Math.max(0, Math.floor((ms || 0) / 1000));
+    var h = Math.floor(s / 3600);
+    var m = Math.floor((s % 3600) / 60);
+    var sec = s % 60;
+    var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+    return pad(h) + ':' + pad(m) + ':' + pad(sec);
+  }
+  function fmtPace(distM, ms) {
+    if (!distM || distM < 50 || !ms || ms < 5000) return "--'--''";
+    var secPerKm = (ms / 1000) / (distM / 1000);
+    if (secPerKm > 5999 || !isFinite(secPerKm)) return "--'--''";
+    var m = Math.floor(secPerKm / 60);
+    var s = Math.round(secPerKm % 60);
+    if (s === 60) { m++; s = 0; }
+    return m + "'" + (s < 10 ? '0' + s : s) + "''";
+  }
+  function showRecPanel(show) {
+    var rp = $('recPanel'), bb = $('bottomBar');
+    if (rp) rp.classList.toggle('hidden', !show);
+    if (bb) bb.classList.toggle('hidden', !!show);
+    document.body.classList.toggle('rec-active', !!show);
+    if (show) syncRecPanelState();
+  }
+  function syncRecPanelState() {
+    if (!S.rec) return;
+    var paused = !!S.rec.paused;
+    var rp = $('recPanel');
+    if (rp) rp.classList.toggle('is-paused', paused);
+    if ($('rpStateTxt')) $('rpStateTxt').textContent = paused ? '徒步暂停中' : '徒步记录中';
+    if ($('rpActsRec')) $('rpActsRec').classList.toggle('hidden', paused);
+    if ($('rpActsPaused')) $('rpActsPaused').classList.toggle('hidden', !paused);
+    updateHud();
+  }
   function updateHud() {
     if (!S.rec) return;
-    $('hudDist').textContent = Geo.fmtKm(Geo.trackDist(S.rec.points));
-    if (!S.rec.paused) $('hudTime').textContent = Geo.fmtDur(activeMs());
+    var distM = Geo.trackDist(S.rec.points);
+    var ms = activeMs();
+    var kmTxt = Geo.fmtKm(distM);
+    if ($('hudDist')) $('hudDist').textContent = kmTxt;
+    if (!S.rec.paused && $('hudTime')) $('hudTime').textContent = Geo.fmtDur(ms);
+    if ($('rpDist')) $('rpDist').textContent = kmTxt;
+    if ($('rpTime')) $('rpTime').textContent = fmtHms(ms);
+    if ($('rpPace')) $('rpPace').textContent = fmtPace(distM, ms);
+    var altTxt = ($('hudAlt') && $('hudAlt').textContent) ? $('hudAlt').textContent : '—';
+    if ($('rpAltChip')) $('rpAltChip').textContent = '海拔 ' + altTxt;
+    var hrChip = $('rpHrChip');
+    if (hrChip) {
+      if (S.hr && S.hr.on && S.hr.bpm) {
+        hrChip.textContent = S.hr.bpm + ' bpm';
+        hrChip.classList.remove('hidden');
+      } else {
+        hrChip.classList.add('hidden');
+      }
+    }
   }
 
   function setPauseIcon(paused) {
@@ -591,22 +643,26 @@
   }
 
   function pauseRec(showPanel) {
+    if (!S.rec) return;
     setPauseIcon(true);
     S.rec.paused = true;
     S.rec.pausedAt = Date.now();
     $('btnRecord').classList.remove('recording'); $('btnRecord').classList.add('paused');
     $('btnRecord').querySelector('b').textContent = '已暂停';
     if (NATIVE) N.pauseTrack(); else { if (S.watchId != null) { navigator.geolocation.clearWatch(S.watchId); S.watchId = null; } }
-    if (showPanel !== false) renderRecSheet();
+    syncRecPanelState();
+    if (showPanel === true) renderRecSheet();
   }
   function resumeRec(showPanel) {
+    if (!S.rec) return;
     setPauseIcon(false);
     S.rec.paused = false;
     if (S.rec.pausedAt) { S.rec.pausedTotal += Date.now() - S.rec.pausedAt; S.rec.pausedAt = 0; }
     $('btnRecord').classList.remove('paused'); $('btnRecord').classList.add('recording');
     $('btnRecord').querySelector('b').textContent = '记录中';
     if (NATIVE) N.resumeTrack(); else startWatch();
-    if (showPanel !== false) renderRecSheet();
+    syncRecPanelState();
+    if (showPanel === true) renderRecSheet();
   }
 
   function stopRec(save) {
@@ -932,11 +988,26 @@
     closeSheet();
   };
 
+  function getWxProvider() {
+    var p = localStorage.getItem('wx_provider') || 'openmeteo';
+    if (p !== 'qweather' && p !== 'caiyun') p = 'openmeteo';
+    return p;
+  }
+  function wxProviderLabel(p) {
+    if (p === 'qweather') return '和风天气（国内源）';
+    if (p === 'caiyun') return '彩云天气（国内源）';
+    return 'Open-Meteo（默认免Key）';
+  }
+
   function renderSettings() {
     SHEET_RENDER = renderSettings;
     var isLight = document.body.classList.contains('light');
     var demCnt = (NATIVE && typeof N.demCount === 'function') ? N.demCount() : 0;
     var tdtTk = (localStorage.getItem('tdt_tk') || '').trim();
+    var wxProv = getWxProvider();
+    var qwKey = (localStorage.getItem('qweather_key') || '').trim();
+    var qwHost = (localStorage.getItem('qweather_host') || '').trim();
+    var cyTok = (localStorage.getItem('caiyun_token') || '').trim();
 
     var h = '<h3>设置</h3>';
     h += '<div class="section">外观与显示</div>';
@@ -949,6 +1020,15 @@
     h += '<div class="row" id="stLang"><div class="grow"><b>' +
       (S.lang === 'en' ? 'English' : '中文') + '</b><small>界面语言 / Language</small></div>' +
       '<span class="chev">切换</span></div>';
+
+    h += '<div class="section">气象数据源</div>';
+    h += '<div class="row" id="stWxProv"><div class="grow"><b>当前天气源：' + wxProviderLabel(wxProv) + '</b><small>点击在 Open-Meteo / 和风天气 / 彩云天气 间切换</small></div><span class="chev">切换</span></div>';
+    h += '<div class="row" id="stQWeather"><div class="grow"><b>和风天气 Key 与域名</b><small>' +
+      (qwKey ? ('已配置 Key · ' + qwKey.slice(0, 6) + '***' + (qwHost ? (' · ' + qwHost) : '')) : '未配置（每月 5 万次免费 · 支持灾害预警与分钟降水）') +
+      '</small></div><span class="chev">›</span></div>';
+    h += '<div class="row" id="stCaiyun"><div class="grow"><b>彩云天气 Token</b><small>' +
+      (cyTok ? ('已配置 · ' + cyTok.slice(0, 6) + '***') : '未配置（支持国内 2 小时分钟级降雨与灾害预警）') +
+      '</small></div><span class="chev">›</span></div>';
 
     h += '<div class="section">离线与图源</div>';
     h += '<div class="row" id="stTiles"><div class="grow"><b>离线瓦片</b><small id="stTileInfo">' +
@@ -972,7 +1052,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片缩略图打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">户外地图 · 版本 7.5 · Apple Liquid Glass</div>';
+    h += '<div class="aboutLine">户外地图 · 版本 7.6 · Apple Liquid Glass</div>';
 
     openSheet(h);
     S.inDetail = null;
@@ -986,6 +1066,49 @@
     });
     on('stCoord', function () { COORD_FMT = COORD_FMT === 0 ? 1 : 0; updateCoord(); renderSettings(); });
     on('stLang', function () { setLang(S.lang === 'en' ? 'zh' : 'en'); });
+    on('stWxProv', function () {
+      var order = ['openmeteo', 'qweather', 'caiyun'];
+      var next = order[(order.indexOf(getWxProvider()) + 1) % order.length];
+      localStorage.setItem('wx_provider', next);
+      S_WX_CACHE = null;
+      toast('天气源已切换：' + wxProviderLabel(next));
+      refreshWeatherPill(true);
+      renderSettings();
+    });
+    on('stQWeather', function () {
+      var curK = (localStorage.getItem('qweather_key') || '').trim();
+      var curH = (localStorage.getItem('qweather_host') || 'devapi.qweather.com').trim();
+      promptDialog({ title: '和风天气 API Key', msg: '在 dev.qweather.com 控制台创建项目获取 API Key', value: curK, placeholder: '粘贴和风 API Key', ok: '下一步' })
+        .then(function (k) {
+          if (k == null) return;
+          localStorage.setItem('qweather_key', k.trim());
+          return promptDialog({ title: '和风专属 API 域名（可选）', msg: '和风新控制台提供专属域名（如 xxx.qweatherapi.com），留空则使用 devapi.qweather.com', value: curH, placeholder: 'devapi.qweather.com', ok: '保存' })
+            .then(function (host) {
+              if (host != null) {
+                var cleanH = host.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+                localStorage.setItem('qweather_host', cleanH || 'devapi.qweather.com');
+              }
+              if (k.trim()) localStorage.setItem('wx_provider', 'qweather');
+              S_WX_CACHE = null;
+              toast(k.trim() ? '和风天气已配置并启用' : '已清除和风 Key');
+              refreshWeatherPill(true);
+              renderSettings();
+            });
+        });
+    });
+    on('stCaiyun', function () {
+      var cur = (localStorage.getItem('caiyun_token') || '').trim();
+      promptDialog({ title: '彩云天气 API Token', msg: '在 caiyunapp.com 开放平台申请个人 Token', value: cur, placeholder: '粘贴彩云 Token', ok: '保存' })
+        .then(function (val) {
+          if (val == null) return;
+          localStorage.setItem('caiyun_token', val.trim());
+          if (val.trim()) localStorage.setItem('wx_provider', 'caiyun');
+          S_WX_CACHE = null;
+          toast(val.trim() ? '彩云天气已配置并启用' : '已清除彩云 Token');
+          refreshWeatherPill(true);
+          renderSettings();
+        });
+    });
     on('stTiles', function () { renderTiles(); });
     on('stSeg', function () { manageSegments(); });
     on('stDem', function () {
@@ -1030,7 +1153,6 @@
     });
   }
 
-  /* ---------- 户外工具箱（大触控卡片，适配单手与戴手套） ---------- */
   function renderToolbox() {
     SHEET_RENDER = renderToolbox;
     S.inDetail = null;
@@ -1057,9 +1179,9 @@
     });
     on('tlHR', function () { renderHR(); });
     on('tlSos', function () { sendSOS(); });
-    if (S_WX_CACHE && S_WX_CACHE.cur) {
+    if (S_WX_CACHE && S_WX_CACHE.data) {
       var ws = $('tlWxSub');
-      if (ws) ws.textContent = Math.round(S_WX_CACHE.cur.temperature_2m) + '°C · ' + wxName(S_WX_CACHE.cur.weather_code);
+      if (ws) ws.textContent = S_WX_CACHE.data.temp + '°C · ' + S_WX_CACHE.data.desc;
     }
     DB.getMeta('sosPhone').then(function (v) {
       var el = $('tlSosSub');
@@ -1099,9 +1221,10 @@
     });
   }
 
-  /* ---------- 专业户外天气（Open-Meteo + 主界面微胶囊） ---------- */
+  /* ---------- 专业户外天气（三源：Open-Meteo / 和风天气 / 彩云天气） ---------- */
   var S_WX_CACHE = null;
   function wxName(code) {
+    if (typeof code === 'string') return code;
     var names = {
       0: '晴', 1: '晴间多云', 2: '多云', 3: '阴', 45: '雾', 48: '冻雾',
       51: '毛毛雨', 53: '小雨', 55: '中雨', 56: '冻毛毛雨', 57: '冻雨',
@@ -1112,31 +1235,62 @@
     };
     return names[code] || ('天气 ' + code);
   }
-  function wxSvg(code, sz) {
+  function wxKindFromText(text) {
+    var t = String(text || '');
+    if (/雷|雹/.test(t)) return 'storm';
+    if (/雪|冰/.test(t)) return 'snow';
+    if (/雨/.test(t)) return 'rain';
+    if (/雾|霾|沙|尘/.test(t)) return 'fog';
+    if (/晴/.test(t) && !/阴/.test(t)) return 'sun';
+    return 'cloud';
+  }
+  function wxSvgByKind(kind, sz) {
     var s = sz || 18;
-    if (code === 0 || code === 1) {
+    if (kind === 'sun') {
       return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>';
     }
-    if (code >= 95) {
+    if (kind === 'storm') {
       return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 15.5A4.5 4.5 0 0 0 18 7h-1.2A7 7 0 1 0 4 14.3"/><polyline points="13 11 9 17 15 17 11 23"/></svg>';
     }
-    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+    if (kind === 'rain') {
       return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 4 14.9"/><line x1="8" y1="19" x2="8" y2="22"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="16" y1="19" x2="16" y2="22"/></svg>';
     }
-    if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
+    if (kind === 'snow') {
       return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 4 14.9"/><circle cx="8" cy="19" r="1"/><circle cx="12" cy="21" r="1"/><circle cx="16" cy="19" r="1"/></svg>';
     }
-    if (code === 45 || code === 48) {
+    if (kind === 'fog') {
       return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16M3 14h18M6 18h12"/></svg>';
     }
     return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>';
   }
+  function wxSvg(codeOrText, sz) {
+    if (typeof codeOrText === 'string') return wxSvgByKind(wxKindFromText(codeOrText), sz);
+    var c = Number(codeOrText);
+    if (c === 0 || c === 1) return wxSvgByKind('sun', sz);
+    if (c >= 95) return wxSvgByKind('storm', sz);
+    if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) return wxSvgByKind('rain', sz);
+    if ((c >= 71 && c <= 77) || c === 85 || c === 86) return wxSvgByKind('snow', sz);
+    if (c === 45 || c === 48) return wxSvgByKind('fog', sz);
+    return wxSvgByKind('cloud', sz);
+  }
   function windDirLabel(deg) {
+    if (typeof deg === 'string' && deg) return deg;
     if (deg == null || isNaN(deg)) return '—';
     var dirs = ['北风', '东北风', '东风', '东南风', '南风', '西南风', '西风', '西北风'];
     return dirs[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
   }
-  function fetchOpenMeteo(lat, lon) {
+  function caiyunSkyconName(sc) {
+    var m = {
+      CLEAR_DAY: '晴', CLEAR_NIGHT: '晴', PARTLY_CLOUDY_DAY: '多云', PARTLY_CLOUDY_NIGHT: '多云',
+      CLOUDY: '阴', LIGHT_HAZE: '轻度雾霾', MODERATE_HAZE: '中度雾霾', HEAVY_HAZE: '重度雾霾',
+      LIGHT_RAIN: '小雨', MODERATE_RAIN: '中雨', HEAVY_RAIN: '大雨', STORM_RAIN: '暴雨',
+      FOG: '雾', LIGHT_SNOW: '小雪', MODERATE_SNOW: '中雪', HEAVY_SNOW: '大雪', STORM_SNOW: '暴雪',
+      DUST: '浮尘', SAND: '沙尘', WIND: '大风'
+    };
+    return m[sc] || sc || '多云';
+  }
+
+  function fetchOpenMeteoNorm(lat, lon) {
     var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat.toFixed(4) +
       '&longitude=' + lon.toFixed(4) +
       '&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index' +
@@ -1147,16 +1301,178 @@
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     }).then(function (j) {
-      S_WX_CACHE = { lat: lat, lon: lon, ts: Date.now(), cur: j.current || {}, hourly: j.hourly || {}, daily: j.daily || {}, raw: j };
-      updateWeatherPill(S_WX_CACHE.cur);
-      return S_WX_CACHE;
+      var cur = j.current || {}, daily = j.daily || {}, hourly = j.hourly || {};
+      var times = hourly.time || [], curIso = (cur.time || '').slice(0, 13), startIdx = 0;
+      for (var k = 0; k < times.length; k++) { if (times[k].slice(0, 13) >= curIso) { startIdx = k; break; } }
+      var hrs = [];
+      for (var i = startIdx; i < Math.min(times.length, startIdx + 24); i++) {
+        hrs.push({
+          label: i === startIdx ? '现在' : times[i].slice(11, 16),
+          icon: wxName(hourly.weather_code ? hourly.weather_code[i] : 0),
+          temp: hourly.temperature_2m ? Math.round(hourly.temperature_2m[i]) : '—',
+          pop: hourly.precipitation_probability ? Math.round(hourly.precipitation_probability[i] || 0) : 0,
+          wind: hourly.wind_speed_10m ? Math.round(hourly.wind_speed_10m[i] || 0) : 0
+        });
+      }
+      return {
+        provider: 'Open-Meteo',
+        temp: cur.temperature_2m != null ? Math.round(cur.temperature_2m) : '—',
+        feelsLike: cur.apparent_temperature != null ? Math.round(cur.apparent_temperature) : '—',
+        desc: wxName(cur.weather_code),
+        tempMax: (daily.temperature_2m_max && daily.temperature_2m_max[0] != null) ? Math.round(daily.temperature_2m_max[0]) : '—',
+        tempMin: (daily.temperature_2m_min && daily.temperature_2m_min[0] != null) ? Math.round(daily.temperature_2m_min[0]) : '—',
+        sunrise: (daily.sunrise && daily.sunrise[0]) ? daily.sunrise[0].slice(11, 16) : '—',
+        sunset: (daily.sunset && daily.sunset[0]) ? daily.sunset[0].slice(11, 16) : '—',
+        windSpeed: cur.wind_speed_10m != null ? Math.round(cur.wind_speed_10m) : '—',
+        windGust: cur.wind_gusts_10m != null ? Math.round(cur.wind_gusts_10m) : '—',
+        windDir: windDirLabel(cur.wind_direction_10m),
+        precip: cur.precipitation != null ? Number(cur.precipitation).toFixed(1) : '0.0',
+        popMax: (daily.precipitation_probability_max && daily.precipitation_probability_max[0] != null) ? Math.round(daily.precipitation_probability_max[0]) : '—',
+        pressure: cur.surface_pressure != null ? Math.round(cur.surface_pressure) : '—',
+        humidity: cur.relative_humidity_2m != null ? Math.round(cur.relative_humidity_2m) : '—',
+        uvNow: cur.uv_index != null ? Number(cur.uv_index).toFixed(1) : '—',
+        uvMax: (daily.uv_index_max && daily.uv_index_max[0] != null) ? Number(daily.uv_index_max[0]).toFixed(1) : '—',
+        cloud: cur.cloud_cover != null ? Math.round(cur.cloud_cover) : '—',
+        minutely: '',
+        alerts: [],
+        hourly: hrs
+      };
     });
   }
-  function updateWeatherPill(cur) {
-    if (!cur || cur.temperature_2m == null) return;
+
+  function fetchQWeatherNorm(lat, lon) {
+    var key = (localStorage.getItem('qweather_key') || '').trim();
+    if (!key) { toast('未配置和风 Key，已自动回退 Open-Meteo'); return fetchOpenMeteoNorm(lat, lon); }
+    var host = (localStorage.getItem('qweather_host') || 'devapi.qweather.com').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+    var loc = lon.toFixed(2) + ',' + lat.toFixed(2);
+    var q = '?location=' + encodeURIComponent(loc) + '&key=' + encodeURIComponent(key) + '&lang=zh';
+    var getJson = function (path) {
+      return fetch('https://' + host + path + q).then(function (r) { return r.json(); }).catch(function () { return null; });
+    };
+    return Promise.all([
+      getJson('/v7/weather/now'),
+      getJson('/v7/weather/24h'),
+      getJson('/v7/weather/3d'),
+      getJson('/v7/warning/now'),
+      getJson('/v7/minutely/5m')
+    ]).then(function (res) {
+      var nowJ = res[0], h24J = res[1], d3J = res[2], warnJ = res[3], minJ = res[4];
+      if (!nowJ || nowJ.code !== '200' || !nowJ.now) throw new Error('QWeather ' + (nowJ ? nowJ.code : 'err'));
+      var n = nowJ.now;
+      var d0 = (d3J && d3J.daily && d3J.daily[0]) ? d3J.daily[0] : {};
+      var hrs = ((h24J && h24J.hourly) || []).slice(0, 24).map(function (it, idx) {
+        return {
+          label: idx === 0 ? '现在' : (it.fxTime || '').slice(11, 16),
+          icon: it.text || '多云',
+          temp: it.temp != null ? Math.round(Number(it.temp)) : '—',
+          pop: it.pop != null ? Math.round(Number(it.pop)) : 0,
+          wind: it.windSpeed != null ? Math.round(Number(it.windSpeed)) : 0
+        };
+      });
+      var alerts = ((warnJ && warnJ.warning) || []).map(function (w) {
+        return { title: w.title || (w.typeName + w.level + '预警'), text: w.text || '', level: w.severityColor || w.level || '' };
+      });
+      return {
+        provider: '和风天气',
+        temp: n.temp != null ? Math.round(Number(n.temp)) : '—',
+        feelsLike: n.feelsLike != null ? Math.round(Number(n.feelsLike)) : '—',
+        desc: n.text || '多云',
+        tempMax: d0.tempMax != null ? Math.round(Number(d0.tempMax)) : '—',
+        tempMin: d0.tempMin != null ? Math.round(Number(d0.tempMin)) : '—',
+        sunrise: d0.sunrise || '—',
+        sunset: d0.sunset || '—',
+        windSpeed: n.windSpeed != null ? Math.round(Number(n.windSpeed)) : '—',
+        windGust: n.windScale ? (n.windScale + '级') : '—',
+        windDir: n.windDir || '—',
+        precip: n.precip != null ? Number(n.precip).toFixed(1) : '0.0',
+        popMax: (hrs[0] && hrs[0].pop != null) ? Math.max.apply(null, hrs.map(function (x) { return x.pop || 0; })) : '—',
+        pressure: n.pressure != null ? Math.round(Number(n.pressure)) : '—',
+        humidity: n.humidity != null ? Math.round(Number(n.humidity)) : '—',
+        uvNow: d0.uvIndex != null ? String(d0.uvIndex) : '—',
+        uvMax: d0.uvIndex != null ? String(d0.uvIndex) : '—',
+        cloud: n.cloud != null ? Math.round(Number(n.cloud)) : '—',
+        minutely: (minJ && minJ.summary) ? minJ.summary : '',
+        alerts: alerts,
+        hourly: hrs
+      };
+    });
+  }
+
+  function fetchCaiyunNorm(lat, lon) {
+    var tok = (localStorage.getItem('caiyun_token') || '').trim();
+    if (!tok) { toast('未配置彩云 Token，已自动回退 Open-Meteo'); return fetchOpenMeteoNorm(lat, lon); }
+    var url = 'https://api.caiyunapp.com/v2.6/' + encodeURIComponent(tok) + '/' +
+      lon.toFixed(4) + ',' + lat.toFixed(4) + '/weather?alert=true&dailysteps=2&hourlysteps=24';
+    return fetch(url).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (j) {
+      if (!j || j.status !== 'ok' || !j.result) throw new Error('Caiyun err');
+      var res = j.result, rt = res.realtime || {}, hr = res.hourly || {}, dy = res.daily || {};
+      var tArr = (hr.temperature || []), sArr = (hr.skycon || []), pArr = (hr.precipitation || []), wArr = (hr.wind || []);
+      var hrs = [];
+      for (var i = 0; i < Math.min(24, tArr.length); i++) {
+        var dt = tArr[i].datetime || '';
+        hrs.push({
+          label: i === 0 ? '现在' : dt.slice(11, 16),
+          icon: caiyunSkyconName(sArr[i] ? sArr[i].value : ''),
+          temp: tArr[i].value != null ? Math.round(tArr[i].value) : '—',
+          pop: (pArr[i] && pArr[i].probability != null) ? Math.round(pArr[i].probability) : 0,
+          wind: (wArr[i] && wArr[i].speed != null) ? Math.round(wArr[i].speed) : 0
+        });
+      }
+      var alerts = ((res.alert && res.alert.content) || []).map(function (a) {
+        return { title: a.title || '气象预警', text: a.description || '', level: a.code || '' };
+      });
+      var dTemp0 = (dy.temperature && dy.temperature[0]) ? dy.temperature[0] : {};
+      var dAstro0 = (dy.astro && dy.astro[0]) ? dy.astro[0] : {};
+      var dPop0 = (dy.precipitation && dy.precipitation[0]) ? dy.precipitation[0] : {};
+      var dUv0 = (dy.life_index && dy.life_index.ultraviolet && dy.life_index.ultraviolet[0]) ? dy.life_index.ultraviolet[0] : {};
+      var rtPrecip = (rt.precipitation && rt.precipitation.local && rt.precipitation.local.intensity != null)
+        ? Number(rt.precipitation.local.intensity).toFixed(1) : '0.0';
+      return {
+        provider: '彩云天气',
+        temp: rt.temperature != null ? Math.round(rt.temperature) : '—',
+        feelsLike: rt.apparent_temperature != null ? Math.round(rt.apparent_temperature) : '—',
+        desc: caiyunSkyconName(rt.skycon),
+        tempMax: dTemp0.max != null ? Math.round(dTemp0.max) : '—',
+        tempMin: dTemp0.min != null ? Math.round(dTemp0.min) : '—',
+        sunrise: (dAstro0.sunrise && dAstro0.sunrise.time) ? dAstro0.sunrise.time : '—',
+        sunset: (dAstro0.sunset && dAstro0.sunset.time) ? dAstro0.sunset.time : '—',
+        windSpeed: (rt.wind && rt.wind.speed != null) ? Math.round(rt.wind.speed) : '—',
+        windGust: '—',
+        windDir: windDirLabel(rt.wind ? rt.wind.direction : null),
+        precip: rtPrecip,
+        popMax: dPop0.probability != null ? Math.round(dPop0.probability) : '—',
+        pressure: rt.pressure != null ? Math.round(rt.pressure / 100) : '—',
+        humidity: rt.humidity != null ? Math.round(rt.humidity * 100) : '—',
+        uvNow: (rt.life_index && rt.life_index.ultraviolet) ? String(rt.life_index.ultraviolet.index) : '—',
+        uvMax: dUv0.desc || '—',
+        cloud: rt.cloudrate != null ? Math.round(rt.cloudrate * 100) : '—',
+        minutely: (res.minutely && res.minutely.description) ? res.minutely.description : '',
+        alerts: alerts,
+        hourly: hrs
+      };
+    });
+  }
+
+  function fetchWeatherAuto(lat, lon) {
+    var prov = getWxProvider();
+    var p = (prov === 'qweather') ? fetchQWeatherNorm(lat, lon)
+          : (prov === 'caiyun') ? fetchCaiyunNorm(lat, lon)
+          : fetchOpenMeteoNorm(lat, lon);
+    return p.then(function (norm) {
+      S_WX_CACHE = { lat: lat, lon: lon, ts: Date.now(), data: norm };
+      updateWeatherPill(norm);
+      return norm;
+    });
+  }
+
+  function updateWeatherPill(norm) {
+    if (!norm || norm.temp == null || norm.temp === '—') return;
     var ico = $('wxPillIco'), txt = $('wxPillTxt');
-    if (ico) ico.innerHTML = wxSvg(cur.weather_code, 16);
-    if (txt) txt.textContent = Math.round(cur.temperature_2m) + '°';
+    if (ico) ico.innerHTML = wxSvg(norm.desc, 16);
+    if (txt) txt.textContent = norm.temp + '°';
   }
   function refreshWeatherPill(force) {
     if (!S.map) return;
@@ -1166,85 +1482,70 @@
       var moved = Geo.dist([S_WX_CACHE.lat, S_WX_CACHE.lon], [w[0], w[1]]);
       if (age < 600000 && moved < 5000) return;
     }
-    fetchOpenMeteo(w[0], w[1]).catch(function () {});
+    fetchWeatherAuto(w[0], w[1]).catch(function () {});
   }
 
   function renderWeather(parent) {
     var c = S.map.getCenter(), w = undisp(c.lat, c.lng);
-    var h = '<div class="wx-head"><h3>专业户外气象</h3><button class="segBtn" id="wxRef" style="flex:0 0 auto;padding:0 12px;height:30px">刷新</button></div>' +
-      '<div class="empty" id="wxBody">正在获取 Open-Meteo 气象数据…</div>';
+    var h = '<div class="wx-head"><h3>专业户外气象</h3><div class="wx-head-btns">' +
+      '<button class="segBtn" id="wxSwitch" style="flex:0 0 auto;padding:0 10px;height:30px">' + wxProviderLabel(getWxProvider()).split('（')[0] + ' ⇄</button>' +
+      '<button class="segBtn" id="wxRef" style="flex:0 0 auto;padding:0 10px;height:30px">刷新</button></div></div>' +
+      '<div class="empty" id="wxBody">正在获取气象数据…</div>';
     if (parent) openSub(h, parent); else openSheet(h);
 
-    function drawWx(data) {
+    function drawWx(d) {
       var body = $('wxBody');
       if (!body) return;
-      var cur = data.cur || {}, daily = data.daily || {}, hourly = data.hourly || {};
-      var tNow = cur.temperature_2m != null ? Math.round(cur.temperature_2m) : '—';
-      var tFeel = cur.apparent_temperature != null ? Math.round(cur.apparent_temperature) : '—';
-      var tMax = (daily.temperature_2m_max && daily.temperature_2m_max[0] != null) ? Math.round(daily.temperature_2m_max[0]) : '—';
-      var tMin = (daily.temperature_2m_min && daily.temperature_2m_min[0] != null) ? Math.round(daily.temperature_2m_min[0]) : '—';
-      var sunrise = (daily.sunrise && daily.sunrise[0]) ? daily.sunrise[0].slice(11, 16) : '—';
-      var sunset = (daily.sunset && daily.sunset[0]) ? daily.sunset[0].slice(11, 16) : '—';
-      var uvNow = cur.uv_index != null ? Number(cur.uv_index).toFixed(1) : '—';
-      var uvMax = (daily.uv_index_max && daily.uv_index_max[0] != null) ? Number(daily.uv_index_max[0]).toFixed(1) : '—';
-      var popMax = (daily.precipitation_probability_max && daily.precipitation_probability_max[0] != null) ? Math.round(daily.precipitation_probability_max[0]) : '—';
-      var windSpd = cur.wind_speed_10m != null ? Math.round(cur.wind_speed_10m) : '—';
-      var windGust = cur.wind_gusts_10m != null ? Math.round(cur.wind_gusts_10m) : '—';
-      var windDir = windDirLabel(cur.wind_direction_10m);
-      var press = cur.surface_pressure != null ? Math.round(cur.surface_pressure) : '—';
-      var hum = cur.relative_humidity_2m != null ? Math.round(cur.relative_humidity_2m) : '—';
-      var cloud = cur.cloud_cover != null ? Math.round(cur.cloud_cover) : '—';
-      var precip = cur.precipitation != null ? Number(cur.precipitation).toFixed(1) : '0.0';
+      var out = '';
+      // Official Disaster Warning Banner (QWeather / Caiyun)
+      if (d.alerts && d.alerts.length) {
+        d.alerts.slice(0, 2).forEach(function (al) {
+          out += '<div class="wx-alert"><b>' + Geo.esc(al.title) + '</b>' +
+            (al.text ? '<small>' + Geo.esc(al.text.slice(0, 90)) + (al.text.length > 90 ? '…' : '') + '</small>' : '') + '</div>';
+        });
+      }
+      // Minutely Precipitation Summary (QWeather / Caiyun)
+      if (d.minutely) {
+        out += '<div class="wx-minutely"><b>短临降水</b><span>' + Geo.esc(d.minutely) + '</span></div>';
+      }
 
-      var out = '<div class="wx-hero">' +
+      out += '<div class="wx-hero">' +
         '<div class="wx-hero-left">' +
-          '<div class="wx-hero-ico">' + wxSvg(cur.weather_code, 38) + '</div>' +
-          '<div><div class="wx-hero-temp">' + tNow + '°</div><div class="wx-hero-desc">' + wxName(cur.weather_code) + ' · 体感 ' + tFeel + '°</div></div>' +
+          '<div class="wx-hero-ico">' + wxSvg(d.desc, 38) + '</div>' +
+          '<div><div class="wx-hero-temp">' + d.temp + '°</div><div class="wx-hero-desc">' + Geo.esc(d.desc) + ' · 体感 ' + d.feelsLike + '°</div></div>' +
         '</div>' +
         '<div class="wx-hero-right">' +
-          '<div>最高 ' + tMax + '° / 最低 ' + tMin + '°</div>' +
+          '<div>最高 ' + d.tempMax + '° / 最低 ' + d.tempMin + '°</div>' +
           '<small>' + w[0].toFixed(3) + '°N, ' + w[1].toFixed(3) + '°E</small>' +
         '</div>' +
       '</div>';
 
       out += '<div class="wx-sun">' +
-        '<span>日出 <b>' + sunrise + '</b></span>' +
-        '<span>日落 <b>' + sunset + '</b></span>' +
-        '<span>降水概率 <b>' + popMax + '%</b></span>' +
+        '<span>日出 <b>' + d.sunrise + '</b></span>' +
+        '<span>日落 <b>' + d.sunset + '</b></span>' +
+        '<span>降水概率 <b>' + d.popMax + '%</b></span>' +
       '</div>';
 
       out += '<div class="wx-grid">' +
-        '<div class="wx-cell"><small>风速 · ' + windDir + '</small><b>' + windSpd + '<i>km/h</i></b><em>阵风 ' + windGust + ' km/h</em></div>' +
-        '<div class="wx-cell"><small>当前降水</small><b>' + precip + '<i>mm</i></b><em>今日概率 ' + popMax + '%</em></div>' +
-        '<div class="wx-cell"><small>地表气压</small><b>' + press + '<i>hPa</i></b><em>山地趋势参考</em></div>' +
-        '<div class="wx-cell"><small>相对湿度</small><b>' + hum + '<i>%</i></b><em>云量 ' + cloud + '%</em></div>' +
-        '<div class="wx-cell"><small>紫外线 UV</small><b>' + uvNow + '</b><em>今日峰值 ' + uvMax + '</em></div>' +
-        '<div class="wx-cell"><small>天空云量</small><b>' + cloud + '<i>%</i></b><em>Open-Meteo</em></div>' +
+        '<div class="wx-cell"><small>风速 · ' + Geo.esc(d.windDir) + '</small><b>' + d.windSpeed + '<i>km/h</i></b><em>阵风/风级 ' + d.windGust + '</em></div>' +
+        '<div class="wx-cell"><small>当前降水</small><b>' + d.precip + '<i>mm</i></b><em>今日概率 ' + d.popMax + '%</em></div>' +
+        '<div class="wx-cell"><small>地表气压</small><b>' + d.pressure + '<i>hPa</i></b><em>山地趋势参考</em></div>' +
+        '<div class="wx-cell"><small>相对湿度</small><b>' + d.humidity + '<i>%</i></b><em>云量 ' + d.cloud + '%</em></div>' +
+        '<div class="wx-cell"><small>紫外线 UV</small><b>' + d.uvNow + '</b><em>峰值/等级 ' + d.uvMax + '</em></div>' +
+        '<div class="wx-cell"><small>数据源</small><b style="font-size:15px">' + Geo.esc(d.provider) + '</b><em>实况与24h预报</em></div>' +
       '</div>';
 
-      // Next 24 hours forecast strip
-      var times = hourly.time || [];
-      if (times.length) {
-        var curIso = (cur.time || '').slice(0, 13);
-        var startIdx = 0;
-        for (var k = 0; k < times.length; k++) {
-          if (times[k].slice(0, 13) >= curIso) { startIdx = k; break; }
-        }
+      if (d.hourly && d.hourly.length) {
         out += '<div class="section" style="margin-top:14px">未来 24 小时逐时预报</div><div class="wx-hourly">';
-        for (var j = startIdx; j < Math.min(times.length, startIdx + 24); j++) {
-          var hh = times[j].slice(11, 16);
-          var ht = hourly.temperature_2m ? Math.round(hourly.temperature_2m[j]) : '—';
-          var hp = hourly.precipitation_probability ? Math.round(hourly.precipitation_probability[j] || 0) : 0;
-          var hw = hourly.wind_speed_10m ? Math.round(hourly.wind_speed_10m[j] || 0) : 0;
-          var hc = hourly.weather_code ? hourly.weather_code[j] : 0;
+        d.hourly.forEach(function (it) {
           out += '<div class="wx-hr-item">' +
-            '<span class="wh-t">' + (j === startIdx ? '现在' : hh) + '</span>' +
-            '<span class="wh-i">' + wxSvg(hc, 18) + '</span>' +
-            '<b class="wh-v">' + ht + '°</b>' +
-            '<span class="wh-p ' + (hp >= 20 ? 'wet' : '') + '">' + hp + '%</span>' +
-            '<span class="wh-w">' + hw + 'k</span>' +
+            '<span class="wh-t">' + it.label + '</span>' +
+            '<span class="wh-i">' + wxSvg(it.icon, 18) + '</span>' +
+            '<b class="wh-v">' + it.temp + '°</b>' +
+            '<span class="wh-p ' + (it.pop >= 20 ? 'wet' : '') + '">' + it.pop + '%</span>' +
+            '<span class="wh-w">' + it.wind + 'k</span>' +
           '</div>';
-        }
+        });
         out += '</div>';
       }
 
@@ -1254,14 +1555,23 @@
 
     function loadWx() {
       var body = $('wxBody');
-      if (body) { body.className = 'empty'; body.textContent = '正在获取 Open-Meteo 气象数据…'; }
-      fetchOpenMeteo(w[0], w[1]).then(drawWx).catch(function () {
+      if (body) { body.className = 'empty'; body.textContent = '正在获取 ' + wxProviderLabel(getWxProvider()).split('（')[0] + ' 气象数据…'; }
+      fetchWeatherAuto(w[0], w[1]).then(drawWx).catch(function () {
         var b = $('wxBody');
-        if (b) { b.className = 'empty'; b.textContent = '气象获取失败，请检查网络连接'; }
+        if (b) { b.className = 'empty'; b.textContent = '气象获取失败，请检查网络或 API Key 配置'; }
       });
     }
     var refBtn = $('wxRef');
     if (refBtn) refBtn.onclick = loadWx;
+    var swBtn = $('wxSwitch');
+    if (swBtn) swBtn.onclick = function () {
+      var order = ['openmeteo', 'qweather', 'caiyun'];
+      var next = order[(order.indexOf(getWxProvider()) + 1) % order.length];
+      localStorage.setItem('wx_provider', next);
+      S_WX_CACHE = null;
+      swBtn.textContent = wxProviderLabel(next).split('（')[0] + ' ⇄';
+      loadWx();
+    };
     loadWx();
   }
 
@@ -4737,12 +5047,70 @@
       if (ROUTE.on) { cancelRoute(); return; }
       stopNav();
     };
-    $('btnPause').onclick = function () {
+    if ($('btnPause')) $('btnPause').onclick = function () {
       if (!S.rec) return;
       if (S.rec.paused) resumeRec(false); else pauseRec(false);
       if (navigator.vibrate) navigator.vibrate(12);
       if (S.rec) toast(S.rec.paused ? '已暂停' : '继续记录');
     };
+    // 2bulu-inspired Recording Dashboard Controls + Hold-to-Pause (800ms)
+    var rpFoldToggle = function () {
+      var rp = $('recPanel');
+      if (rp) rp.classList.toggle('collapsed');
+    };
+    if ($('rpToggle')) $('rpToggle').onclick = rpFoldToggle;
+    if ($('rpFoldBtn')) $('rpFoldBtn').onclick = rpFoldToggle;
+    if ($('rpWpt')) $('rpWpt').onclick = function () {
+      var pos = S.pos ? S.pos.getLatLng() : S.map.getCenter();
+      addWpt(pos);
+    };
+    var rpTakePhoto = function () { if (NATIVE) N.takePhoto(); else toast('仅 App 内可用'); };
+    if ($('rpPhoto')) $('rpPhoto').onclick = rpTakePhoto;
+    if ($('rpPhoto2')) $('rpPhoto2').onclick = rpTakePhoto;
+    if ($('rpTools')) $('rpTools').onclick = renderToolbox;
+    if ($('rpSet')) $('rpSet').onclick = renderSettings;
+    if ($('rpResume')) $('rpResume').onclick = function () {
+      if (!S.rec) return;
+      resumeRec(false);
+      if (navigator.vibrate) navigator.vibrate(16);
+      toast('已继续记录');
+    };
+    if ($('rpStop')) $('rpStop').onclick = function () {
+      if (!S.rec) return;
+      dialog({ title: '结束本次徒步记录？', msg: '已记录 ' + Geo.fmtKm(Geo.trackDist(S.rec.points)) + ' 公里，点「保存结束」将写入轨迹库', ok: '保存结束', cancel: '继续暂停' })
+        .then(function (yes) { if (yes) stopRec(true); });
+    };
+    var holdBtn = $('rpHoldPause');
+    if (holdBtn) {
+      var holdTimer = null, holdFired = false;
+      var startHold = function (e) {
+        if (!S.rec || S.rec.paused) return;
+        holdFired = false;
+        holdBtn.classList.add('holding');
+        clearTimeout(holdTimer);
+        holdTimer = setTimeout(function () {
+          holdFired = true;
+          holdBtn.classList.remove('holding');
+          if (S.rec && !S.rec.paused) {
+            pauseRec(false);
+            if (navigator.vibrate) navigator.vibrate(24);
+            toast('已暂停记录');
+          }
+        }, 800);
+      };
+      var cancelHold = function () {
+        if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+        holdBtn.classList.remove('holding');
+      };
+      holdBtn.addEventListener('pointerdown', startHold);
+      holdBtn.addEventListener('pointerup', cancelHold);
+      holdBtn.addEventListener('pointercancel', cancelHold);
+      holdBtn.addEventListener('pointerleave', cancelHold);
+      holdBtn.onclick = function () {
+        if (holdFired) { holdFired = false; return; }
+        toast('请长按暂停，防止误触');
+      };
+    }
     // 侧滑返回：面板上向右滑
     var sx = 0, sy = 0, swiping = false;
     $('sheet').addEventListener('touchstart', function (e) {

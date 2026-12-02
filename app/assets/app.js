@@ -15,6 +15,8 @@
             url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png' },
     esri: { name: 'Esri 卫星', gcj: false, max: 19, attr: 'Esri',
             url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}' },
+    esri_topo: { name: 'Esri 地形图', gcj: false, max: 19, attr: 'Esri World Topo',
+            url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}' },
     tdt_sat: { name: '天地图卫星', gcj: false, max: 18, sub: '01234567', attr: '天地图', tdt: true,
             url: 'https://t{s}.tianditu.gov.cn/img_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=img&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk={tk}' },
     tdt_ter: { name: '天地图地形', gcj: false, max: 14, sub: '01234567', attr: '天地图', tdt: true,
@@ -95,6 +97,7 @@
 
   var OVERLAYS = {
     none: null,
+    trails: { name: '徒步步道', url: 'https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', sub: 'abc', max: 18, gcj: false },
     topo: { name: '等高线', url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', sub: 'abc', max: 17, gcj: false },
     road: { name: '路网', url: 'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}',
             sub: '1234', max: 18, gcj: true },
@@ -790,25 +793,29 @@
     } else toast('这条轨迹没有有效坐标点');
   }
 
-  function applyDesignStyle(styleKey) {
-    var k = (styleKey === 'dji') ? 'dji' : 'apple';
-    document.body.classList.remove('style-apple', 'style-dji');
-    document.body.classList.add('style-' + k);
-    localStorage.setItem('design_style', k);
-    // Load independent light/dark preference for this brand style
-    var savedLight = localStorage.getItem('theme_light_' + k);
+  function applyAppleTheme() {
+    document.body.classList.remove('style-dji');
+    document.body.classList.add('style-apple');
+    var savedLight = localStorage.getItem('theme_light');
+    if (savedLight === null) savedLight = localStorage.getItem('theme_light_apple');
     if (savedLight !== null) {
-      document.body.classList.toggle('light', savedLight === '1');
+      toggleTheme(savedLight === '1', true);
     }
   }
-  applyDesignStyle(localStorage.getItem('design_style') || 'apple');
 
-  function toggleTheme(light) {
-    document.body.classList.toggle('light', !!light);
-    DB.setMeta('theme', light ? 'light' : 'dark');
+  function toggleTheme(light, skipDb) {
+    var isLight = !!light;
+    document.body.classList.toggle('light', isLight);
+    localStorage.setItem('theme_light', isLight ? '1' : '0');
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', isLight ? '#f5f5f7' : '#0b0f0d');
+    if (!skipDb && typeof DB !== 'undefined' && DB.setMeta) {
+      DB.setMeta('theme', isLight ? 'light' : 'dark');
+    }
     var b = document.getElementById('btnTheme');
-    if (b) b.textContent = light ? '☀' : '☾';
+    if (b) b.textContent = isLight ? '☀' : '☾';
   }
+  applyAppleTheme();
 
   /* ---------- 确认框 ---------- */
   function dialog(opts) {
@@ -927,85 +934,60 @@
 
   function renderSettings() {
     SHEET_RENDER = renderSettings;
+    var isLight = document.body.classList.contains('light');
+    var demCnt = (NATIVE && typeof N.demCount === 'function') ? N.demCount() : 0;
+    var tdtTk = (localStorage.getItem('tdt_tk') || '').trim();
+
     var h = '<h3>设置</h3>';
-    h += '<div class="section">地图</div>';
+    h += '<div class="section">外观与显示</div>';
     h += '<div class="row" id="stTheme"><div class="grow"><b>' +
-      (document.body.classList.contains('light') ? '浅色' : '深色') + '</b><small>界面主题</small></div>' +
-      '<span class="chev">切换</span></div>';
+      (isLight ? '日间浅色模式' : '夜间深色模式') + '</b><small>Apple 液态玻璃日夜主题切换</small></div>' +
+      '<span class="chev">' + (isLight ? '切深色' : '切浅色') + '</span></div>';
     h += '<div class="row" id="stCoord"><div class="grow"><b>' +
-      (COORD_FMT === 0 ? '十进制度' : '度分秒') + '</b><small>坐标显示格式</small></div>' +
+      (COORD_FMT === 0 ? '十进制度 (DD)' : '度分秒 (DMS)') + '</b><small>坐标显示格式</small></div>' +
       '<span class="chev">切换</span></div>';
     h += '<div class="row" id="stLang"><div class="grow"><b>' +
       (S.lang === 'en' ? 'English' : '中文') + '</b><small>界面语言 / Language</small></div>' +
       '<span class="chev">切换</span></div>';
-    h += '<div class="row" id="stWeather"><div class="grow"><b>天气</b><small>当前中心位置的实时天气</small></div><span class="chev">›</span></div>';
-    h += '<div class="row" id="stVoice"><div class="grow"><b>' +
-      (S.voice ? '语音播报已开' : '语音播报已关') + '</b><small>转弯、每公里、心率提醒</small></div>' +
-      '<span class="chev">切换</span></div>';
+
+    h += '<div class="section">离线与图源</div>';
     h += '<div class="row" id="stTiles"><div class="grow"><b>离线瓦片</b><small id="stTileInfo">' +
       (S.tileCount ? '已缓存 ' + S.tileCount + ' 块 · ' + (S.tileBytes / 1048576).toFixed(1) + ' MB'
-                   : '把当前视野存到手机上') +
+                   : '将当前视野地图缓存至本地') +
       '</small></div><span class="chev">›</span></div>';
-    h += '<div class="row" id="stSeg"><div class="grow"><b>路由数据</b><small>离线路径规划需要的区块</small></div><span class="chev">›</span></div>';
-
-    h += '<div class="section">工具</div>';
-    h += '<div class="row" id="stMeasure"><div class="grow"><b>测距</b><small>地图上点几个点算距离</small></div><span class="chev">↗</span></div>';
-    h += '<div class="row" id="stHR"><div class="grow"><b>心率带</b><small>' +
-      (S.hr.on ? '已连接 · ' + (S.hr.bpm || '—') + ' bpm' : '未连接，点这里搜索') + '</small></div><span class="chev">›</span></div>';
-    h += '<div class="row" id="stPhoto"><div class="grow"><b>照片</b><small>' + S.photos.length + ' 张</small></div><span class="chev">›</span></div>';
-
-    h += '<div class="section">数据</div>';
-    h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片缩略图打包成 JSON</small></div><span class="chev">↓</span></div>';
-    h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
-    h += '<div class="row" id="stSosSend"><div class="grow"><b>发送求助</b><small>把当前位置发给紧急联系人</small></div><span class="chev">↗</span></div>';
-
-    var demCnt = (NATIVE && typeof N.demCount === 'function') ? N.demCount() : 0;
-    var tdtTk = (localStorage.getItem('tdt_tk') || '').trim();
-    var curBrand = document.body.classList.contains('style-dji') ? 'DJI 精密工业风' : 'Apple 液态玻璃风';
-    var curMode = document.body.classList.contains('light') ? '日间浅色' : '夜间深色';
-    h += '<div class="section">外观风格（两套独立日夜）</div>';
-    h += '<div class="row" id="stStyleBrand"><div class="grow"><b>视觉体系：' + curBrand + '</b><small>点击在 Apple 与 DJI 间切换（各自独立保存日夜模式 · 当前 ' + curMode + '）</small></div><span class="chev">⇄</span></div>';
-    h += '<div class="row" id="stStravaSticker"><div class="grow"><b>Strava 透明分享贴纸工坊</b><small>4 套透明 PNG 模板，一键复制到剪贴板贴到风景照</small></div><span class="chev">↗</span></div>';
-    h += '<div class="section">专业地图扩展</div>';
-    h += '<div class="row" id="stWptFolders"><div class="grow"><b>路点文件夹管理</b><small>共 ' + S.wpts.length + ' 个路点 · 支持按文件夹批量显隐</small></div><span class="chev">›</span></div>';
-    h += '<div class="row" id="stCrosshair"><div class="grow"><b>屏幕中心准星与标定</b><small>' + (S_CROSSHAIR_ON ? '已开启（显示当前位置到准星距离与方位）' : '已关闭') + '</small></div><span class="chev">' + (S_CROSSHAIR_ON ? '开' : '关') + '</span></div>';
+    h += '<div class="row" id="stSeg"><div class="grow"><b>BRouter 路由数据</b><small>离线路径规划所需区块</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stDem"><div class="grow"><b>本地 DEM 高程 (.hgt)</b><small>' +
-      (demCnt > 0 ? ('已加载 ' + demCnt + ' 个 SRTM 高程文件（点击导入或清空）') : '点击导入 .hgt 后离线显示中心点海拔与坡度') +
+      (demCnt > 0 ? ('已加载 ' + demCnt + ' 个 SRTM 高程文件（点击管理）') : '导入 .hgt 后离线显示中心海拔与坡度') +
       '</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stTdtToken"><div class="grow"><b>天地图 Token</b><small>' +
       (tdtTk ? ('已配置 · ' + tdtTk.slice(0, 6) + '***') : '未配置（免费申请于 tianditu.gov.cn）') +
       '</small></div><span class="chev">›</span></div>';
-    h += '<div class="aboutLine">户外地图 · 版本 7.4 Pro</div>';
+
+    h += '<div class="section">记录与播报</div>';
+    h += '<div class="row" id="stVoice"><div class="grow"><b>' +
+      (S.voice ? '语音播报已开启' : '语音播报已关闭') + '</b><small>转弯提示、每公里里程与心率预警</small></div>' +
+      '<span class="chev">' + (S.voice ? '开' : '关') + '</span></div>';
+
+    h += '<div class="section">安全与备份</div>';
+    h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
+    h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片缩略图打包成 JSON</small></div><span class="chev">↓</span></div>';
+    h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
+    h += '<div class="aboutLine">户外地图 · 版本 7.5 · Apple Liquid Glass</div>';
+
     openSheet(h);
     S.inDetail = null;
 
     var on = function (id, fn) { var el = $(id); if (el) el.onclick = fn; };
     on('stTheme', function () {
       var nextLight = !document.body.classList.contains('light');
-      var curStyle = document.body.classList.contains('style-dji') ? 'dji' : 'apple';
-      localStorage.setItem('theme_light_' + curStyle, nextLight ? '1' : '0');
       toggleTheme(nextLight);
+      toast(nextLight ? '已切换至日间浅色模式' : '已切换至夜间深色模式');
       renderSettings();
     });
-    on('stStyleBrand', function () {
-      var nextStyle = document.body.classList.contains('style-dji') ? 'apple' : 'dji';
-      applyDesignStyle(nextStyle);
-      toast(nextStyle === 'dji' ? '已切换：DJI 大疆精密仪表风' : '已切换：Apple 液态玻璃风');
-      renderSettings();
-    });
-    on('stStravaSticker', function () {
-      var target = S.tracks && S.tracks.length ? S.tracks[0] : null;
-      openStickerStudio(target);
-    });
-    on('stWptFolders', function () { renderWptFolders(); });
-    on('stCrosshair', function () {
-      S_CROSSHAIR_ON = !S_CROSSHAIR_ON;
-      localStorage.setItem('crosshair_on', S_CROSSHAIR_ON ? '1' : '0');
-      $('crosshair').classList.toggle('hidden', !S_CROSSHAIR_ON && !S_MOVING_WPT);
-      updateCoord();
-      renderSettings();
-    });
+    on('stCoord', function () { COORD_FMT = COORD_FMT === 0 ? 1 : 0; updateCoord(); renderSettings(); });
+    on('stLang', function () { setLang(S.lang === 'en' ? 'zh' : 'en'); });
+    on('stTiles', function () { renderTiles(); });
+    on('stSeg', function () { manageSegments(); });
     on('stDem', function () {
       if (!NATIVE) { toast('仅在安卓端支持导入本地 .hgt'); return; }
       var cnt = (typeof N.demCount === 'function') ? N.demCount() : 0;
@@ -1033,28 +1015,76 @@
           renderSettings();
         });
     });
-    on('stCoord', function () { COORD_FMT = COORD_FMT === 0 ? 1 : 0; updateCoord(); renderSettings(); });
-    on('stLang', function () { setLang(S.lang === 'en' ? 'zh' : 'en'); });
-    on('stWeather', renderWeather);
     on('stVoice', function () {
       S.voice = !S.voice;
       DB.setMeta('voice', S.voice);
       renderSettings();
       if (S.voice) speak('语音已开启');
     });
-    on('stTiles', function () { renderTiles(); });
-    on('stSeg', function () { manageSegments(); });
-    on('stMeasure', function () { startMeasure(); });
-    on('stHR', function () { renderHR(); });
-    on('stPhoto', function () { renderPhotos(renderSettings); });
+    on('stSos', function () { setSos(); });
     on('stBackup', function () { backupAll(); });
     on('stRestore', function () { if (NATIVE) { pendingAction = 'restore'; N.pickFile(); } });
-    on('stSos', function () { setSos(); });
-    on('stSosSend', function () { sendSOS(); });
     DB.getMeta('sosPhone').then(function (v) {
       var el = $('stSosPhone');
       if (el) el.textContent = v ? ('已设置 ' + v) : '未设置，点这里填手机号';
     });
+  }
+
+  /* ---------- 户外工具箱（大触控卡片，适配单手与戴手套） ---------- */
+  function renderToolbox() {
+    SHEET_RENDER = renderToolbox;
+    S.inDetail = null;
+    var h = '<h3>户外工具箱</h3><div class="toolGrid">';
+    h += '<button class="toolCard" id="tlWeather"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></span><b>专业天气</b><small id="tlWxSub">风速 · 气压 · 24h预报</small></button>';
+    h += '<button class="toolCard" id="tlMeasure"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17L17 3l4 4L7 21H3v-4z"/><path d="M14 6l4 4"/><path d="M10 10l2 2"/><path d="M7 13l2 2"/></svg></span><b>地图测距</b><small>多点量算距离</small></button>';
+    h += '<button class="toolCard" id="tlRoute"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19h5a4 4 0 0 0 0-8h-3a4 4 0 0 1 0-8h5"/></svg></span><b>离线规划</b><small>BRouter 步道算路</small></button>';
+    h += '<button class="toolCard ' + (S_CROSSHAIR_ON ? 'on' : '') + '" id="tlCrosshair"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></span><b>准星标定</b><small>' + (S_CROSSHAIR_ON ? '已开启 · 距离与方位' : '已关闭 · 点击开启') + '</small></button>';
+    h += '<button class="toolCard ' + (S.hr.on ? 'on' : '') + '" id="tlHR"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg></span><b>蓝牙心率带</b><small>' + (S.hr.on ? ('已连接 · ' + (S.hr.bpm || '—') + ' bpm') : '点击搜索连接') + '</small></button>';
+    h += '<button class="toolCard toolCard-sos" id="tlSos"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span><b>一键 SOS 求助</b><small id="tlSosSub">发送当前坐标短信</small></button>';
+    h += '</div>';
+    openSheet(h);
+
+    var on = function (id, fn) { var el = $(id); if (el) el.onclick = fn; };
+    on('tlWeather', function () { renderWeather(renderToolbox); });
+    on('tlMeasure', function () { closeSheet(); startMeasure(); });
+    on('tlRoute', function () { closeSheet(); startRoute(); });
+    on('tlCrosshair', function () {
+      S_CROSSHAIR_ON = !S_CROSSHAIR_ON;
+      localStorage.setItem('crosshair_on', S_CROSSHAIR_ON ? '1' : '0');
+      $('crosshair').classList.toggle('hidden', !S_CROSSHAIR_ON && !S_MOVING_WPT);
+      updateCoord();
+      renderToolbox();
+    });
+    on('tlHR', function () { renderHR(); });
+    on('tlSos', function () { sendSOS(); });
+    if (S_WX_CACHE && S_WX_CACHE.cur) {
+      var ws = $('tlWxSub');
+      if (ws) ws.textContent = Math.round(S_WX_CACHE.cur.temperature_2m) + '°C · ' + wxName(S_WX_CACHE.cur.weather_code);
+    }
+    DB.getMeta('sosPhone').then(function (v) {
+      var el = $('tlSosSub');
+      if (el) el.textContent = v ? ('发至 ' + v) : '点击设置紧急联系人';
+    });
+  }
+
+  /* ---------- 我的数据统一入口（轨迹 | 路点 | 照片） ---------- */
+  function dataTabBarHtml(active) {
+    return '<div class="dataTabs">' +
+      '<button class="dataTab ' + (active === 'tracks' ? 'on' : '') + '" data-dtab="tracks">轨迹 (' + S.tracks.length + ')</button>' +
+      '<button class="dataTab ' + (active === 'wpts' ? 'on' : '') + '" data-dtab="wpts">路点 (' + S.wpts.length + ')</button>' +
+      '<button class="dataTab ' + (active === 'photos' ? 'on' : '') + '" data-dtab="photos">照片 (' + S.photos.length + ')</button>' +
+      '</div>';
+  }
+  function bindDataTabs() {
+    $('sheetBody').querySelectorAll('[data-dtab]').forEach(function (btn) {
+      btn.onclick = function () { renderDataHub(btn.dataset.dtab); };
+    });
+  }
+  function renderDataHub(tab) {
+    S.dataTab = tab || S.dataTab || 'tracks';
+    if (S.dataTab === 'wpts') renderWptFolders(true);
+    else if (S.dataTab === 'photos') renderPhotos(null, true);
+    else renderTracks(true);
   }
 
   function setSos() {
@@ -1069,34 +1099,170 @@
     });
   }
 
-  function renderWeather() {
+  /* ---------- 专业户外天气（Open-Meteo + 主界面微胶囊） ---------- */
+  var S_WX_CACHE = null;
+  function wxName(code) {
+    var names = {
+      0: '晴', 1: '晴间多云', 2: '多云', 3: '阴', 45: '雾', 48: '冻雾',
+      51: '毛毛雨', 53: '小雨', 55: '中雨', 56: '冻毛毛雨', 57: '冻雨',
+      61: '小雨', 63: '中雨', 65: '大雨', 66: '冻小雨', 67: '冻大雨',
+      71: '小雪', 73: '中雪', 75: '大雪', 77: '雪粒',
+      80: '阵雨', 81: '强阵雨', 82: '暴雨', 85: '阵雪', 86: '强阵雪',
+      95: '雷暴', 96: '雷暴冰雹', 99: '强雷暴冰雹'
+    };
+    return names[code] || ('天气 ' + code);
+  }
+  function wxSvg(code, sz) {
+    var s = sz || 18;
+    if (code === 0 || code === 1) {
+      return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>';
+    }
+    if (code >= 95) {
+      return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 15.5A4.5 4.5 0 0 0 18 7h-1.2A7 7 0 1 0 4 14.3"/><polyline points="13 11 9 17 15 17 11 23"/></svg>';
+    }
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+      return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 4 14.9"/><line x1="8" y1="19" x2="8" y2="22"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="16" y1="19" x2="16" y2="22"/></svg>';
+    }
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
+      return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 4 14.9"/><circle cx="8" cy="19" r="1"/><circle cx="12" cy="21" r="1"/><circle cx="16" cy="19" r="1"/></svg>';
+    }
+    if (code === 45 || code === 48) {
+      return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16M3 14h18M6 18h12"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>';
+  }
+  function windDirLabel(deg) {
+    if (deg == null || isNaN(deg)) return '—';
+    var dirs = ['北风', '东北风', '东风', '东南风', '南风', '西南风', '西风', '西北风'];
+    return dirs[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+  }
+  function fetchOpenMeteo(lat, lon) {
+    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat.toFixed(4) +
+      '&longitude=' + lon.toFixed(4) +
+      '&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index' +
+      '&hourly=temperature_2m,precipitation_probability,precipitation,wind_speed_10m,weather_code' +
+      '&daily=sunrise,sunset,uv_index_max,precipitation_probability_max,temperature_2m_max,temperature_2m_min' +
+      '&forecast_days=2&timezone=auto';
+    return fetch(url).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (j) {
+      S_WX_CACHE = { lat: lat, lon: lon, ts: Date.now(), cur: j.current || {}, hourly: j.hourly || {}, daily: j.daily || {}, raw: j };
+      updateWeatherPill(S_WX_CACHE.cur);
+      return S_WX_CACHE;
+    });
+  }
+  function updateWeatherPill(cur) {
+    if (!cur || cur.temperature_2m == null) return;
+    var ico = $('wxPillIco'), txt = $('wxPillTxt');
+    if (ico) ico.innerHTML = wxSvg(cur.weather_code, 16);
+    if (txt) txt.textContent = Math.round(cur.temperature_2m) + '°';
+  }
+  function refreshWeatherPill(force) {
+    if (!S.map) return;
     var c = S.map.getCenter(), w = undisp(c.lat, c.lng);
-    var h = '<h3>天气</h3><div class="empty" id="wxBody">正在获取…</div>';
-    openSub(h, renderSettings);
-    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + w[0].toFixed(4) +
-      '&longitude=' + w[1].toFixed(4) +
-      '&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&timezone=auto';
-    fetch(url).then(function (r) { return r.json(); }).then(function (j) {
-      var cur = j.current || {};
-      var code = cur.weather_code;
-      var names = { 0: '晴', 1: '晴间多云', 2: '多云', 3: '阴', 45: '雾', 48: '雾凇',
-        51: '毛毛雨', 53: '小雨', 55: '中雨', 61: '小雨', 63: '中雨', 65: '大雨',
-        71: '小雪', 73: '中雪', 75: '大雪', 80: '阵雨', 81: '强阵雨', 82: '暴雨',
-        95: '雷暴', 96: '雷暴带冰雹', 99: '强雷暴' };
+    if (!force && S_WX_CACHE) {
+      var age = Date.now() - S_WX_CACHE.ts;
+      var moved = Geo.dist([S_WX_CACHE.lat, S_WX_CACHE.lon], [w[0], w[1]]);
+      if (age < 600000 && moved < 5000) return;
+    }
+    fetchOpenMeteo(w[0], w[1]).catch(function () {});
+  }
+
+  function renderWeather(parent) {
+    var c = S.map.getCenter(), w = undisp(c.lat, c.lng);
+    var h = '<div class="wx-head"><h3>专业户外气象</h3><button class="segBtn" id="wxRef" style="flex:0 0 auto;padding:0 12px;height:30px">刷新</button></div>' +
+      '<div class="empty" id="wxBody">正在获取 Open-Meteo 气象数据…</div>';
+    if (parent) openSub(h, parent); else openSheet(h);
+
+    function drawWx(data) {
       var body = $('wxBody');
       if (!body) return;
-      body.className = 'stats';
-      body.style.margin = '4px 0 10px';
-      body.innerHTML =
-        '<div class="st big"><b>' + Math.round(cur.temperature_2m) + '<i>°C</i></b><small>' +
-        (names[code] || ('天气码 ' + code)) + '</small></div>' +
-        '<div class="st"><b>' + Math.round(cur.relative_humidity_2m) + '<i>%</i></b><small>湿度</small></div>' +
-        '<div class="st"><b>' + Math.round(cur.wind_speed_10m) + '<i>km/h</i></b><small>风速</small></div>' +
-        '<div class="st"><b>' + w[0].toFixed(3) + '</b><small>纬度</small></div>';
-    }).catch(function () {
+      var cur = data.cur || {}, daily = data.daily || {}, hourly = data.hourly || {};
+      var tNow = cur.temperature_2m != null ? Math.round(cur.temperature_2m) : '—';
+      var tFeel = cur.apparent_temperature != null ? Math.round(cur.apparent_temperature) : '—';
+      var tMax = (daily.temperature_2m_max && daily.temperature_2m_max[0] != null) ? Math.round(daily.temperature_2m_max[0]) : '—';
+      var tMin = (daily.temperature_2m_min && daily.temperature_2m_min[0] != null) ? Math.round(daily.temperature_2m_min[0]) : '—';
+      var sunrise = (daily.sunrise && daily.sunrise[0]) ? daily.sunrise[0].slice(11, 16) : '—';
+      var sunset = (daily.sunset && daily.sunset[0]) ? daily.sunset[0].slice(11, 16) : '—';
+      var uvNow = cur.uv_index != null ? Number(cur.uv_index).toFixed(1) : '—';
+      var uvMax = (daily.uv_index_max && daily.uv_index_max[0] != null) ? Number(daily.uv_index_max[0]).toFixed(1) : '—';
+      var popMax = (daily.precipitation_probability_max && daily.precipitation_probability_max[0] != null) ? Math.round(daily.precipitation_probability_max[0]) : '—';
+      var windSpd = cur.wind_speed_10m != null ? Math.round(cur.wind_speed_10m) : '—';
+      var windGust = cur.wind_gusts_10m != null ? Math.round(cur.wind_gusts_10m) : '—';
+      var windDir = windDirLabel(cur.wind_direction_10m);
+      var press = cur.surface_pressure != null ? Math.round(cur.surface_pressure) : '—';
+      var hum = cur.relative_humidity_2m != null ? Math.round(cur.relative_humidity_2m) : '—';
+      var cloud = cur.cloud_cover != null ? Math.round(cur.cloud_cover) : '—';
+      var precip = cur.precipitation != null ? Number(cur.precipitation).toFixed(1) : '0.0';
+
+      var out = '<div class="wx-hero">' +
+        '<div class="wx-hero-left">' +
+          '<div class="wx-hero-ico">' + wxSvg(cur.weather_code, 38) + '</div>' +
+          '<div><div class="wx-hero-temp">' + tNow + '°</div><div class="wx-hero-desc">' + wxName(cur.weather_code) + ' · 体感 ' + tFeel + '°</div></div>' +
+        '</div>' +
+        '<div class="wx-hero-right">' +
+          '<div>最高 ' + tMax + '° / 最低 ' + tMin + '°</div>' +
+          '<small>' + w[0].toFixed(3) + '°N, ' + w[1].toFixed(3) + '°E</small>' +
+        '</div>' +
+      '</div>';
+
+      out += '<div class="wx-sun">' +
+        '<span>日出 <b>' + sunrise + '</b></span>' +
+        '<span>日落 <b>' + sunset + '</b></span>' +
+        '<span>降水概率 <b>' + popMax + '%</b></span>' +
+      '</div>';
+
+      out += '<div class="wx-grid">' +
+        '<div class="wx-cell"><small>风速 · ' + windDir + '</small><b>' + windSpd + '<i>km/h</i></b><em>阵风 ' + windGust + ' km/h</em></div>' +
+        '<div class="wx-cell"><small>当前降水</small><b>' + precip + '<i>mm</i></b><em>今日概率 ' + popMax + '%</em></div>' +
+        '<div class="wx-cell"><small>地表气压</small><b>' + press + '<i>hPa</i></b><em>山地趋势参考</em></div>' +
+        '<div class="wx-cell"><small>相对湿度</small><b>' + hum + '<i>%</i></b><em>云量 ' + cloud + '%</em></div>' +
+        '<div class="wx-cell"><small>紫外线 UV</small><b>' + uvNow + '</b><em>今日峰值 ' + uvMax + '</em></div>' +
+        '<div class="wx-cell"><small>天空云量</small><b>' + cloud + '<i>%</i></b><em>Open-Meteo</em></div>' +
+      '</div>';
+
+      // Next 24 hours forecast strip
+      var times = hourly.time || [];
+      if (times.length) {
+        var curIso = (cur.time || '').slice(0, 13);
+        var startIdx = 0;
+        for (var k = 0; k < times.length; k++) {
+          if (times[k].slice(0, 13) >= curIso) { startIdx = k; break; }
+        }
+        out += '<div class="section" style="margin-top:14px">未来 24 小时逐时预报</div><div class="wx-hourly">';
+        for (var j = startIdx; j < Math.min(times.length, startIdx + 24); j++) {
+          var hh = times[j].slice(11, 16);
+          var ht = hourly.temperature_2m ? Math.round(hourly.temperature_2m[j]) : '—';
+          var hp = hourly.precipitation_probability ? Math.round(hourly.precipitation_probability[j] || 0) : 0;
+          var hw = hourly.wind_speed_10m ? Math.round(hourly.wind_speed_10m[j] || 0) : 0;
+          var hc = hourly.weather_code ? hourly.weather_code[j] : 0;
+          out += '<div class="wx-hr-item">' +
+            '<span class="wh-t">' + (j === startIdx ? '现在' : hh) + '</span>' +
+            '<span class="wh-i">' + wxSvg(hc, 18) + '</span>' +
+            '<b class="wh-v">' + ht + '°</b>' +
+            '<span class="wh-p ' + (hp >= 20 ? 'wet' : '') + '">' + hp + '%</span>' +
+            '<span class="wh-w">' + hw + 'k</span>' +
+          '</div>';
+        }
+        out += '</div>';
+      }
+
+      body.className = '';
+      body.innerHTML = out;
+    }
+
+    function loadWx() {
       var body = $('wxBody');
-      if (body) { body.textContent = '天气获取失败（可能需要外网）'; }
-    });
+      if (body) { body.className = 'empty'; body.textContent = '正在获取 Open-Meteo 气象数据…'; }
+      fetchOpenMeteo(w[0], w[1]).then(drawWx).catch(function () {
+        var b = $('wxBody');
+        if (b) { b.className = 'empty'; b.textContent = '气象获取失败，请检查网络连接'; }
+      });
+    }
+    var refBtn = $('wxRef');
+    if (refBtn) refBtn.onclick = loadWx;
+    loadWx();
   }
 
   function renderTiles() {
@@ -1149,10 +1315,8 @@
         '<div class="mapCardInfo"><b>' + b.name + '</b></div></div>';
     });
     h += '</div>';
-    h += '<div class="row" id="routeRow"><div class="grow"><b>路线规划</b>' +
-      '<small>点起点终点，用离线路网算路线</small></div><span class="chev">↗</span></div>';
-    h += '<h3 style="margin-top:18px">叠加图层</h3>' +
-      '<div style="display:flex;gap:8px;margin-bottom:10px">' +
+    h += '<h3 style="margin-top:14px">透明叠加层</h3>' +
+      '<div class="ovWrap">' +
       Object.keys(OVERLAYS).map(function (k) {
         var on = (S.overlayKey || 'none') === k;
         var nm = k === 'none' ? '无' : OVERLAYS[k].name;
@@ -1284,8 +1448,9 @@
            (t.group || '').toLowerCase().indexOf(q) >= 0;
   }
 
-  function renderTracks() {
-    SHEET_RENDER = renderTracks;
+  function renderTracks(fromHub) {
+    S.dataTab = 'tracks';
+    SHEET_RENDER = function () { renderTracks(true); };
     S.inDetail = null;
     var all = S.tracks;
     var list = all.filter(function (t) { return inRange(t) && matchQ(t); });
@@ -1293,7 +1458,7 @@
     list.forEach(function (t) { stat.dist += (t.dist || 0); stat.dur += (t.dur || 0); });
     var gs = groupsOf(list);
     var multi = gs.order.length > 1 || (gs.order.length === 1 && gs.order[0] !== '未分组');
-    var h = '<h3>我的轨迹</h3>';
+    var h = '<h3>我的数据</h3>' + dataTabBarHtml('tracks');
     h += '<div class="searchRow">' +
       '<input id="qInput" class="searchInput" placeholder="搜索名字或分组" value="' + Geo.esc(FILTER.q) + '">' +
       '</div>';
@@ -1335,14 +1500,7 @@
       });
     });
 
-    if (S.wpts.length) {
-      h += '<div class="grpHead" style="margin-top:16px"><b>路点</b><em>' + S.wpts.length + ' 个</em></div>';
-      S.wpts.slice().sort(function (a, b) { return b.t - a.t; }).forEach(function (w) {
-        h += '<div class="row" data-wpt="' + w.id + '"><div class="grow"><b>' + Geo.esc(w.name) + '</b>' +
-          '<small>' + w.la.toFixed(5) + ', ' + w.lo.toFixed(5) + '</small></div>' +
-          '<button class="act" data-wdel="' + w.id + '">✕</button></div>';
-      });
-    }
+    // Waypoints are now in the dedicated '路点' tab of Data Hub
     h += '<button class="btn-ghost" id="btnImportFile">导入 GPX / KML / KMZ 轨迹</button>';
     h += '<div class="grpHead" style="margin-top:12px"><em>长按地图任意位置可添加路点</em></div>';
     h += '<div style="display:flex;gap:8px;margin-top:10px">' +
@@ -1351,6 +1509,7 @@
       (MERGE.on ? '合并所选（' + Object.keys(MERGE.sel).filter(function (k) { return MERGE.sel[k]; }).length + '）' : '合并轨迹') +
       '</button></div>';
     openSheet(h);
+    bindDataTabs();
     var body = $('sheetBody');
     body.querySelectorAll('[data-t]').forEach(function (el) {
       el.onclick = function (e) {
@@ -1571,9 +1730,10 @@
     }
   }
 
-  function renderPhotos(parent) {
-    SHEET_RENDER = function () { renderPhotos(parent); };
-    var h = '<h3>照片</h3>';
+  function renderPhotos(parent, fromHub) {
+    if (fromHub) S.dataTab = 'photos';
+    SHEET_RENDER = function () { renderPhotos(parent, fromHub); };
+    var h = fromHub ? ('<h3>我的数据</h3>' + dataTabBarHtml('photos')) : '<h3>照片</h3>';
     if (!S.photos.length) {
       h += '<div class="empty">还没有照片<br>记录时点相机按钮拍摄</div>';
     } else {
@@ -1584,7 +1744,7 @@
             (ph.note ? '<span>' + Geo.esc(ph.note.slice(0, 10)) + '</span>' : '') + '</div>';
         }).join('') + '</div>';
     }
-    openSub(h, parent || renderSettings);
+    if (fromHub) { openSheet(h); bindDataTabs(); } else { openSub(h, parent || renderSettings); }
     $('sheetBody').querySelectorAll('[data-pid]').forEach(function (el) {
       el.onclick = function () {
         var ph = S.photos.filter(function (x) { return x.id === el.dataset.pid; })[0];
@@ -2510,14 +2670,17 @@
     $('navOff').textContent = '直线前往「' + S_WPT_NAV.name + '」· ' + bearingLabel(brg);
   }
 
-  function renderWptFolders() {
+  function renderWptFolders(fromHub) {
+    S.dataTab = 'wpts';
+    SHEET_RENDER = function () { renderWptFolders(true); };
     var groups = {};
     S.wpts.forEach(function (w) {
       var f = w.folder || '默认文件夹';
       (groups[f] = groups[f] || []).push(w);
     });
     var keys = Object.keys(groups);
-    var h = '<h3>路点文件夹（共 ' + S.wpts.length + ' 个）</h3>';
+    var h = '<h3>我的数据</h3>' + dataTabBarHtml('wpts') +
+      '<button class="btn-ghost" id="btnAddCenterWpt" style="margin-bottom:12px">+ 在当前地图中心添加路点</button>';
     if (!keys.length) {
       h += '<div class="empty">还没有路点，长按地图任意位置即可添加</div>';
     } else {
@@ -2537,6 +2700,9 @@
       });
     }
     openSheet(h);
+    bindDataTabs();
+    var addBtn = $('btnAddCenterWpt');
+    if (addBtn) addBtn.onclick = function () { closeSheet(); addWpt(S.map.getCenter()); };
     document.querySelectorAll('[data-wftog]').forEach(function (btn) {
       btn.onclick = function (e) {
         e.stopPropagation();
@@ -4471,9 +4637,12 @@
   function bind() {
     var tb = $('btnTheme');
     if (tb) tb.onclick = function () { toggleTheme(!document.body.classList.contains('light')); };
-    $('btnSettings').onclick = renderSettings;
-    $('btnLayers').onclick = renderLayers;
-    $('btnTracks').onclick = renderTracks;
+    if ($('btnSettings')) $('btnSettings').onclick = renderSettings;
+    if ($('btnLayers')) $('btnLayers').onclick = renderLayers;
+    if ($('btnWeather')) $('btnWeather').onclick = function () { renderWeather(null); };
+    if ($('btnData')) $('btnData').onclick = function () { renderDataHub(S.dataTab || 'tracks'); };
+    if ($('btnTools')) $('btnTools').onclick = renderToolbox;
+    if ($('btnTracks')) $('btnTracks').onclick = function () { renderDataHub('tracks'); };
     $('mask').onclick = closeSheet;
     S.map.on('dragstart', function () { S.follow = false; $('btnLocate').classList.remove('on'); });
     S.map.on('contextmenu', function (e) { addWpt(e.latlng); });
@@ -4643,6 +4812,8 @@
     startCompass();
     bindViewer();
     setTimeout(updateCoord, 600);
+    setTimeout(function () { refreshWeatherPill(true); }, 1400);
+    S.map.on('moveend', function () { refreshWeatherPill(false); });
     setTimeout(autoConnectHR, 1200);
     if (NATIVE && N.tileCacheInfo) {
       try {

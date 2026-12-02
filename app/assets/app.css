@@ -462,10 +462,9 @@ body{background:var(--bg);color:var(--txt)}
 .empty{color:var(--ink-3);font-size:13px;line-height:1.7}
 
 /* ============================================================================
-   v7.2 Dual-Brand Design System:
+   v7.5 Apple Liquid Glass Design System:
    1. Apple (body.style-apple): Light & Dark Liquid Glass + #0071e3 / #2997ff
-   2. DJI   (body.style-dji):   Light & Dark Hardware HUD + #0070d5 + 8px tech corners
-   3. Strava Transparent PNG Sticker Studio (Light Clean 2-Column Gallery)
+      3. Strava Transparent PNG Sticker Studio (Light Clean 2-Column Gallery)
    ============================================================================ */
 
 /* ---------- SHARED BASELINE & SAFE AREA ---------- */
@@ -515,47 +514,6 @@ body.style-apple.light {
   --danger: #d70015;
 }
 
-/* ============================================================================
-   THEME 2: DJI (Aerospace Industrial Hardware Instrument)
-   ============================================================================ */
-/* DJI Dark (Aerospace Carbon HUD) */
-body.style-dji {
-  --bg: #000000;
-  --glass-bg: rgba(14, 16, 21, 0.88);
-  --glass-strong-bg: rgba(18, 21, 28, 0.96);
-  --glass-border: rgba(255, 255, 255, 0.14);
-  --glass-hairline: rgba(255, 255, 255, 0.10);
-  --glass-spec: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --glass-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
-  --blur-lg: blur(18px) saturate(130%);
-  --txt: #ffffff;
-  --dim: #8e97a4;
-  --accent: #00e5ff;
-  --cta-bg: #0070d5;
-  --cta-txt: #ffffff;
-  --warn: #ff9f0a;
-  --danger: #ff453a;
-  font-family: "Open Sans", "PingFang SC", "Inter", system-ui, sans-serif;
-}
-
-/* DJI Light (High-Contrast Studio Instrument) */
-body.style-dji.light {
-  --bg: #f4f6f9;
-  --glass-bg: rgba(255, 255, 255, 0.92);
-  --glass-strong-bg: rgba(255, 255, 255, 0.98);
-  --glass-border: #d5dce6;
-  --glass-hairline: #e2e7ef;
-  --glass-spec: none;
-  --glass-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
-  --txt: #000000;
-  --dim: #525c6a;
-  --accent: #0070d5;
-  --cta-bg: #0070d5;
-  --cta-txt: #ffffff;
-  --warn: #d97706;
-  --danger: #dc2626;
-}
-
 /* ---------- SHARED CHROME ADAPTATION ---------- */
 #topbar { top: calc(var(--safeT) + 10px); left: 14px; right: 14px; gap: 10px; }
 
@@ -596,19 +554,6 @@ body.style-apple .recRow { border-radius: 980px; }
 body.style-apple #sheet { border-radius: 30px 30px 0 0; }
 body.style-apple .row, body.style-apple .st { border-radius: 16px; }
 
-/* DJI Shape Language: 8px Crisp Hardware Instrument Corners + 999px Sky Blue CTAs */
-body.style-dji .pill,
-body.style-dji .title.island,
-body.style-dji .pill-group { border-radius: 8px; }
-body.style-dji #rightStack { border-radius: 8px; }
-body.style-dji #rightStack .fab { border-radius: 6px; }
-body.style-dji #hud { border-radius: 8px; }
-body.style-dji .hud-row small { text-transform: uppercase; letter-spacing: 0.7px; font-size: 9.5px; }
-body.style-dji .recRow { border-radius: 999px; }
-body.style-dji #sheet { border-radius: 16px 16px 0 0; }
-body.style-dji .row, body.style-dji .st { border-radius: 8px; }
-body.style-dji #coordChip { border-radius: 6px; font-family: monospace; }
-
 /* Right Continuous Control Capsule */
 #rightStack {
   right: 14px; top: 50%; transform: translateY(-50%); gap: 0 !important; padding: 3px;
@@ -646,7 +591,7 @@ body.style-dji #coordChip { border-radius: 6px; font-family: monospace; }
   color: var(--txt); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums;
 }
 
-/* Bottom Primary CTA Dock (Apple #0071e3 / DJI #0070d5) */
+/* Bottom Ergonomic Liquid Glass Dock (Apple #0071e3) */
 #bottomBar { bottom: calc(var(--safeB) + 18px); }
 .recRow {
   padding: 5px; background: var(--glass-bg); border: 1px solid var(--glass-border);
@@ -678,7 +623,6 @@ body.light .st { background: #ffffff; border-color: var(--glass-hairline); }
 
 .mapGrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
 .mapCard { border-radius: 14px; overflow: hidden; background: rgba(128,128,128,0.08); border: 1.5px solid var(--glass-hairline); }
-body.style-dji .mapCard { border-radius: 8px; }
 body.light .mapCard { background: #ffffff; }
 .mapCard.sel { border-color: var(--cta-bg); }
 .mapThumb { height: 64px; position: relative; padding: 8px; display: flex; align-items: flex-end; }
@@ -881,7 +825,7 @@ body.light .mapCard { background: #ffffff; }
 
 
 /* ============================================================================
-   v7.4 OviMap-Grade Features Styled in Apple / DJI Design Language
+   v7.4 OviMap-Grade Features Styled in Apple Liquid Glass Design Language
    ============================================================================ */
 .zoom-badge {
   height: 24px;
@@ -913,7 +857,6 @@ body.light .mapCard { background: #ffffff; }
   box-shadow: var(--glass-shadow), var(--glass-spec);
   color: var(--txt);
 }
-body.style-dji .trk-info-card { border-radius: 8px; }
 .trk-info-card.hidden { display: none; }
 .tic-head {
   display: flex;
@@ -971,7 +914,6 @@ body.style-dji .trk-info-card { border-radius: 8px; }
   gap: 2px;
   max-width: 90vw;
 }
-body.style-dji .wpt-quick-pill { border-radius: 8px; }
 .wpt-quick-pill.hidden { display: none; }
 .wqp-btn {
   width: 38px;
@@ -1007,7 +949,7 @@ body.style-dji .wpt-quick-pill { border-radius: 8px; }
   font-size: 13px;
 }
 
-/* Waypoint 4-Column Circular Action Grid (OviMap-inspired, Apple/DJI styled) */
+/* Waypoint 4-Column Circular Action Grid (OviMap-inspired, Apple Liquid Glass styled) */
 .wpt-act-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -1018,7 +960,6 @@ body.style-dji .wpt-quick-pill { border-radius: 8px; }
   background: rgba(128, 128, 128, 0.08);
   border: 1px solid var(--glass-hairline);
 }
-body.style-dji .wpt-act-grid { border-radius: 8px; }
 body.light .wpt-act-grid { background: #ffffff; }
 .wpt-act-item {
   display: flex;
@@ -1041,7 +982,6 @@ body.light .wpt-act-grid { background: #ffffff; }
   align-items: center;
   justify-content: center;
 }
-body.style-dji .wpt-act-ico { border-radius: 8px; }
 .wpt-act-ico svg {
   width: 20px;
   height: 20px;
@@ -1069,3 +1009,144 @@ body.style-dji .wpt-act-ico { border-radius: 8px; }
   border: 1px solid var(--glass-hairline);
   flex-shrink: 0;
 }
+
+/* ============================================================================
+   v7.5 Ergonomic Apple Liquid Glass Layout, Pro Weather, Data Hub & Toolbox
+   ============================================================================ */
+.wx-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 0 13px !important; font-variant-numeric: tabular-nums;
+}
+.wx-pill .ico { display: inline-flex; align-items: center; color: var(--accent); }
+.wx-pill em { font-style: normal; font-size: 13.5px; font-weight: 600; color: var(--txt); }
+
+.pill-icon {
+  width: 44px; height: 44px; padding: 0 !important;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+
+/* Bottom One-Handed Ergonomic Floating Dock */
+#bottomBar { left: 14px; right: 14px; display: flex; justify-content: center; bottom: calc(var(--safeB) + 16px); }
+.recRow.dock {
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 6px; max-width: 100%;
+}
+.dockBtn {
+  height: 46px; padding: 0 14px; border-radius: 999px; border: none;
+  background: transparent; color: var(--txt);
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 13.5px; font-weight: 600; cursor: pointer;
+  transition: background 0.15s ease, transform 0.14s ease;
+}
+.dockBtn:active { background: rgba(128, 128, 128, 0.18); transform: scale(0.95); }
+.dockBtn svg { flex-shrink: 0; opacity: 0.9; }
+#btnRecord { padding: 0 22px; white-space: nowrap; }
+
+/* Unified Data Hub Segmented Tabs */
+.dataTabs {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+  padding: 4px; margin: 4px 0 14px; border-radius: 999px;
+  background: rgba(128, 128, 128, 0.14);
+}
+body.light .dataTabs { background: rgba(0, 0, 0, 0.06); }
+.dataTab {
+  height: 34px; border: none; border-radius: 999px; background: transparent;
+  color: var(--dim); font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+.dataTab.on {
+  background: var(--cta-bg); color: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 113, 227, 0.28);
+}
+
+/* Outdoor Toolbox 2-Column Tactile Cards */
+.toolGrid {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;
+  margin-top: 8px;
+}
+.toolCard {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  padding: 14px; border-radius: 18px; text-align: left; cursor: pointer;
+  background: rgba(128, 128, 128, 0.10); border: 1px solid var(--glass-hairline);
+  color: var(--txt); transition: transform 0.14s ease, border-color 0.15s ease;
+}
+body.light .toolCard { background: #ffffff; }
+.toolCard:active { transform: scale(0.97); }
+.toolCard.on { border-color: var(--cta-bg); background: rgba(0, 113, 227, 0.12); }
+.toolCard .tlIco {
+  width: 38px; height: 38px; border-radius: 12px; margin-bottom: 4px;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(41, 151, 255, 0.14); color: var(--accent);
+}
+.toolCard b { font-size: 14.5px; font-weight: 600; color: var(--txt); }
+.toolCard small { font-size: 11.5px; color: var(--dim); line-height: 1.3; }
+.toolCard-sos { border-color: rgba(255, 69, 58, 0.35); background: rgba(255, 69, 58, 0.10); }
+body.light .toolCard-sos { background: #fff5f5; border-color: rgba(215, 0, 21, 0.28); }
+.toolCard-sos .tlIco { background: rgba(255, 69, 58, 0.18); color: var(--danger); }
+.toolCard-sos b { color: var(--danger); }
+
+/* Overlay Selector Wrapping */
+.ovWrap { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.ovWrap .segBtn { flex: 0 0 auto; padding: 0 14px; }
+
+/* Esri World Topo Basemap Card Preview */
+.mapCard-esri_topo .mapThumb {
+  background: linear-gradient(145deg, #c9d8b6 0%, #e4dfc8 48%, #b9cfb0 100%);
+}
+
+/* Pro Outdoor Weather Sheet */
+.wx-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.wx-head h3 { margin: 0; }
+.wx-hero {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 16px; border-radius: 20px; margin-bottom: 10px;
+  background: linear-gradient(135deg, rgba(0, 113, 227, 0.18), rgba(41, 151, 255, 0.06));
+  border: 1px solid var(--glass-hairline);
+}
+body.light .wx-hero { background: linear-gradient(135deg, rgba(0, 113, 227, 0.10), rgba(255, 255, 255, 0.95)); }
+.wx-hero-left { display: flex; align-items: center; gap: 12px; }
+.wx-hero-ico { color: var(--accent); display: flex; align-items: center; }
+.wx-hero-temp { font-size: 36px; font-weight: 700; line-height: 1; letter-spacing: -1px; font-variant-numeric: tabular-nums; color: var(--txt); }
+.wx-hero-desc { font-size: 13px; color: var(--dim); margin-top: 4px; font-weight: 500; }
+.wx-hero-right { text-align: right; font-size: 12.5px; color: var(--txt); font-weight: 600; font-variant-numeric: tabular-nums; }
+.wx-hero-right small { display: block; font-size: 10.5px; color: var(--dim); font-weight: 400; margin-top: 4px; }
+
+.wx-sun {
+  display: flex; justify-content: space-between; gap: 8px;
+  padding: 10px 14px; border-radius: 14px; margin-bottom: 10px;
+  background: rgba(128, 128, 128, 0.08); border: 1px solid var(--glass-hairline);
+  font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums;
+}
+body.light .wx-sun { background: #ffffff; }
+.wx-sun b { color: var(--txt); font-weight: 600; margin-left: 3px; }
+
+.wx-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.wx-cell {
+  padding: 11px 13px; border-radius: 16px;
+  background: rgba(128, 128, 128, 0.08); border: 1px solid var(--glass-hairline);
+  display: flex; flex-direction: column; gap: 2px; font-variant-numeric: tabular-nums;
+}
+body.light .wx-cell { background: #ffffff; }
+.wx-cell small { font-size: 11px; color: var(--dim); }
+.wx-cell b { font-size: 20px; font-weight: 700; color: var(--txt); letter-spacing: -0.4px; }
+.wx-cell b i { font-style: normal; font-size: 12px; font-weight: 500; color: var(--dim); margin-left: 3px; }
+.wx-cell em { font-style: normal; font-size: 11px; color: var(--dim); }
+
+.wx-hourly {
+  display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 10px;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none;
+}
+.wx-hourly::-webkit-scrollbar { display: none; }
+.wx-hr-item {
+  flex: 0 0 60px; padding: 10px 6px; border-radius: 16px;
+  background: rgba(128, 128, 128, 0.08); border: 1px solid var(--glass-hairline);
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+body.light .wx-hr-item { background: #ffffff; }
+.wx-hr-item .wh-t { font-size: 11px; color: var(--dim); }
+.wx-hr-item .wh-i { color: var(--txt); display: flex; }
+.wx-hr-item .wh-v { font-size: 14px; font-weight: 700; color: var(--txt); }
+.wx-hr-item .wh-p { font-size: 10.5px; color: var(--dim); }
+.wx-hr-item .wh-p.wet { color: var(--accent); font-weight: 600; }
+.wx-hr-item .wh-w { font-size: 10px; color: var(--dim); }

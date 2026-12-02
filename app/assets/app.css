@@ -720,3 +720,161 @@ body.light .mapCard { background: #ffffff; }
 .stkr-act { display: flex; flex-direction: column; align-items: center; gap: 6px; border: none; background: transparent; color: var(--txt); font-size: 11px; font-weight: 600; padding: 4px 0; }
 .stkr-circle { width: 46px; height: 46px; border-radius: 999px; background: rgba(128,128,128,0.14); display: flex; align-items: center; justify-content: center; }
 .stkr-circle svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+
+/* ============================================================================
+   v7.3 Pro Waypoint Pins, Folder Manager, Icon/Color Grid & Precision Crosshair
+   ============================================================================ */
+.wpt-pin {
+  position: relative;
+  width: 34px;
+  height: 42px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.42));
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.wpt-pin:active { transform: scale(1.12); }
+.wpt-pin-head {
+  width: 32px;
+  height: 32px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #ffffff;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.4);
+}
+.wpt-pin-head svg {
+  transform: rotate(45deg);
+  width: 15px;
+  height: 15px;
+  stroke: #ffffff;
+  fill: none;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wpt-label {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(16, 18, 22, 0.82);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 0.5px solid rgba(255, 255, 255, 0.22);
+  pointer-events: none;
+}
+
+/* Waypoint Icon & Color Picker Grid */
+.wpt-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+.wpt-icon-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 9px 4px;
+  border-radius: 12px;
+  border: 1.5px solid var(--glass-hairline);
+  background: rgba(128, 128, 128, 0.08);
+  color: var(--txt);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wpt-icon-opt svg {
+  width: 19px;
+  height: 19px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wpt-icon-opt.sel {
+  border-color: var(--cta-bg);
+  background: rgba(0, 113, 227, 0.16);
+  color: var(--accent);
+}
+.wpt-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 8px 0 14px;
+}
+.wpt-color-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 2.5px solid transparent;
+  cursor: pointer;
+}
+.wpt-color-dot.sel {
+  border-color: var(--txt);
+  transform: scale(1.14);
+}
+
+/* Precision Center Crosshair & Move Bar */
+.crosshair {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 560;
+  pointer-events: none;
+  color: var(--txt);
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.75));
+}
+.crosshair.hidden { display: none; }
+
+.move-wpt-bar {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(var(--safeB) + 92px);
+  z-index: 700;
+  padding: 12px 14px;
+  border-radius: 20px;
+  background: var(--glass-strong-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: var(--blur-lg);
+  -webkit-backdrop-filter: var(--blur-lg);
+  box-shadow: var(--glass-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.move-wpt-bar.hidden { display: none; }
+.move-wpt-bar span { font-size: 13px; font-weight: 600; color: var(--txt); text-align: center; }
+.move-wpt-btns { display: flex; gap: 10px; }
+.move-wpt-btns button {
+  flex: 1;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-hairline);
+  background: rgba(128, 128, 128, 0.14);
+  color: var(--txt);
+  font-size: 14px;
+  font-weight: 600;
+}
+.move-wpt-btns button.ok {
+  background: var(--cta-bg);
+  border-color: transparent;
+  color: #ffffff;
+}

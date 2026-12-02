@@ -586,12 +586,31 @@
     if (s === 60) { m++; s = 0; }
     return m + "'" + (s < 10 ? '0' + s : s) + "''";
   }
+  function syncRecPanelHeight() {
+    var rp = $('recPanel');
+    if (!rp || rp.classList.contains('hidden')) {
+      document.body.style.removeProperty('--rp-h');
+      return;
+    }
+    requestAnimationFrame(function () {
+      var h = rp.offsetHeight || 0;
+      if (h > 0) document.body.style.setProperty('--rp-h', h + 'px');
+    });
+  }
   function showRecPanel(show) {
     var rp = $('recPanel'), bb = $('bottomBar');
-    if (rp) rp.classList.toggle('hidden', !show);
+    if (rp) {
+      rp.classList.toggle('hidden', !show);
+      if (!show) rp.classList.remove('collapsed', 'is-paused');
+    }
     if (bb) bb.classList.toggle('hidden', !!show);
     document.body.classList.toggle('rec-active', !!show);
-    if (show) syncRecPanelState();
+    if (show) {
+      syncRecPanelState();
+      syncRecPanelHeight();
+    } else {
+      document.body.style.removeProperty('--rp-h');
+    }
   }
   function syncRecPanelState() {
     if (!S.rec) return;
@@ -602,6 +621,7 @@
     if ($('rpActsRec')) $('rpActsRec').classList.toggle('hidden', paused);
     if ($('rpActsPaused')) $('rpActsPaused').classList.toggle('hidden', !paused);
     updateHud();
+    syncRecPanelHeight();
   }
   function updateHud() {
     if (!S.rec) return;
@@ -668,9 +688,14 @@
   function stopRec(save) {
     stopSync();
     var final = null;
-    if (NATIVE) { var r = N.stopTrack(); final = r && r !== 'null' ? JSON.parse(r) : null; }
+    if (NATIVE) {
+      try {
+        var r = N.stopTrack();
+        final = r && r !== 'null' ? JSON.parse(r) : null;
+      } catch (e) { final = null; }
+    }
     var rawPts = (final && final.points && final.points.length) ? final.points : (S.rec ? S.rec.raw : []);
-    var pts = filterPoints(rawPts).points;
+    var pts = filterPoints(rawPts || []).points;
     var startedAt = (final && final.startedAt) || (S.rec && S.rec.startedAt) || Date.now();
     var pausedTotal = (S.rec && S.rec.pausedTotal) || 0;
     var clean = pts.filter(function (p) { return p && p.la != null; })
@@ -679,11 +704,15 @@
     if (S.rec && S.rec.layer) S.map.removeLayer(S.rec.layer);
     S.rec = null;
     S.hrLast = null;
-    $('btnPhoto').classList.add('hidden');
-    $('btnPause').classList.add('hidden');
-    $('btnRecord').classList.remove('recording', 'paused');
-    $('btnRecord').querySelector('b').textContent = '开始记录';
-    $('hud').classList.add('hidden');
+    if ($('btnPhoto')) $('btnPhoto').classList.add('hidden');
+    if ($('btnPause')) $('btnPause').classList.add('hidden');
+    if ($('btnRecord')) {
+      $('btnRecord').classList.remove('recording', 'paused');
+      var rb = $('btnRecord').querySelector('b');
+      if (rb) rb.textContent = '开始记录';
+    }
+    if ($('hud')) $('hud').classList.add('hidden');
+    showRecPanel(false);
     closeSheet();
     if (clean.length < 2) {
       toast('这段记录几乎没有移动（只有 ' + clean.length + ' 个点），未保存');
@@ -1052,7 +1081,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片缩略图打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">户外地图 · 版本 7.6 · Apple Liquid Glass</div>';
+    h += '<div class="aboutLine">户外地图 · 版本 7.7 · Apple Liquid Glass</div>';
 
     openSheet(h);
     S.inDetail = null;
@@ -5056,7 +5085,7 @@
     // 2bulu-inspired Recording Dashboard Controls + Hold-to-Pause (800ms)
     var rpFoldToggle = function () {
       var rp = $('recPanel');
-      if (rp) rp.classList.toggle('collapsed');
+      if (rp) { rp.classList.toggle('collapsed'); syncRecPanelHeight(); }
     };
     if ($('rpToggle')) $('rpToggle').onclick = rpFoldToggle;
     if ($('rpFoldBtn')) $('rpFoldBtn').onclick = rpFoldToggle;

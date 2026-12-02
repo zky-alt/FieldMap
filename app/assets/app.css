@@ -1280,3 +1280,50 @@ body.light .rp-ico { background: rgba(0, 0, 0, 0.06); }
   transition: stroke-dashoffset 0.8s linear;
 }
 .rp-act.holding .rp-ico.hold { transform: scale(0.94); }
+
+/* ============================================================================
+   v7.7 Coordinate Chip Below Dynamic Island + Unobstructed Scale Bar
+   ============================================================================ */
+#coordChip {
+  top: calc(var(--safeT) + 60px) !important;
+  bottom: auto !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  padding: 5px 12px !important;
+  font-size: 11px !important;
+  z-index: 590;
+}
+body.rec-active #coordChip {
+  top: calc(var(--safeT) + 60px) !important;
+  bottom: auto !important;
+}
+#navBanner { top: calc(var(--safeT) + 92px) !important; }
+#toast { top: calc(var(--safeT) + 96px) !important; }
+
+/* Leaflet Scale Bar (bottom-left "300 m") & Attribution: Always Clear & Unobstructed */
+.leaflet-bottom {
+  bottom: calc(var(--safeB) + 18px) !important;
+  transition: bottom 0.22s cubic-bezier(.2,.8,.2,1);
+}
+.leaflet-bottom.leaflet-left {
+  left: 8px !important;
+}
+body.rec-active .leaflet-bottom {
+  bottom: calc(var(--safeB) + var(--rp-h, 248px) + 18px) !important;
+}
+.leaflet-control-scale-line {
+  background: rgba(18, 20, 22, 0.56) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.72) !important;
+  border-radius: 0 0 4px 4px;
+  padding: 2px 6px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+}
+body.light .leaflet-control-scale-line {
+  background: rgba(255, 255, 255, 0.78) !important;
+  color: #1d1d1f !important;
+  border-color: rgba(29, 29, 31, 0.72) !important;
+}

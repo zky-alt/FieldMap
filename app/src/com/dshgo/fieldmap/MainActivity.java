@@ -1,0 +1,916 @@
+package com.dshgo.fieldmap;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.view.WindowManager;
+import android.view.View;
+import android.webkit.GeolocationPermissions;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+import org.json.JSONObject;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+
+public class MainActivity extends Activity implements GpsService.Listener {
+
+    WebView web;
+    static final int REQ_PERM = 11;
+    static final int REQ_FILE = 12;
+    static final int REQ_CAMERA = 13;
+    static final int REQ_GALLERY = 14;
+    static final int REQ_SAVE = 15;
+    String pendingSaveB64 = null;
+    String pendingSaveName = null;
+    String pendingSaveMime = null;
+    android.net.Uri pendingPhotoUri = null;
+    double lastLat = Double.NaN, lastLng = Double.NaN;
+    boolean jsAlive = false;
+    static MainActivity inst;
+    static void emit(String jsCode) {
+        MainActivity a = inst;
+        if (a != null) a.js(jsCode);
+    }
+    HRManager hr;
+    android.speech.tts.TextToSpeech tts;
+    boolean ttsReady = false;
+    static void log(String tag, String msg) {
+        MainActivity a = inst;
+        if (a != null) a.logTo("gps.log", (tag == null ? "" : tag + " ") + msg);
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        inst = this;
+        hr = new HRManager(this);
+        tts = new android.speech.tts.TextToSpeech(this, new android.speech.tts.TextToSpeech.OnInitListener() {
+            public void onInit(int status) {
+                if (status != android.speech.tts.TextToSpeech.SUCCESS) return;
+                try {
+                    tts.setLanguage(java.util.Locale.SIMPLIFIED_CHINESE);
+                    tts.setSpeechRate(1.05f);
+                    ttsReady = true;
+                } catch (Throwable ignored) {}
+            }
+        });
+        if (Build.VERSION.SDK_INT >= 21) {
+            getWindow().setStatusBarColor(Color.parseColor("#0b0f0d"));
+            getWindow().setNavigationBarColor(Color.parseColor("#0b0f0d"));
+        }
+        if (Build.VERSION.SDK_INT >= 28) {
+            getWindow().getAttributes().layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
+
+        web = new WebView(this);
+        web.setBackgroundColor(Color.parseColor("#0b0f0d"));
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setGeolocationEnabled(true);
+        s.setAllowFileAccess(true);
+        s.setAllowContentAccess(true);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        s.setTextZoom(100);
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
+        if (Build.VERSION.SDK_INT >= 21) s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+
+        initCrashLog();
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback cb) {
+                cb.invoke(origin, true, false);
+            }
+            @Override
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+                logTo("web.log", "[" + m.messageLevel() + "] " + m.message() + " @" + m.sourceId() + ":" + m.lineNumber());
+                return true;
+            }
+        });
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, android.webkit.WebResourceRequest req) {
+                android.net.Uri u = req.getUrl();
+                if (u == null) return null;
+                if (!"offline.fieldmap".equals(u.getHost())) {
+                    // 已下载过的在线瓦片：直接读本地文件
+                    String full = u.toString();
+                    if (full.startsWith("http")) {
+                        File cf = new File(tileDir(), sha1(full));
+                        if (cf.exists() && cf.length() > 0) {
+                            try {
+                                return new android.webkit.WebResourceResponse(mimeOf(full), null, 200, "OK",
+                                        new java.util.HashMap<String, String>(), new java.io.FileInputStream(cf));
+                            } catch (Throwable fe) { return null; }
+                        }
+                    }
+                    return null;
+                }
+                try {
+                    // https://offline.fieldmap/<pack>/<z>/<x>/<y>.png
+                    String[] p = u.getPath().split("/");
+                    String pack = p[1];
+                    int z = Integer.parseInt(p[2]), x = Integer.parseInt(p[3]);
+                    int y = Integer.parseInt(p[4].replaceAll("\\..*$", ""));
+                    File f = new File(Mbtiles.dir(MainActivity.this), pack + ".mbtiles");
+                    byte[] data = Mbtiles.tile(f, z, x, y);
+                    if (data == null) return new android.webkit.WebResourceResponse("image/png", "utf-8", 404, "Not Found",
+                            new java.util.HashMap<String, String>(), new java.io.ByteArrayInputStream(new byte[0]));
+                    java.util.Map<String, String> h = new java.util.HashMap<>();
+                    h.put("Cache-Control", "max-age=86400");
+                    h.put("Access-Control-Allow-Origin", "*");
+                    return new android.webkit.WebResourceResponse("image/png", null, 200, "OK", h,
+                            new java.io.ByteArrayInputStream(data));
+                } catch (Throwable t) { return null; }
+            }
+        });
+        web.addJavascriptInterface(new Bridge(), "N");
+        setContentView(web);
+        web.loadUrl("file:///android_asset/index.html");
+        keepScreenAlive(true);
+    }
+
+    // 日志先写内部目录，再定期复制到 下载/DSH-Go（MediaStore，宿主可直接读）
+    int logCount = 0;
+    void logTo(String file, String line) {
+        try {
+            File f = new File(getFilesDir(), file);
+            if (f.exists() && f.length() > 300 * 1024) f.delete();
+            FileOutputStream fo = new FileOutputStream(f, true);
+            fo.write((new java.text.SimpleDateFormat("HH:mm:ss").format(new java.util.Date()) + " " + line + "\n").getBytes("UTF-8"));
+            fo.close();
+            if (++logCount % 8 == 0 || file.startsWith("crash")) publishLog(file, f);
+        } catch (Exception ignored) {}
+    }
+
+    void publishLog(String name, File f) {
+        if (Build.VERSION.SDK_INT < 29) return;
+        try {
+            if (f == null || !f.exists()) return;
+            byte[] data = new byte[(int) f.length()];
+            java.io.FileInputStream fi = new java.io.FileInputStream(f);
+            fi.read(data); fi.close();
+            String dn = "fm-" + name;
+            android.net.Uri col = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+            getContentResolver().delete(col, MediaStore.MediaColumns.DISPLAY_NAME + "=?", new String[]{dn});
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, dn);
+            v.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/DSH-Go");
+            android.net.Uri uri = getContentResolver().insert(col, v);
+            OutputStream os = getContentResolver().openOutputStream(uri);
+            os.write(data); os.close();
+        } catch (Exception ignored) {}
+    }
+
+    void initCrashLog() {
+        final Thread.UncaughtExceptionHandler def = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+            public void uncaughtException(Thread t, Throwable e) {
+                logTo("crash.log", "==== CRASH " + t.getName() + " ====\n" + android.util.Log.getStackTraceString(e));
+                publishLog("crash.log", new File(getFilesDir(), "crash.log"));
+                publishLog("web.log", new File(getFilesDir(), "web.log"));
+                if (def != null) def.uncaughtException(t, e);
+            }
+        });
+    }
+
+    void keepScreenAlive(boolean on) {
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    void js(final String code) {
+        runOnUiThread(new Runnable() {
+            public void run() { if (web != null) web.evaluateJavascript(code, null); }
+        });
+    }
+
+    boolean hasLocPerm() {
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    void askPerms() {
+        if (Build.VERSION.SDK_INT < 23) return;
+        java.util.ArrayList<String> need = new java.util.ArrayList<>();
+        if (!hasLocPerm()) {
+            need.add(Manifest.permission.ACCESS_FINE_LOCATION);
+            need.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            need.add(Manifest.permission.POST_NOTIFICATIONS);
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED)
+                need.add(Manifest.permission.BLUETOOTH_SCAN);
+            if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
+                need.add(Manifest.permission.BLUETOOTH_CONNECT);
+        }
+        if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), REQ_PERM);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        boolean ok = hasLocPerm();
+        js("window.onPerm(" + ok + ")");
+    }
+
+    // ---- 服务状态回调 ----
+    @Override
+    public void onFix(JSONObject p) {
+        double la = p.optDouble("la", Double.NaN);
+        if (!Double.isNaN(la)) { lastLat = la; lastLng = p.optDouble("lo"); }
+        js("window.onFix&&window.onFix(" + p.toString() + ")");
+    }
+
+    @Override
+    public void onState(String json) {
+        js("window.onGpsState&&window.onGpsState(" + json + ")");
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        GpsService.listener = this;
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        publishLog("web.log", new File(getFilesDir(), "web.log"));
+        if (isFinishing()) GpsService.listener = null;
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_SAVE) {
+            if (res == RESULT_OK && data != null && data.getData() != null && pendingSaveB64 != null) {
+                try {
+                    OutputStream os = getContentResolver().openOutputStream(data.getData());
+                    os.write(Base64.decode(pendingSaveB64, Base64.DEFAULT));
+                    os.close();
+                    android.widget.Toast.makeText(this, "已保存：" + pendingSaveName, android.widget.Toast.LENGTH_SHORT).show();
+                } catch (Exception e) { android.widget.Toast.makeText(this, "保存失败：" + e, android.widget.Toast.LENGTH_SHORT).show(); }
+            }
+            pendingSaveB64 = null;
+            return;
+        }
+        if (req == REQ_CAMERA || req == REQ_GALLERY) {
+            handlePhotoResult(req, res, data);
+            return;
+        }
+        if (req != REQ_FILE) return;
+        if (res != RESULT_OK || data == null || data.getData() == null) {
+            js("window.onFilePicked&&window.onFilePicked(null,null,null)"); return;
+        }
+        Uri uri = data.getData();
+        try {
+            String name = "import.bin";
+            android.database.Cursor c = getContentResolver().query(uri, null, null, null, null);
+            if (c != null) {
+                int i = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                if (c.moveToFirst() && i >= 0) name = c.getString(i);
+                c.close();
+            }
+            InputStream in = getContentResolver().openInputStream(uri);
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[65536];
+            int n, total = 0; final int LIMIT = 60 * 1024 * 1024;
+            while ((n = in.read(buf)) > 0) {
+                total += n;
+                if (total > LIMIT) { in.close(); js("window.onFilePicked&&window.onFilePicked(null,null,'TOO_BIG')"); return; }
+                bo.write(buf, 0, n);
+            }
+            in.close();
+            byte[] raw = bo.toByteArray();
+            if (name.toLowerCase().endsWith(".hgt")) {
+                File dst = new File(DemReader.dir(MainActivity.this), name.replaceAll("[^\\w.]", "_"));
+                FileOutputStream fo = new FileOutputStream(dst);
+                fo.write(raw); fo.close();
+                toast("已导入本地 DEM 高程文件：" + dst.getName());
+                js("window.onDemChanged&&window.onDemChanged()");
+                return;
+            }
+            if (name.toLowerCase().endsWith(".mbtiles")) {
+                File dst = new File(Mbtiles.dir(MainActivity.this), name.replaceAll("[^\\w\\u4e00-\\u9fa5.]", "_"));
+                FileOutputStream fo = new FileOutputStream(dst);
+                fo.write(raw); fo.close();
+                js("window.onMbtiles&&window.onMbtiles(" + Mbtiles.list(MainActivity.this).toString() + ")");
+                js("window.toast&&window.toast('已导入离线包：" + name + "')");
+                return;
+            }
+            if (name.toLowerCase().endsWith(".kmz")) {
+                byte[] kml = unzipFirstKml(raw);
+                if (kml == null) { js("window.onFilePicked&&window.onFilePicked(null,null,'KMZ_NO_KML')"); return; }
+                raw = kml;
+                name = name.substring(0, name.length() - 4) + ".kml";
+            }
+            String b64 = Base64.encodeToString(raw, Base64.NO_WRAP);
+            js("window.onFilePicked&&window.onFilePicked('" + b64 + "'," + JSONObject.quote(name) + ")");
+        } catch (Exception e) {
+            js("window.onFilePicked&&window.onFilePicked(null,null," + JSONObject.quote(e.toString()) + ")");
+        }
+    }
+
+    // ---- 照片 ----
+    void handlePhotoResult(int req, int res, Intent data) {
+        if (res != RESULT_OK) { js("window.onPhoto&&window.onPhoto(null)"); return; }
+        android.net.Uri uri = null;
+        if (req == REQ_CAMERA) uri = pendingPhotoUri;
+        else if (data != null) uri = data.getData();
+        if (uri == null) { js("window.onPhoto&&window.onPhoto(null)"); return; }
+        try {
+            byte[] raw = readAll(uri);
+            if (raw == null || raw.length == 0) { js("window.onPhoto&&window.onPhoto(null)"); return; }
+            File dir = new File(getFilesDir(), "photos");
+            if (!dir.exists()) dir.mkdirs();
+            String name = "p" + System.currentTimeMillis() + ".jpg";
+            byte[] full = shrink(raw, 2400);
+            FileOutputStream fo = new FileOutputStream(new File(dir, name));
+            fo.write(full != null ? full : raw); fo.close();
+            byte[] thumb = shrink(raw, 1000);
+            String b64 = Base64.encodeToString(thumb != null ? thumb : raw, Base64.NO_WRAP);
+            JSONObject o = new JSONObject();
+            o.put("file", name).put("thumb", b64).put("t", System.currentTimeMillis());
+            if (!Double.isNaN(lastLat)) { o.put("la", lastLat).put("lo", lastLng); }
+            js("window.onPhoto&&window.onPhoto(" + o.toString() + ")");
+        } catch (Exception e) {
+            logTo("web.log", "photo fail: " + e);
+            js("window.onPhoto&&window.onPhoto(null)");
+        }
+    }
+
+    byte[] readAll(android.net.Uri uri) throws Exception {
+        InputStream in = getContentResolver().openInputStream(uri);
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        byte[] b = new byte[65536]; int n, total = 0;
+        while ((n = in.read(b)) > 0) {
+            total += n;
+            if (total > 40 * 1024 * 1024) break;
+            bo.write(b, 0, n);
+        }
+        in.close();
+        return bo.toByteArray();
+    }
+
+    byte[] shrink(byte[] data, int maxSide) {
+        try {
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, o);
+            if (o.outWidth <= 0) return null;
+            int scale = 1;
+            while (o.outWidth / scale > maxSide || o.outHeight / scale > maxSide) scale *= 2;
+            android.graphics.BitmapFactory.Options o2 = new android.graphics.BitmapFactory.Options();
+            o2.inSampleSize = scale;
+            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, o2);
+            if (bmp == null) return null;
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, bo);
+            bmp.recycle();
+            return bo.toByteArray();
+        } catch (Throwable t) { return null; }
+    }
+
+    // ---- 瓦片缓存 ----
+    File tileDir() {
+        File d = new File(getFilesDir(), "tiles");
+        if (!d.exists()) d.mkdirs();
+        return d;
+    }
+
+    static String sha1(String s) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1");
+            byte[] b = md.digest(s.getBytes("UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            for (byte x : b) sb.append(String.format("%02x", x));
+            return sb.toString();
+        } catch (Exception e) { return String.valueOf(s.hashCode()); }
+    }
+
+    static String mimeOf(String url) {
+        String u = url.toLowerCase();
+        if (u.contains(".png")) return "image/png";
+        if (u.contains(".webp")) return "image/webp";
+        return "image/jpeg";
+    }
+
+    byte[] httpGet(String url) {
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setConnectTimeout(12000);
+            c.setReadTimeout(15000);
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) FieldMap/1.0");
+            c.setRequestProperty("Accept", "image/*");
+            int code = c.getResponseCode();
+            if (code != 200) { c.disconnect(); return null; }
+            InputStream in = c.getInputStream();
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384]; int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            in.close(); c.disconnect();
+            return bo.toByteArray();
+        } catch (Exception e) { return null; }
+    }
+
+    void downloadTiles(final String json) {
+        new Thread(new Runnable() {
+            public void run() {
+                int ok = 0, total = 0, done = 0;
+                try {
+                    org.json.JSONArray arr = new org.json.JSONArray(json);
+                    total = arr.length();
+                    for (int i = 0; i < total; i++) {
+                        String u = arr.optString(i);
+                        if (u == null || u.length() < 10) { done++; continue; }
+                        File f = new File(tileDir(), sha1(u));
+                        if (!f.exists() || f.length() == 0) {
+                            byte[] b = httpGet(u);
+                            if (b != null && b.length > 200) {
+                                FileOutputStream fo = new FileOutputStream(f);
+                                fo.write(b); fo.close(); ok++;
+                            }
+                        }
+                        done++;
+                        if (done % 10 == 0) js("window.onTileProgress&&window.onTileProgress(" + done + "," + total + ")");
+                    }
+                } catch (Throwable ignored) {}
+                js("window.onTileDone&&window.onTileDone(" + ok + "," + total + ")");
+            }
+        }).start();
+    }
+
+    byte[] unzipFirstKml(byte[] zip) {
+        try {
+            java.util.zip.ZipInputStream zin = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(zip));
+            java.util.zip.ZipEntry e;
+            while ((e = zin.getNextEntry()) != null) {
+                if (e.getName().toLowerCase().endsWith(".kml")) {
+                    ByteArrayOutputStream o = new ByteArrayOutputStream();
+                    byte[] b = new byte[8192]; int n;
+                    while ((n = zin.read(b)) > 0) o.write(b, 0, n);
+                    zin.close();
+                    return o.toByteArray();
+                }
+            }
+            zin.close();
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    // ---- JS 桥 ----
+    class Bridge {
+        @JavascriptInterface public void sos(final String phone, final String text) {
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    Intent i = new Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:" + phone));
+                    i.putExtra("sms_body", text);
+                    startActivity(i);
+                } catch (Exception e) { toast("打不开短信：" + e); }
+            }});
+        }
+        @JavascriptInterface public String listSegments() {
+            try {
+                File d = new File(getFilesDir(), "segments");
+                if (!d.exists()) d.mkdirs();
+                File[] fs = d.listFiles();
+                org.json.JSONArray arr = new org.json.JSONArray();
+                if (fs != null) for (File f : fs) {
+                    if (f.getName().endsWith(".rd5.part")) {
+                        org.json.JSONObject o = new org.json.JSONObject();
+                        o.put("name", f.getName().replace(".rd5.part", ""));
+                        o.put("size", 0);
+                        o.put("part", f.length());
+                        arr.put(o);
+                        continue;
+                    }
+                    if (f.getName().endsWith(".rd5")) {
+                        org.json.JSONObject o = new org.json.JSONObject();
+                        o.put("name", f.getName().replace(".rd5", ""));
+                        o.put("size", f.length());
+                        arr.put(o);
+                    }
+                }
+                return arr.toString();
+            } catch (Exception e) { return "[]"; }
+        }
+
+        @JavascriptInterface public void downloadSegment(final String name, final String url) {
+            new Thread(new Runnable() { public void run() {
+                File dir = new File(getFilesDir(), "segments");
+                if (!dir.exists()) dir.mkdirs();
+                File dst = new File(dir, name + ".rd5");
+                File part = new File(dir, name + ".rd5.part");
+                try {
+                    long have = part.exists() ? part.length() : 0;
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                    c.setConnectTimeout(20000);
+                    c.setReadTimeout(60000);
+                    c.setRequestProperty("User-Agent", "Mozilla/5.0 FieldMap/1.0");
+                    if (have > 0) c.setRequestProperty("Range", "bytes=" + have + "-");
+                    int code = c.getResponseCode();
+                    if (code != 200 && code != 206) {
+                        js("window.onSegDone&&window.onSegDone(null,'服务器返回 " + code + "')");
+                        return;
+                    }
+                    long expect = c.getContentLengthLong();
+                    if (code == 200) have = 0;                 // 服务器不支持续传，重头来
+                    long total = (code == 206 && expect > 0) ? have + expect : expect;
+                    java.io.InputStream in = c.getInputStream();
+                    FileOutputStream fo = new FileOutputStream(part, code == 206);
+                    byte[] buf = new byte[65536];
+                    int n; long got = have; long lastPush = 0;
+                    while ((n = in.read(buf)) > 0) {
+                        fo.write(buf, 0, n);
+                        got += n;
+                        if (got - lastPush > 1048576) {
+                            lastPush = got;
+                            int pct = total > 0 ? (int) (got * 100 / total) : -1;
+                            js("window.onSegProgress&&window.onSegProgress(" + got + "," + total + "," + pct + ")");
+                        }
+                    }
+                    fo.close(); in.close(); c.disconnect();
+                    if (total > 0 && got != total) {
+                        js("window.onSegDone&&window.onSegDone(null,'下载不完整 " +
+                           (got / 1048576) + "/" + (total / 1048576) + " MB，已保留进度，可继续下载')");
+                        return;
+                    }
+                    if (dst.exists()) dst.delete();
+                    if (!part.renameTo(dst)) {
+                        js("window.onSegDone&&window.onSegDone(null,'保存失败')");
+                        return;
+                    }
+                    js("window.onSegDone&&window.onSegDone('" + dst.getName() + "',null)");
+                } catch (Exception e) {
+                    long got = part.exists() ? part.length() : 0;
+                    js("window.onSegDone&&window.onSegDone(null,'下载中断（已存 " +
+                       (got / 1048576) + " MB，可重试续传）：" +
+                       String.valueOf(e).replace("'", "").replace("\n", " ") + "')");
+                }
+            }}).start();
+        }
+
+        @JavascriptInterface public void speak(String text) {
+            if (!ttsReady || text == null || text.length() == 0) return;
+            try {
+                tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_ADD, null, "fm" + System.currentTimeMillis());
+            } catch (Throwable ignored) {}
+        }
+
+        @JavascriptInterface public void hrScan() { hr.startScan(); }
+        @JavascriptInterface public void hrStopScan() { hr.stopScan(); }
+        @JavascriptInterface public void hrConnect(String addr) { hr.connect(addr); }
+        @JavascriptInterface public void hrDisconnect() { hr.disconnect(); }
+        @JavascriptInterface public String hrDevices() { return hr.devicesJson(); }
+
+        @JavascriptInterface public String headSize(String url) {
+            try {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                c.setRequestMethod("HEAD");
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 FieldMap/1.0");
+                long n = c.getContentLengthLong();
+                c.disconnect();
+                return String.valueOf(n);
+            } catch (Exception e) { return "-1"; }
+        }
+
+        @JavascriptInterface public void delSegment(String name) {
+            try {
+                File d = new File(getFilesDir(), "segments");
+                File f = new File(d, name + ".rd5");
+                if (f.exists()) f.delete();
+                File part = new File(d, name + ".rd5.part");
+                if (part.exists()) part.delete();
+            } catch (Throwable ignored) {}
+        }
+
+        @JavascriptInterface public void calcRoute(final double lat1, final double lon1,
+                                                   final double lat2, final double lon2,
+                                                   final String profile) {
+            new Thread(new Runnable() { public void run() {
+                try {
+                    File seg = new File(getFilesDir(), "segments");
+                    File pdir = new File(getFilesDir(), "profiles");
+                    ensureProfiles(pdir);
+                    File prof = new File(pdir, profile + ".brf");
+                    if (!prof.exists()) prof = new File(pdir, "trekking.brf");
+                    String json = Router.route(seg, prof.getAbsolutePath(), lat1, lon1, lat2, lon2, 30000);
+                    js("window.onRoute&&window.onRoute(" + json + ")");
+                } catch (Throwable e) {
+                    js("window.onRoute&&window.onRoute({ok:false,error:'" + String.valueOf(e).replace("'", "") + "'})");
+                }
+            }}).start();
+        }
+
+        void copyAsset(String asset, File dst) throws Exception {
+            android.content.res.AssetManager am = getAssets();
+            InputStream in = am.open(asset);
+            FileOutputStream fo = new FileOutputStream(dst);
+            byte[] buf = new byte[8192]; int n;
+            while ((n = in.read(buf)) > 0) fo.write(buf, 0, n);
+            fo.close(); in.close();
+        }
+
+        void ensureProfiles(File dir) throws Exception {
+            if (!dir.exists()) dir.mkdirs();
+            File lk = new File(dir, "lookups.dat");
+            if (!lk.exists() || lk.length() < 1000) copyAsset("profiles/lookups.dat", lk);
+            String[] names = {"trekking", "hiking-mountain", "mtb", "fastbike"};
+            for (String n : names) {
+                File f = new File(dir, n + ".brf");
+                if (!f.exists() || f.length() < 100) copyAsset("profiles/" + n + ".brf", f);
+            }
+        }
+
+        File copyProfile(String name) throws Exception {
+            File dir = new File(getFilesDir(), "profiles");
+            if (!dir.exists()) dir.mkdirs();
+            File lk = new File(dir, "lookups.dat");
+            if (!lk.exists() || lk.length() < 1000) copyAsset("profiles/lookups.dat", lk);
+            File dst = new File(dir, name + ".brf");
+            if (!dst.exists() || dst.length() < 100) copyAsset("profiles/" + name + ".brf", dst);
+            return dst;
+        }
+
+        @JavascriptInterface public void copy(String text) {
+            try {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                        getSystemService(Context.CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("fieldmap", text));
+                toast("已复制");
+            } catch (Exception e) { toast("复制失败"); }
+        }
+        @JavascriptInterface public void toast(String m) {
+            final String msg = m;
+            runOnUiThread(new Runnable() { public void run() { Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show(); } });
+        }
+        @JavascriptInterface public void keepAwake(final boolean on) {
+            runOnUiThread(new Runnable() { public void run() { keepScreenAlive(on); } });
+        }
+        @JavascriptInterface public boolean hasPermission() { return hasLocPerm(); }
+        @JavascriptInterface public void askPermission() { runOnUiThread(new Runnable() { public void run() { askPerms(); } }); }
+
+        @JavascriptInterface public void startTrack() {
+            runOnUiThread(new Runnable() { public void run() {
+                if (!hasLocPerm()) { askPerms(); js("window.onNeedPerm&&window.onNeedPerm()"); return; }
+                GpsService.listener = MainActivity.this;
+                Intent it = new Intent(MainActivity.this, GpsService.class);
+                it.setAction("start_record");
+                startService(it);
+                js("window.onTrackStarted&&window.onTrackStarted()");
+            }});
+        }
+        @JavascriptInterface public void locateOnce() {
+            runOnUiThread(new Runnable() { public void run() {
+                if (!hasLocPerm()) { askPerms(); return; }
+                GpsService.listener = MainActivity.this;
+                if (GpsService.get() == null) startService(new Intent(MainActivity.this, GpsService.class));
+            }});
+        }
+        @JavascriptInterface public void pauseTrack() { if (GpsService.get() != null) GpsService.get().pause(); }
+        @JavascriptInterface public void resumeTrack() { if (GpsService.get() != null) GpsService.get().resume(); }
+        @JavascriptInterface public String stopTrack() {
+            GpsService s = GpsService.get();
+            String out = s == null ? "null" : s.finish();
+            runOnUiThread(new Runnable() { public void run() { GpsService.listener = MainActivity.this; } });
+            return out;
+        }
+        @JavascriptInterface public String sync(long since) {
+            GpsService s = GpsService.get();
+            return s == null ? "{\"points\":[],\"recording\":false}" : s.sync(since);
+        }
+        @JavascriptInterface public boolean isRecording() {
+            GpsService s = GpsService.get();
+            return s != null && s.recording;
+        }
+        @JavascriptInterface public void pickFile() {
+            runOnUiThread(new Runnable() { public void run() {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                try { startActivityForResult(i, REQ_FILE); }
+                catch (Exception e) { toast("没有可用的文件选择器"); }
+            }});
+        }
+        String saveImageToGallery(String name, byte[] data) {
+            try {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                v.put(MediaStore.MediaColumns.MIME_TYPE, "image/png");
+                if (Build.VERSION.SDK_INT >= 29)
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/户外地图");
+                android.net.Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                if (uri == null) return null;
+                OutputStream os = getContentResolver().openOutputStream(uri);
+                os.write(data); os.close();
+                return uri.toString();
+            } catch (Exception e) { logTo("web.log", "saveImage fail " + e); return null; }
+        }
+
+        @JavascriptInterface public boolean saveImage(String name, String base64) {
+            try {
+                String uri = saveImageToGallery(name, Base64.decode(base64, Base64.DEFAULT));
+                if (uri == null) { toast("保存失败"); return false; }
+                toast("已保存到相册/户外地图");
+                return true;
+            } catch (Exception e) { toast("保存失败：" + e); return false; }
+        }
+
+        @JavascriptInterface public void shareImage(final String name, final String base64) {
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    String uriStr = saveImageToGallery(name, Base64.decode(base64, Base64.DEFAULT));
+                    if (uriStr == null) { toast("生成图片失败"); return; }
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("image/png");
+                    send.putExtra(Intent.EXTRA_STREAM, android.net.Uri.parse(uriStr));
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(send, "分享这条轨迹"));
+                } catch (Exception e) {
+                    toast("没有可用的分享目标：" + e);
+                }
+            }});
+        }
+
+        @JavascriptInterface public String savePhotoFile(String name, String base64) {
+            try {
+                File dir = new File(getFilesDir(), "photos");
+                if (!dir.exists()) dir.mkdirs();
+                byte[] data = Base64.decode(base64, Base64.DEFAULT);
+                File f = new File(dir, name);
+                FileOutputStream fo = new FileOutputStream(f);
+                fo.write(data); fo.close();
+                return name;
+            } catch (Exception e) { logTo("web.log", "savePhotoFile " + e); return null; }
+        }
+
+        @JavascriptInterface public String getPhoto(String name) {
+            try {
+                File f = new File(new File(getFilesDir(), "photos"), name);
+                if (!f.exists()) return null;
+                byte[] data = new byte[(int) f.length()];
+                java.io.FileInputStream fi = new java.io.FileInputStream(f);
+                fi.read(data); fi.close();
+                return Base64.encodeToString(data, Base64.NO_WRAP);
+            } catch (Exception e) { return null; }
+        }
+        @JavascriptInterface public void deleteTiles(String json) {
+            new Thread(new Runnable() { public void run() {
+                try {
+                    org.json.JSONArray arr = new org.json.JSONArray(json);
+                    for (int i = 0; i < arr.length(); i++) {
+                        File f = new File(tileDir(), sha1(arr.optString(i)));
+                        if (f.exists()) f.delete();
+                    }
+                } catch (Throwable ignored) {}
+                js("window.onTilesDeleted&&window.onTilesDeleted()");
+            }}).start();
+        }
+        @JavascriptInterface public void downloadTiles(String json) { MainActivity.this.downloadTiles(json); }
+        @JavascriptInterface public String tileCacheInfo() {
+            long n = 0, bytes = 0;
+            File[] fs = tileDir().listFiles();
+            if (fs != null) for (File f : fs) { n++; bytes += f.length(); }
+            return "{\"count\":" + n + ",\"bytes\":" + bytes + "}";
+        }
+        @JavascriptInterface public void clearTileCache() {
+            File[] fs = tileDir().listFiles();
+            if (fs != null) for (File f : fs) f.delete();
+            js("window.onTileCacheCleared&&window.onTileCacheCleared()");
+        }
+        @JavascriptInterface public String listMbtiles() {
+            return Mbtiles.list(MainActivity.this).toString();
+        }
+        @JavascriptInterface public void removeMbtiles(String id) {
+            try {
+                File f = new File(Mbtiles.dir(MainActivity.this), id + ".mbtiles");
+                if (f.exists()) f.delete();
+            } catch (Throwable ignored) {}
+            js("window.onMbtiles&&window.onMbtiles(" + Mbtiles.list(MainActivity.this).toString() + ")");
+        }
+        @JavascriptInterface public void takePhoto() {
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    String dn = "fm_" + System.currentTimeMillis() + ".jpg";
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.MediaColumns.DISPLAY_NAME, dn);
+                    v.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
+                    if (Build.VERSION.SDK_INT >= 29)
+                        v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/户外地图");
+                    pendingPhotoUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                    Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                    i.putExtra(MediaStore.EXTRA_OUTPUT, pendingPhotoUri);
+                    startActivityForResult(i, REQ_CAMERA);
+                } catch (Exception e) {
+                    toast("打不开相机：" + e);
+                    js("window.onPhoto&&window.onPhoto(null)");
+                }
+            }});
+        }
+        @JavascriptInterface public void pickPhoto() {
+            runOnUiThread(new Runnable() { public void run() {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("image/*");
+                startActivityForResult(i, REQ_GALLERY);
+            }});
+        }
+        @JavascriptInterface public void saveAs(String name, String mime, String base64) {
+            pendingSaveName = name; pendingSaveMime = mime; pendingSaveB64 = base64;
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType(mime == null ? "application/octet-stream" : mime);
+                    i.putExtra(Intent.EXTRA_TITLE, name);
+                    startActivityForResult(i, REQ_SAVE);
+                } catch (Exception e) { toast("没有可用的保存界面"); }
+            }});
+        }
+
+        @JavascriptInterface public boolean saveFile(String name, String mime, String base64) {
+            try {
+                byte[] data = Base64.decode(base64, Base64.DEFAULT);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                    v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/DSH-Go");
+                    Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    OutputStream os = getContentResolver().openOutputStream(uri);
+                    os.write(data); os.close();
+                } else {
+                    File dir = new File(Environment.getExternalStoragePublicDirectory(
+                            Environment.DIRECTORY_DOWNLOADS), "DSH-Go");
+                    dir.mkdirs();
+                    FileOutputStream fo = new FileOutputStream(new File(dir, name));
+                    fo.write(data); fo.close();
+                }
+                toast("已保存到 下载/DSH-Go/" + name);
+                return true;
+            } catch (Exception e) {
+                toast("保存失败：" + e);
+                return false;
+            }
+        }
+        @JavascriptInterface public String demQuery(double lat, double lon) {
+            Double alt = DemReader.getElevation(MainActivity.this, lat, lon);
+            if (alt == null) return "";
+            Double slope = DemReader.getSlopeDegrees(MainActivity.this, lat, lon);
+            if (slope == null) {
+                return String.format(java.util.Locale.US, "{\"alt\":%.1f}", alt);
+            }
+            return String.format(java.util.Locale.US, "{\"alt\":%.1f,\"slope\":%.1f}", alt, slope);
+        }
+        @JavascriptInterface public int demCount() {
+            return DemReader.countFiles(MainActivity.this);
+        }
+        @JavascriptInterface public void demClear() {
+            DemReader.clearAll(MainActivity.this);
+        }
+        @JavascriptInterface public String appInfo() {
+            return "{\"sdk\":" + Build.VERSION.SDK_INT + ",\"device\":" + JSONObject.quote(Build.MODEL) + "}";
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        try { if (tts != null) { tts.stop(); tts.shutdown(); } } catch (Throwable ignored) {}
+        try { if (hr != null) hr.disconnect(); } catch (Throwable ignored) {}
+        inst = null;
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        web.evaluateJavascript("window.onAndroidBack&&window.onAndroidBack()", null);
+    }
+}

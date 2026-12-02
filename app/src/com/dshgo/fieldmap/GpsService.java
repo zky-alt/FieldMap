@@ -1,0 +1,234 @@
+package com.dshgo.fieldmap;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.IBinder;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * 前台定位服务：记录开始后一直挂着，锁屏/切后台也继续采点。
+ * 采到的点堆在内存里，界面存活时实时推给 JS，界面回来时用 sync() 补点。
+ */
+public class GpsService extends Service implements LocationListener, SensorEventListener {
+
+    public interface Listener { void onFix(JSONObject p); void onState(String json); }
+
+    static void logS(String m) { MainActivity.log(null, m); }
+
+    static GpsService cur;
+    static Listener listener;
+
+    final JSONArray points = new JSONArray();
+    boolean recording = false, paused = false, probe = false;
+    long startedAt = 0;
+    Location last = null;
+    long lastGpsAt = 0;
+
+    LocationManager lm;
+    SensorManager sm;
+    Sensor pressureSensor;
+    float lastPressure = -1f;
+    long lastPressureAt = 0;
+
+    public static GpsService get() { return cur; }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        cur = this;
+        lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        sm = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        if (sm != null) pressureSensor = sm.getDefaultSensor(Sensor.TYPE_PRESSURE);
+    }
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        String a = intent == null ? "" : String.valueOf(intent.getAction());
+        if ("start_record".equals(a)) begin();
+        else if ("pause".equals(a)) { pause(); }
+        else if ("resume".equals(a)) { resume(); }
+        else if ("stop".equals(a)) { finishFromNotification(); return START_NOT_STICKY; }
+        else if (!recording) probe = true;
+        startForeground(1, buildNotification(recording ? "正在记录轨迹" : "正在定位"));
+        if (sm != null && pressureSensor != null) {
+            sm.registerListener(this, pressureSensor, SensorManager.SENSOR_DELAY_NORMAL);
+        }
+        try {
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0f, this);
+            lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 2000, 0f, this);
+        } catch (SecurityException e) {
+            stopSelf();
+        }
+        return START_STICKY;
+    }
+
+    Notification buildNotification(String text) {
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel ch = new NotificationChannel("gps", "轨迹记录", NotificationManager.IMPORTANCE_LOW);
+            ch.setShowBadge(false);
+            nm.createNotificationChannel(ch);
+        }
+        Intent it = new Intent(this, MainActivity.class);
+        PendingIntent pi = PendingIntent.getActivity(this, 0, it,
+                PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, "gps") : new Notification.Builder(this);
+        b.setContentTitle("户外地图").setContentText(text)
+         .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+         .setContentIntent(pi).setOngoing(true);
+        if (recording) {
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+            Intent pi2 = new Intent(this, GpsService.class).setAction(paused ? "resume" : "pause");
+            b.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause,
+                    paused ? "继续" : "暂停", PendingIntent.getService(this, 1, pi2, flags)).build());
+            Intent pi3 = new Intent(this, GpsService.class).setAction("stop");
+            b.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_save,
+                    "结束保存", PendingIntent.getService(this, 2, pi3, flags)).build());
+        }
+        return b.build();
+    }
+
+    void refreshNotification() {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            nm.notify(1, buildNotification(recording ? (paused ? "已暂停" : "正在记录轨迹") : "正在定位"));
+        } catch (Throwable ignored) {}
+    }
+
+    void finishFromNotification() {
+        JSONObject o = new JSONObject();
+        try {
+            recording = false; paused = false;
+            o.put("stopped", true).put("startedAt", startedAt)
+             .put("points", points).put("endedAt", System.currentTimeMillis());
+        } catch (Exception ignored) {}
+        if (listener != null) listener.onState(o.toString());
+        stopSelf();
+    }
+
+    void notifyState() {
+        refreshNotification();
+        if (listener == null) return;
+        try {
+            JSONObject s = new JSONObject();
+            s.put("recording", recording).put("paused", paused)
+             .put("count", points.length()).put("startedAt", startedAt);
+            listener.onState(s.toString());
+        } catch (Exception ignored) {}
+    }
+
+    public void begin() {
+        probe = false;
+        synchronized (points) { while (points.length() > 0) points.remove(points.length() - 1); }
+        recording = true; paused = false; startedAt = System.currentTimeMillis();
+        notifyState();
+    }
+
+    public void pause() { paused = true; notifyState(); }
+    public void resume() { paused = false; notifyState(); }
+
+    public String finish() {
+        recording = false; paused = false;
+        JSONObject o = new JSONObject();
+        try { o.put("startedAt", startedAt).put("points", points).put("endedAt", System.currentTimeMillis()); }
+        catch (Exception ignored) {}
+        synchronized (points) { points.length(); }
+        notifyState();
+        stopSelf();
+        return o.toString();
+    }
+
+    public String sync(long since) {
+        JSONArray out = new JSONArray();
+        synchronized (points) {
+            for (int i = 0; i < points.length(); i++) {
+                try {
+                    JSONObject p = points.optJSONObject(i);
+                    if (p != null && p.optLong("t", 0) > since) out.put(p);
+                } catch (Exception ignored) {}
+            }
+        }
+        JSONObject o = new JSONObject();
+        try { o.put("points", out).put("count", points.length())
+              .put("recording", recording).put("paused", paused).put("startedAt", startedAt); }
+        catch (Exception ignored) {}
+        return o.toString();
+    }
+
+    @Override public void onLocationChanged(Location l) {
+        if (l == null) return;
+        boolean isGps = LocationManager.GPS_PROVIDER.equals(l.getProvider());
+        long now = System.currentTimeMillis();
+        if (isGps) lastGpsAt = now;
+        else if (now - lastGpsAt < 12000) return;   // GPS 可用时忽略网络点，避免跨源跳变
+        if (!recording || paused) {
+            if (listener != null) listener.onFix(fixOf(l));
+            if (probe) { probe = false; stopSelf(); }   // 只是探一次位置，拿到就撤
+            return;
+        }
+        JSONObject p = fixOf(l);
+        synchronized (points) {
+            if (points.length() > 0) {
+                JSONObject prev = points.optJSONObject(points.length() - 1);
+                if (prev != null && prev.optLong("t", 0) >= p.optLong("t", 0)) return;
+            }
+            points.put(p);
+        }
+        last = l;
+        if (listener != null) listener.onFix(p);
+        int n = points.length();
+        if (n % 5 == 0) notifyState();
+    }
+
+    JSONObject fixOf(Location l) {
+        JSONObject p = new JSONObject();
+        try {
+            p.put("t", l.getTime()).put("la", l.getLatitude()).put("lo", l.getLongitude());
+            if (l.hasAltitude()) p.put("al", l.getAltitude());
+            if (l.hasAccuracy()) p.put("ac", l.getAccuracy());
+            if (l.hasSpeed()) p.put("sp", l.getSpeed());
+            if (l.hasBearing()) p.put("br", l.getBearing());
+            p.put("src", LocationManager.GPS_PROVIDER.equals(l.getProvider()) ? "g" : "n");
+            if (lastPressure > 0 && System.currentTimeMillis() - lastPressureAt < 30000) {
+                p.put("bp", Math.round(lastPressure * 100) / 100.0);
+            }
+        } catch (Exception ignored) {}
+        return p;
+    }
+
+    @Override public void onSensorChanged(SensorEvent e) {
+        if (e.sensor.getType() == Sensor.TYPE_PRESSURE && e.values.length > 0) {
+            lastPressure = e.values[0];
+            lastPressureAt = System.currentTimeMillis();
+        }
+    }
+
+    @Override public void onAccuracyChanged(Sensor s, int acc) {}
+
+    @Override public void onProviderEnabled(String s) {}
+    @Override public void onProviderDisabled(String s) {}
+    @Override public void onStatusChanged(String s, int i, Bundle b) {}
+
+    @Override public IBinder onBind(Intent intent) { return null; }
+
+    @Override public void onDestroy() {
+        try { lm.removeUpdates(this); } catch (Exception ignored) {}
+        try { if (sm != null) sm.unregisterListener(this); } catch (Exception ignored) {}
+        cur = null;
+        super.onDestroy();
+    }
+}

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f0d">
+<title>户外地图</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="map"></div>
+
+<header id="topbar">
+  <button class="pill" id="btnTracks"><span class="ico"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h10"/></svg></span><em>轨迹</em></button>
+  <div class="title">
+    <b id="tTitle">户外地图</b>
+    <span id="tSub">卫星图</span>
+  </div>
+  <button class="pill iconOnly" id="btnSettings" aria-label="设置">
+    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+         stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3.2"/>
+      <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.56V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.7 15a1.7 1.7 0 0 0-1.56-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.7 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.1a1.7 1.7 0 0 0 1.56 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>
+    </svg>
+  </button>
+  <button class="pill" id="btnLayers"><span class="ico"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg></span><em>底图</em></button>
+</header>
+
+<div id="rightStack">
+  <div class="fab compass" id="compassBox">
+    <div class="rose">
+      <span class="n">N</span>
+      <div class="needle"><i class="red"></i><i class="grey"></i></div>
+    </div>
+  </div>
+  <button class="fab" id="btnLocate"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg></button>
+  <button class="fab" id="btnImport"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button class="fab hidden" id="btnPhoto">
+    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 8.5h2.6l1.4-2h8l1.4 2H20a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z"/>
+      <circle cx="12" cy="13.2" r="3.4"/>
+    </svg>
+  </button>
+</div>
+
+<div id="navBanner">
+  <div class="navInfo">
+    <b id="navRemain">—</b>
+    <small id="navOff">沿轨迹导航中</small>
+    <small id="navHint" style="display:none"></small>
+  </div>
+  <button id="navStop">结束</button>
+</div>
+
+<div id="hud" class="hidden">
+  <div class="hud-row"><span id="hudDist">0.00</span><small>公里</small></div>
+  <div class="hud-row"><span id="hudTime">00:00</span><small>用时</small></div>
+  <div class="hud-row"><span id="hudAlt">—</span><small>海拔</small></div>
+  <div class="hud-row hidden" id="hudHrRow"><span id="hudHr">—</span><small>心率</small></div>
+</div>
+
+<div id="coordChip"></div>
+
+<div id="bottomBar">
+  <div class="recRow">
+    <button id="btnPause" class="pauseBtn hidden">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+        <rect x="7" y="5.5" width="3.6" height="13" rx="1.6"/>
+        <rect x="13.4" y="5.5" width="3.6" height="13" rx="1.6"/>
+      </svg>
+    </button>
+    <button id="btnRecord" class="rec"><span class="dot"></span><b>开始记录</b></button>
+  </div>
+</div>
+
+<div id="sheet" class="sheet">
+  <div class="grab"></div>
+  <div class="sheet-body" id="sheetBody"></div>
+</div>
+<div id="mask"></div>
+<div id="toast"></div>
+
+<div id="viewer">
+  <div class="vw-top">
+    <button id="vwClose">✕</button>
+    <span id="vwInfo">1.0×</span>
+  </div>
+  <div class="vw-stage"><img id="vwImg" alt=""></div>
+  <div class="vw-tools">
+    <button id="vwCrop">裁剪</button>
+    <button id="vwText">加文字</button>
+    <button id="vwReset">复原</button>
+    <button id="vwSave">存为新图</button>
+  </div>
+  <div class="vw-cropbar" id="vwCropBar">
+    <div class="cropPresets">
+      <button data-ratio="1">1:1</button>
+      <button data-ratio="1.3333">4:3</button>
+      <button data-ratio="1.7778">16:9</button>
+      <button data-ratio="0">全宽</button>
+    </div>
+    <div class="cropActions">
+      <span>拖动可微调</span>
+      <button id="vwCropOk">确定裁剪</button>
+      <button id="vwCropCancel">取消</button>
+    </div>
+  </div>
+</div>
+
+<div id="dialog">
+  <div class="dlg">
+    <div class="dlg-head"><b class="dlg-title"></b><span class="dlg-msg"></span></div>
+    <input class="dlg-input" type="text" />
+    <div class="dlg-btns">
+      <button class="dlg-no">取消</button>
+      <button class="dlg-yes">确定</button>
+    </div>
+  </div>
+</div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="geo.js"></script>
+<script src="db.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

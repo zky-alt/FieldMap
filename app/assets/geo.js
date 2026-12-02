@@ -72,7 +72,7 @@ window.Geo = (function () {
     });
   }
   function toGPX(t, waypoints) {
-    var out = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="户外地图" xmlns="http://www.topografix.com/GPX/1/1">\n';
+    var out = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="山脊" xmlns="http://www.topografix.com/GPX/1/1">\n';
     (waypoints || []).forEach(function (w) {
       out += '<wpt lat="' + w.la.toFixed(7) + '" lon="' + w.lo.toFixed(7) + '"><name>' +
         esc(w.name || '路点') + '</name>' + (w.note ? '<desc>' + esc(w.note) + '</desc>' : '') +

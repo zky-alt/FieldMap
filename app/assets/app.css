@@ -1327,3 +1327,51 @@ body.light .leaflet-control-scale-line {
   color: #1d1d1f !important;
   border-color: rgba(29, 29, 31, 0.72) !important;
 }
+
+/* ============================================================================
+   v7.8 QA Fixes: Wpt Pill Lift, Sheet Bottom Padding, 4-Col Color Seg, Contrast
+   ============================================================================ */
+/* #2: Lift Waypoint Quick Pill cleanly above Recording Dashboard */
+body.rec-active .wpt-quick-pill {
+  bottom: calc(var(--safeB) + var(--rp-h, 248px) + 22px) !important;
+}
+
+/* #3: Generous Bottom Padding on Bottom Sheets so Buttons Never Clip */
+#sheet {
+  max-height: 84vh !important;
+  max-height: 84dvh !important;
+}
+.sheet-body {
+  padding: 8px 16px calc(var(--safeB) + 42px) !important;
+  max-height: calc(84vh - 34px) !important;
+  max-height: calc(84dvh - 34px) !important;
+  box-sizing: border-box;
+}
+
+/* #4: Track Color-Mode 4-Button Segmented Control Never Overflows */
+#colorSeg {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 4px !important;
+  width: 100% !important;
+  box-sizing: border-box;
+}
+#colorSeg button {
+  min-width: 0 !important;
+  padding: 0 4px !important;
+  font-size: 12px !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* #7: Higher Dark-Mode Legibility for Topbar Island Subtitle & Dim Labels */
+body.style-apple:not(.light) {
+  --dim: #b8b8c0;
+}
+body.style-apple:not(.light) .island-text span {
+  color: rgba(255, 255, 255, 0.80) !important;
+  font-size: 11px;
+  font-weight: 500;
+}
+.rp-alt-chip { cursor: pointer; }

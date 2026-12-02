@@ -1,4 +1,4 @@
-/* 户外地图 · 主逻辑 */
+/* 山脊 · 主逻辑 */
 (function () {
   'use strict';
   var NATIVE = (typeof N !== 'undefined' && N && typeof N.startTrack === 'function');
@@ -633,7 +633,8 @@
     if ($('rpDist')) $('rpDist').textContent = kmTxt;
     if ($('rpTime')) $('rpTime').textContent = fmtHms(ms);
     if ($('rpPace')) $('rpPace').textContent = fmtPace(distM, ms);
-    var altTxt = ($('hudAlt') && $('hudAlt').textContent) ? $('hudAlt').textContent : '—';
+    var rawAlt = ($('hudAlt') && $('hudAlt').textContent) ? $('hudAlt').textContent.trim() : '—';
+    var altTxt = (!rawAlt || rawAlt === '—') ? '待定位' : rawAlt;
     if ($('rpAltChip')) $('rpAltChip').textContent = '海拔 ' + altTxt;
     var hrChip = $('rpHrChip');
     if (hrChip) {
@@ -1017,9 +1018,15 @@
     closeSheet();
   };
 
+  function isWxConfigured(p) {
+    if (p === 'qweather') return !!(localStorage.getItem('qweather_key') || '').trim();
+    if (p === 'caiyun') return !!(localStorage.getItem('caiyun_token') || '').trim();
+    return true;
+  }
   function getWxProvider() {
     var p = localStorage.getItem('wx_provider') || 'openmeteo';
     if (p !== 'qweather' && p !== 'caiyun') p = 'openmeteo';
+    if (!isWxConfigured(p)) return 'openmeteo';
     return p;
   }
   function wxProviderLabel(p) {
@@ -1081,7 +1088,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片缩略图打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">户外地图 · 版本 7.7 · Apple Liquid Glass</div>';
+    h += '<div class="aboutLine">山脊 · 版本 8.0 · Apple Liquid Glass</div>';
 
     openSheet(h);
     S.inDetail = null;
@@ -1096,8 +1103,14 @@
     on('stCoord', function () { COORD_FMT = COORD_FMT === 0 ? 1 : 0; updateCoord(); renderSettings(); });
     on('stLang', function () { setLang(S.lang === 'en' ? 'zh' : 'en'); });
     on('stWxProv', function () {
-      var order = ['openmeteo', 'qweather', 'caiyun'];
-      var next = order[(order.indexOf(getWxProvider()) + 1) % order.length];
+      var avail = ['openmeteo'];
+      if (isWxConfigured('qweather')) avail.push('qweather');
+      if (isWxConfigured('caiyun')) avail.push('caiyun');
+      if (avail.length === 1) {
+        toast('请先在下方填写和风 Key 或彩云 Token 后再切换国内源');
+        return;
+      }
+      var next = avail[(avail.indexOf(getWxProvider()) + 1) % avail.length];
       localStorage.setItem('wx_provider', next);
       S_WX_CACHE = null;
       toast('天气源已切换：' + wxProviderLabel(next));
@@ -1594,8 +1607,14 @@
     if (refBtn) refBtn.onclick = loadWx;
     var swBtn = $('wxSwitch');
     if (swBtn) swBtn.onclick = function () {
-      var order = ['openmeteo', 'qweather', 'caiyun'];
-      var next = order[(order.indexOf(getWxProvider()) + 1) % order.length];
+      var avail = ['openmeteo'];
+      if (isWxConfigured('qweather')) avail.push('qweather');
+      if (isWxConfigured('caiyun')) avail.push('caiyun');
+      if (avail.length === 1) {
+        toast('仅 Open-Meteo 可用；请先在设置中填写和风 Key 或彩云 Token');
+        return;
+      }
+      var next = avail[(avail.indexOf(getWxProvider()) + 1) % avail.length];
       localStorage.setItem('wx_provider', next);
       S_WX_CACHE = null;
       swBtn.textContent = wxProviderLabel(next).split('（')[0] + ' ⇄';
@@ -1940,7 +1959,7 @@
       tracks: S.tracks.slice(), waypoints: S.wpts.slice(), photos: S.photos.slice()
     };
     var json = JSON.stringify(data);
-    var name = '户外地图备份-' + stamp() + '.json';
+    var name = '山脊备份-' + stamp() + '.json';
     if (NATIVE && N.saveAs) N.saveAs(name, 'application/json', b64(json));
     else if (NATIVE) N.saveFile(name, 'application/json', b64(json));
     else toast('仅 App 内可用');
@@ -2396,7 +2415,7 @@
     });
     ctx.fillStyle = 'rgba(255,255,255,.25)';
     ctx.font = '400 24px system-ui, sans-serif';
-    ctx.fillText('户外地图', W - 220, H - 48);
+    ctx.fillText('山脊', W - 220, H - 48);
 
     var b64 = cv.toDataURL('image/png').split(',')[1];
     showSharePreview(b64, t);
@@ -3901,11 +3920,14 @@
     }
     $('navBanner').classList.remove('on', 'warn');
     $('navStop').textContent = '结束';
+    clearTimeout(toastT);
+    var tEl = $('toast');
+    if (tEl) tEl.classList.remove('on');
   }
 
   /* ---------- 多语言 ---------- */
   var EN = {
-    '轨迹': 'Tracks', '底图': 'Layers', '设置': 'Settings', '户外地图': 'Field Map',
+    '轨迹': 'Tracks', '底图': 'Layers', '设置': 'Settings', '山脊': 'Ridge',
     '开始记录': 'Record', '记录中': 'Recording', '已暂停': 'Paused', '继续记录': 'Resume',
     '暂停': 'Pause', '结束并保存': 'Save', '丢弃本次记录': 'Discard',
     '我的轨迹': 'My Tracks', '路点': 'Waypoints', '统计': 'Stats', '合并轨迹': 'Merge',
@@ -3957,7 +3979,7 @@
     '同路线排行': 'Same-route ranking', '和另一条对比': 'Compare with another',
     '裁剪轨迹（截取某段里程）': 'Trim track', '删除中间一段': 'Cut a middle section',
     '回放': 'Replay', '生成分享图': 'Share image', '在地图上查看': 'Show on map',
-    '户外地图': 'Field Map'
+    '山脊': 'Ridge'
   };
 
   var ZH = {};
@@ -3978,8 +4000,8 @@
       if (m) { n.nodeValue = raw.replace(key, S.lang === 'en' ? m[1] + ' tracks' : m[1] + ' 条轨迹'); continue; }
       m = key.match(/^(.+?)\s*(公里|km)$/);
       if (m) { n.nodeValue = raw.replace(key, m[1] + (S.lang === 'en' ? ' km' : ' 公里')); continue; }
-      m = key.match(/^户外地图\s*·\s*版本\s*([\d.]+)$/);
-      if (m) { n.nodeValue = raw.replace(key, S.lang === 'en' ? 'Field Map · v' + m[1] : '户外地图 · 版本 ' + m[1]); continue; }
+      m = key.match(/^山脊\s*·\s*版本\s*([\d.]+)$/);
+      if (m) { n.nodeValue = raw.replace(key, S.lang === 'en' ? 'Field Map · v' + m[1] : '山脊 · 版本 ' + m[1]); continue; }
       m = key.match(/^已连接\s*·\s*(.+)$/);
       if (m) { n.nodeValue = raw.replace(key, S.lang === 'en' ? 'Connected · ' + m[1] : '已连接 · ' + m[1]); continue; }
       m = key.match(/^(\d+)\s*(张|photos?)$/);
@@ -5089,6 +5111,9 @@
     };
     if ($('rpToggle')) $('rpToggle').onclick = rpFoldToggle;
     if ($('rpFoldBtn')) $('rpFoldBtn').onclick = rpFoldToggle;
+    if ($('rpAltChip')) $('rpAltChip').onclick = function () {
+      toast('海拔来自 GPS / 气压计，也可在设置中导入离线 DEM (.hgt)');
+    };
     if ($('rpWpt')) $('rpWpt').onclick = function () {
       var pos = S.pos ? S.pos.getLatLng() : S.map.getCenter();
       addWpt(pos);

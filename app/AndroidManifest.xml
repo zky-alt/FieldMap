@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.dshgo.fieldmap"
-    android:versionCode="74" android:versionName="7.4">
+    android:versionCode="80" android:versionName="8.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -19,7 +19,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
-    <application android:label="户外地图" android:allowBackup="true"
+    <application android:label="山脊" android:allowBackup="true"
         android:usesCleartextTraffic="true"
         android:icon="@drawable/ic_launcher" android:roundIcon="@drawable/ic_launcher"
         android:hardwareAccelerated="true" android:supportsRtl="false">

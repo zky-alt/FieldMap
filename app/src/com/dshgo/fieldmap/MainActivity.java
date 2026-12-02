@@ -756,7 +756,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
                 v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
                 v.put(MediaStore.MediaColumns.MIME_TYPE, "image/png");
                 if (Build.VERSION.SDK_INT >= 29)
-                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/户外地图");
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/山脊");
                 android.net.Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
                 if (uri == null) return null;
                 OutputStream os = getContentResolver().openOutputStream(uri);
@@ -774,7 +774,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
                 runOnUiThread(new Runnable() { public void run() {
                     try {
                         android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                        cm.setPrimaryClip(android.content.ClipData.newUri(getContentResolver(), "户外地图透明贴纸", uri));
+                        cm.setPrimaryClip(android.content.ClipData.newUri(getContentResolver(), "山脊透明贴纸", uri));
                         toast("透明 PNG 贴纸已复制到剪贴板");
                     } catch (Throwable e) {
                         toast("已保存到相册（系统限制剪贴板写入）");
@@ -790,7 +790,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
             try {
                 String uri = saveImageToGallery(name, Base64.decode(base64, Base64.DEFAULT));
                 if (uri == null) { toast("保存失败"); return false; }
-                toast("已保存到相册/户外地图");
+                toast("已保存到相册/山脊");
                 return true;
             } catch (Exception e) { toast("保存失败：" + e); return false; }
         }
@@ -875,7 +875,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
                     v.put(MediaStore.MediaColumns.DISPLAY_NAME, dn);
                     v.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
                     if (Build.VERSION.SDK_INT >= 29)
-                        v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/户外地图");
+                        v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/山脊");
                     pendingPhotoUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
                     Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
                     i.putExtra(MediaStore.EXTRA_OUTPUT, pendingPhotoUri);

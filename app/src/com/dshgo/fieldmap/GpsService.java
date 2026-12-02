@@ -87,7 +87,7 @@ public class GpsService extends Service implements LocationListener, SensorEvent
                 PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, "gps") : new Notification.Builder(this);
-        b.setContentTitle("户外地图").setContentText(text)
+        b.setContentTitle("山脊").setContentText(text)
          .setSmallIcon(android.R.drawable.ic_menu_mylocation)
          .setContentIntent(pi).setOngoing(true);
         if (recording) {

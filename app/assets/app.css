@@ -461,187 +461,262 @@ body{background:var(--bg);color:var(--txt)}
 /* 空状态 */
 .empty{color:var(--ink-3);font-size:13px;line-height:1.7}
 
+/* ============================================================================
+   v7.2 Dual-Brand Design System:
+   1. Apple (body.style-apple): Light & Dark Liquid Glass + #0071e3 / #2997ff
+   2. DJI   (body.style-dji):   Light & Dark Hardware HUD + #0070d5 + 8px tech corners
+   3. Strava Transparent PNG Sticker Studio (Light Clean 2-Column Gallery)
+   ============================================================================ */
+
+/* ---------- SHARED BASELINE & SAFE AREA ---------- */
+:root {
+  --safeT: max(env(safe-area-inset-top, 0px), 28px);
+  --safeB: max(env(safe-area-inset-bottom, 0px), 16px);
+}
 
 /* ============================================================================
-   v6.8 iOS 26 Liquid Glass Theme Overhaul (Light & Dark Adaptive)
+   THEME 1: APPLE (Material Restraint & Liquid Glass)
    ============================================================================ */
-:root {
+/* Apple Dark (default when style-apple without .light) */
+body.style-apple {
   --bg: #000000;
-  --glass: rgba(28, 28, 32, 0.58);
-  --glass-strong: rgba(36, 36, 42, 0.78);
-  --line: rgba(255, 255, 255, 0.18);
+  --glass-bg: rgba(28, 28, 30, 0.72);
+  --glass-strong-bg: rgba(28, 28, 30, 0.92);
+  --glass-border: rgba(255, 255, 255, 0.16);
+  --glass-hairline: rgba(255, 255, 255, 0.12);
+  --glass-spec: inset 0 0.5px 0 rgba(255, 255, 255, 0.34);
+  --glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.38);
+  --blur-lg: blur(28px) saturate(190%);
   --txt: #ffffff;
-  --dim: rgba(235, 235, 245, 0.68);
-  --accent: #30d158;
-  --ios-blue: #0a84ff;
+  --dim: #a1a1a6;
+  --accent: #2997ff;
+  --cta-bg: #0071e3;
+  --cta-txt: #ffffff;
   --warn: #ff9f0a;
   --danger: #ff453a;
-  --r: 26px;
-  --glass-shadow: 0 10px 34px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.24);
-  --glass-blur: blur(28px) saturate(195%);
+  font-family: -apple-system, "SF Pro Display", "SF Pro Text", "PingFang SC", "Inter", sans-serif;
 }
 
-body.light {
-  --bg: #f2f2f7;
-  --glass: rgba(255, 255, 255, 0.66);
-  --glass-strong: rgba(255, 255, 255, 0.84);
-  --line: rgba(255, 255, 255, 0.72);
-  --txt: #1c1c1e;
-  --dim: rgba(60, 60, 67, 0.68);
-  --accent: #34c759;
-  --ios-blue: #007aff;
-  --warn: #ff9500;
-  --danger: #ff3b30;
-  --glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+/* Apple Light */
+body.style-apple.light {
+  --bg: #f5f5f7;
+  --glass-bg: rgba(255, 255, 255, 0.78);
+  --glass-strong-bg: rgba(255, 255, 255, 0.94);
+  --glass-border: rgba(255, 255, 255, 0.95);
+  --glass-hairline: rgba(210, 210, 215, 0.75);
+  --glass-spec: inset 0 0.5px 0 rgba(255, 255, 255, 1);
+  --glass-shadow: 0 8px 26px rgba(0, 0, 0, 0.09);
+  --txt: #1d1d1f;
+  --dim: #6e6e73;
+  --accent: #0066cc;
+  --cta-bg: #0071e3;
+  --cta-txt: #ffffff;
+  --warn: #c47200;
+  --danger: #d70015;
 }
 
-/* Liquid Glass Floating Topbar Pills */
-.pill {
-  height: 42px;
-  padding: 0 16px;
-  border-radius: 999px;
-  background: var(--glass);
-  border: 1px solid var(--line);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  box-shadow: var(--glass-shadow);
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s ease;
-}
-.pill:active {
-  transform: scale(0.95);
-}
-.title b {
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.2px;
-}
-
-/* Apple Maps-style Liquid Glass Right Floating Controls */
-.fab {
-  width: 48px;
-  height: 48px;
-  border-radius: 999px;
-  background: var(--glass);
-  border: 1px solid var(--line);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  box-shadow: var(--glass-shadow);
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s ease;
-}
-.fab:active {
-  transform: scale(0.93);
-}
-.fab.on {
-  color: var(--ios-blue);
-  border-color: rgba(10, 132, 255, 0.45);
+/* ============================================================================
+   THEME 2: DJI (Aerospace Industrial Hardware Instrument)
+   ============================================================================ */
+/* DJI Dark (Aerospace Carbon HUD) */
+body.style-dji {
+  --bg: #000000;
+  --glass-bg: rgba(14, 16, 21, 0.88);
+  --glass-strong-bg: rgba(18, 21, 28, 0.96);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-hairline: rgba(255, 255, 255, 0.10);
+  --glass-spec: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+  --blur-lg: blur(18px) saturate(130%);
+  --txt: #ffffff;
+  --dim: #8e97a4;
+  --accent: #00e5ff;
+  --cta-bg: #0070d5;
+  --cta-txt: #ffffff;
+  --warn: #ff9f0a;
+  --danger: #ff453a;
+  font-family: "Open Sans", "PingFang SC", "Inter", system-ui, sans-serif;
 }
 
-/* Floating Telemetry HUD & Coordinate Glass Chip */
+/* DJI Light (High-Contrast Studio Instrument) */
+body.style-dji.light {
+  --bg: #f4f6f9;
+  --glass-bg: rgba(255, 255, 255, 0.92);
+  --glass-strong-bg: rgba(255, 255, 255, 0.98);
+  --glass-border: #d5dce6;
+  --glass-hairline: #e2e7ef;
+  --glass-spec: none;
+  --glass-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+  --txt: #000000;
+  --dim: #525c6a;
+  --accent: #0070d5;
+  --cta-bg: #0070d5;
+  --cta-txt: #ffffff;
+  --warn: #d97706;
+  --danger: #dc2626;
+}
+
+/* ---------- SHARED CHROME ADAPTATION ---------- */
+#topbar { top: calc(var(--safeT) + 10px); left: 14px; right: 14px; gap: 10px; }
+
+.pill, .title.island, .pill-group {
+  height: 44px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: var(--blur-lg);
+  -webkit-backdrop-filter: var(--blur-lg);
+  box-shadow: var(--glass-shadow), var(--glass-spec);
+  color: var(--txt);
+  transition: transform 0.16s ease;
+}
+.pill { padding: 0 15px; font-weight: 600; }
+.pill:active { transform: scale(0.96); }
+
+.title.island {
+  flex: 1; max-width: 196px; margin: 0 auto; padding: 0 14px;
+  display: flex; align-items: center; justify-content: center; gap: 8px; text-shadow: none;
+}
+.island-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--accent); flex-shrink: 0; }
+.island-text { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; line-height: 1.15; }
+.island-text b { font-size: 13.5px; font-weight: 600; color: var(--txt); letter-spacing: -0.2px; }
+.island-text span { font-size: 10.5px; color: var(--dim); max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.pill-group { display: flex; align-items: center; overflow: hidden; }
+.pill-seg { width: 44px; height: 44px; border: none; background: transparent; color: var(--txt); display: flex; align-items: center; justify-content: center; }
+.pill-seg:active { background: rgba(128, 128, 128, 0.16); }
+.pill-div { width: 1px; height: 20px; background: var(--glass-hairline); }
+
+/* Apple Shape Language: 980px Pills & Soft Capsules */
+body.style-apple .pill,
+body.style-apple .title.island,
+body.style-apple .pill-group { border-radius: 980px; }
+body.style-apple #rightStack { border-radius: 26px; }
+body.style-apple #hud { border-radius: 22px; }
+body.style-apple .recRow { border-radius: 980px; }
+body.style-apple #sheet { border-radius: 30px 30px 0 0; }
+body.style-apple .row, body.style-apple .st { border-radius: 16px; }
+
+/* DJI Shape Language: 8px Crisp Hardware Instrument Corners + 999px Sky Blue CTAs */
+body.style-dji .pill,
+body.style-dji .title.island,
+body.style-dji .pill-group { border-radius: 8px; }
+body.style-dji #rightStack { border-radius: 8px; }
+body.style-dji #rightStack .fab { border-radius: 6px; }
+body.style-dji #hud { border-radius: 8px; }
+body.style-dji .hud-row small { text-transform: uppercase; letter-spacing: 0.7px; font-size: 9.5px; }
+body.style-dji .recRow { border-radius: 999px; }
+body.style-dji #sheet { border-radius: 16px 16px 0 0; }
+body.style-dji .row, body.style-dji .st { border-radius: 8px; }
+body.style-dji #coordChip { border-radius: 6px; font-family: monospace; }
+
+/* Right Continuous Control Capsule */
+#rightStack {
+  right: 14px; top: 50%; transform: translateY(-50%); gap: 0 !important; padding: 3px;
+  background: var(--glass-bg); border: 1px solid var(--glass-border);
+  backdrop-filter: var(--blur-lg); -webkit-backdrop-filter: var(--blur-lg);
+  box-shadow: var(--glass-shadow), var(--glass-spec);
+}
+#rightStack .fab {
+  width: 44px; height: 44px; border: none !important; background: transparent !important;
+  backdrop-filter: none !important; box-shadow: none !important; position: relative; color: var(--txt);
+}
+#rightStack .fab + .fab::before {
+  content: ""; position: absolute; top: 0; left: 9px; right: 9px; height: 1px; background: var(--glass-hairline);
+}
+#rightStack .fab.on { color: var(--accent) !important; }
+
+/* Telemetry HUD & Coord Chip */
 #hud {
-  border-radius: 24px;
-  padding: 12px 16px;
-  background: var(--glass);
-  border: 1px solid var(--line);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  box-shadow: var(--glass-shadow);
+  left: 14px; right: 14px; bottom: calc(var(--safeB) + 84px);
+  justify-content: space-around; padding: 11px 14px;
+  background: var(--glass-bg); border: 1px solid var(--glass-border);
+  backdrop-filter: var(--blur-lg); -webkit-backdrop-filter: var(--blur-lg);
+  box-shadow: var(--glass-shadow), var(--glass-spec);
 }
+.hud-row { flex: 1; position: relative; }
+.hud-row + .hud-row::before { content: ""; position: absolute; left: 0; top: 18%; bottom: 18%; width: 1px; background: var(--glass-hairline); }
+.hud-row span { font-size: 19px; font-weight: 600; letter-spacing: -0.4px; color: var(--txt); font-variant-numeric: tabular-nums; }
+.hud-row small { color: var(--dim); }
+
 #coordChip {
-  border-radius: 999px;
-  background: var(--glass);
-  border: 1px solid var(--line);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  box-shadow: var(--glass-shadow);
-  font-variant-numeric: tabular-nums;
+  bottom: calc(var(--safeB) + 80px); padding: 6px 13px; border-radius: 999px;
+  background: var(--glass-bg); border: 1px solid var(--glass-border);
+  backdrop-filter: var(--blur-lg); -webkit-backdrop-filter: var(--blur-lg);
+  box-shadow: var(--glass-shadow), var(--glass-spec);
+  color: var(--txt); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums;
 }
 
-/* Bottom Recording Tactile Pill */
-.rec {
-  border-radius: 999px !important;
-  box-shadow: 0 12px 30px rgba(48, 209, 88, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+/* Bottom Primary CTA Dock (Apple #0071e3 / DJI #0070d5) */
+#bottomBar { bottom: calc(var(--safeB) + 18px); }
+.recRow {
+  padding: 5px; background: var(--glass-bg); border: 1px solid var(--glass-border);
+  backdrop-filter: var(--blur-lg); -webkit-backdrop-filter: var(--blur-lg);
+  box-shadow: var(--glass-shadow), var(--glass-spec);
 }
-.rec:active, .pauseBtn:active {
-  transform: scale(0.96);
+#btnRecord {
+  height: 46px; padding: 0 28px; border-radius: 999px; border: none;
+  background: var(--cta-bg); color: var(--cta-txt);
+  font-size: 15px; font-weight: 600; letter-spacing: -0.2px;
+  box-shadow: none; transition: transform 0.16s ease, filter 0.16s ease;
 }
-.pauseBtn {
-  border-radius: 999px !important;
-  background: var(--glass-strong);
-  border: 1px solid var(--line);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  box-shadow: var(--glass-shadow);
-}
+#btnRecord:active { transform: scale(0.96); filter: brightness(0.92); }
+#btnRecord .dot { background: #ffffff; box-shadow: none; }
+#btnRecord.recording { background: var(--danger); }
+#btnRecord.paused { background: var(--warn); }
+.pauseBtn { width: 46px; height: 46px; border-radius: 999px; border: none; background: rgba(128,128,128,0.16); color: var(--txt); }
 
-/* iOS 26 Frosted Liquid Glass Bottom Sheet */
+/* Sheet, Rows, Cards, Basemap Grid */
 #sheet {
-  border-radius: 32px 32px 0 0;
-  background: var(--glass-strong);
-  border-top: 1px solid var(--line);
-  backdrop-filter: blur(36px) saturate(200%);
-  -webkit-backdrop-filter: blur(36px) saturate(200%);
-  box-shadow: 0 -12px 44px rgba(0, 0, 0, 0.32);
+  background: var(--glass-strong-bg); border-top: 1px solid var(--glass-border);
+  backdrop-filter: var(--blur-lg); -webkit-backdrop-filter: var(--blur-lg);
+  box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.28);
 }
-body.light #sheet {
-  background: rgba(242, 242, 247, 0.88);
-  box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.12);
-}
-.grab {
-  width: 40px;
-  height: 5px;
-  border-radius: 999px;
-  opacity: 0.35;
-}
+.row { background: rgba(128, 128, 128, 0.08); border: 1px solid var(--glass-hairline); }
+body.light .row { background: #ffffff; border-color: var(--glass-hairline); }
+.st { background: rgba(128, 128, 128, 0.08); border: 1px solid var(--glass-hairline); }
+body.light .st { background: #ffffff; border-color: var(--glass-hairline); }
 
-/* iOS Grouped List Rows & Segmented Controls */
-.row {
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  transition: transform 0.14s ease, background 0.14s ease;
+.mapGrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+.mapCard { border-radius: 14px; overflow: hidden; background: rgba(128,128,128,0.08); border: 1.5px solid var(--glass-hairline); }
+body.style-dji .mapCard { border-radius: 8px; }
+body.light .mapCard { background: #ffffff; }
+.mapCard.sel { border-color: var(--cta-bg); }
+.mapThumb { height: 64px; position: relative; padding: 8px; display: flex; align-items: flex-end; }
+.mapCard-sat .mapThumb { background: radial-gradient(circle at 30% 30%, #2d5a4c, #0f252b 70%, #091318); }
+.mapCard-road .mapThumb { background: linear-gradient(135deg, #dce8f5, #c5d9ec); }
+.mapCard-topo .mapThumb { background: repeating-radial-gradient(circle at 65% 40%, #5c7a52 0, #5c7a52 4px, #486340 5px, #486340 12px); }
+.mapCard-osm .mapThumb { background: linear-gradient(135deg, #efeae1, #d8e5c8); }
+.mapCard-esri .mapThumb { background: radial-gradient(circle at 70% 25%, #375d4f, #1a3036); }
+.mapCard-tdt_sat .mapThumb { background: radial-gradient(circle at 40% 40%, #1d4e6b, #0c263b); }
+.mapCard-tdt_ter .mapThumb { background: linear-gradient(145deg, #9cb588, #c8be96); }
+.mapThumbBadge { font-size: 9.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: rgba(0,0,0,0.55); color: #fff; }
+.mapCheck { position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; border-radius: 999px; background: var(--cta-bg); color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.mapCardInfo { padding: 8px 10px; }
+.mapCardInfo b { font-size: 13px; font-weight: 600; color: var(--txt); }
+
+/* ============================================================================
+   STRAVA-STYLE TRANSPARENT PNG STICKER STUDIO MODAL
+   ============================================================================ */
+.stkr-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 10px 0 14px; }
+.stkr-card {
+  position: relative; border-radius: 18px; overflow: hidden; aspect-ratio: 3 / 4;
+  border: 2.5px solid transparent; cursor: pointer;
+  background-color: #2e3033;
+  background-image:
+    linear-gradient(45deg, #3e4146 25%, transparent 25%),
+    linear-gradient(-45deg, #3e4146 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #3e4146 75%),
+    linear-gradient(-45deg, transparent 75%, #3e4146 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
 }
-.row:active {
-  transform: scale(0.985);
-}
-body.light .row {
-  background: rgba(255, 255, 255, 0.85);
-  border-color: rgba(0, 0, 0, 0.04);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
-}
-.st {
-  border-radius: 18px;
-}
-body.light .st {
-  background: rgba(255, 255, 255, 0.85);
-  border-color: rgba(0, 0, 0, 0.04);
-}
-.seg {
-  border-radius: 14px;
-  padding: 3px;
-}
-.seg button {
-  border-radius: 11px;
-}
-.dlg {
-  border-radius: 26px;
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  box-shadow: var(--glass-shadow);
-}
-#navBanner {
-  border-radius: 22px;
-  background: var(--glass-strong);
-  border: 1px solid var(--line);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  box-shadow: var(--glass-shadow);
-}
-#toast {
-  border-radius: 999px;
-  background: var(--glass-strong);
-  border: 1px solid var(--line);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  box-shadow: var(--glass-shadow);
-}
+.stkr-card.sel { border-color: var(--cta-bg); }
+.stkr-card canvas { width: 100%; height: 100%; display: block; }
+.stkr-badge { position: absolute; top: 8px; left: 8px; background: #FC4C02; color: #fff; font-size: 9.5px; font-weight: 700; padding: 2px 6px; border-radius: 4px; }
+.stkr-chk { position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 999px; background: #fff; color: #111; font-size: 13px; font-weight: 700; display: none; align-items: center; justify-content: center; }
+.stkr-card.sel .stkr-chk { display: flex; }
+
+.stkr-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding-top: 10px; border-top: 1px solid var(--glass-hairline); }
+.stkr-act { display: flex; flex-direction: column; align-items: center; gap: 6px; border: none; background: transparent; color: var(--txt); font-size: 11px; font-weight: 600; padding: 4px 0; }
+.stkr-circle { width: 46px; height: 46px; border-radius: 999px; background: rgba(128,128,128,0.14); display: flex; align-items: center; justify-content: center; }
+.stkr-circle svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

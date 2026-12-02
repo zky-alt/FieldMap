@@ -712,6 +712,19 @@
     } else toast('这条轨迹没有有效坐标点');
   }
 
+  function applyDesignStyle(styleKey) {
+    var k = (styleKey === 'dji') ? 'dji' : 'apple';
+    document.body.classList.remove('style-apple', 'style-dji');
+    document.body.classList.add('style-' + k);
+    localStorage.setItem('design_style', k);
+    // Load independent light/dark preference for this brand style
+    var savedLight = localStorage.getItem('theme_light_' + k);
+    if (savedLight !== null) {
+      document.body.classList.toggle('light', savedLight === '1');
+    }
+  }
+  applyDesignStyle(localStorage.getItem('design_style') || 'apple');
+
   function toggleTheme(light) {
     document.body.classList.toggle('light', !!light);
     DB.setMeta('theme', light ? 'light' : 'dark');
@@ -871,6 +884,11 @@
 
     var demCnt = (NATIVE && typeof N.demCount === 'function') ? N.demCount() : 0;
     var tdtTk = (localStorage.getItem('tdt_tk') || '').trim();
+    var curBrand = document.body.classList.contains('style-dji') ? 'DJI 精密工业风' : 'Apple 液态玻璃风';
+    var curMode = document.body.classList.contains('light') ? '日间浅色' : '夜间深色';
+    h += '<div class="section">外观风格（两套独立日夜）</div>';
+    h += '<div class="row" id="stStyleBrand"><div class="grow"><b>视觉体系：' + curBrand + '</b><small>点击在 Apple 与 DJI 间切换（各自独立保存日夜模式 · 当前 ' + curMode + '）</small></div><span class="chev">⇄</span></div>';
+    h += '<div class="row" id="stStravaSticker"><div class="grow"><b>Strava 透明分享贴纸工坊</b><small>4 套透明 PNG 模板，一键复制到剪贴板贴到风景照</small></div><span class="chev">↗</span></div>';
     h += '<div class="section">专业地图扩展</div>';
     h += '<div class="row" id="stDem"><div class="grow"><b>本地 DEM 高程 (.hgt)</b><small>' +
       (demCnt > 0 ? ('已加载 ' + demCnt + ' 个 SRTM 高程文件（点击导入或清空）') : '点击导入 .hgt 后离线显示中心点海拔与坡度') +
@@ -878,12 +896,28 @@
     h += '<div class="row" id="stTdtToken"><div class="grow"><b>天地图 Token</b><small>' +
       (tdtTk ? ('已配置 · ' + tdtTk.slice(0, 6) + '***') : '未配置（免费申请于 tianditu.gov.cn）') +
       '</small></div><span class="chev">›</span></div>';
-    h += '<div class="aboutLine">户外地图 · 版本 6.8 (iOS Liquid Glass)</div>';
+    h += '<div class="aboutLine">户外地图 · 版本 7.2 (Apple / DJI 双风格)</div>';
     openSheet(h);
     S.inDetail = null;
 
     var on = function (id, fn) { var el = $(id); if (el) el.onclick = fn; };
-    on('stTheme', function () { toggleTheme(!document.body.classList.contains('light')); renderSettings(); });
+    on('stTheme', function () {
+      var nextLight = !document.body.classList.contains('light');
+      var curStyle = document.body.classList.contains('style-dji') ? 'dji' : 'apple';
+      localStorage.setItem('theme_light_' + curStyle, nextLight ? '1' : '0');
+      toggleTheme(nextLight);
+      renderSettings();
+    });
+    on('stStyleBrand', function () {
+      var nextStyle = document.body.classList.contains('style-dji') ? 'apple' : 'dji';
+      applyDesignStyle(nextStyle);
+      toast(nextStyle === 'dji' ? '已切换：DJI 大疆精密仪表风' : '已切换：Apple 液态玻璃风');
+      renderSettings();
+    });
+    on('stStravaSticker', function () {
+      var target = S.tracks && S.tracks.length ? S.tracks[0] : null;
+      openStickerStudio(target);
+    });
     on('stDem', function () {
       if (!NATIVE) { toast('仅在安卓端支持导入本地 .hgt'); return; }
       var cnt = (typeof N.demCount === 'function') ? N.demCount() : 0;
@@ -1017,14 +1051,16 @@
 
   function renderLayers() {
     SHEET_RENDER = renderLayers;
-    var h = '<h3>底图</h3>';
+    var h = '<h3>探索底图</h3><div class="mapGrid">';
     Object.keys(BASE).forEach(function (k) {
       var b = BASE[k];
-      h += '<div class="row ' + (S.src === k ? 'sel' : '') + '" data-src="' + k + '">' +
-        '<div class="grow"><b>' + b.name + '</b><small>' +
-        (b.gcj ? 'GCJ-02 火星坐标 · 境内无需梯子' : 'WGS-84 国际坐标') + '</small></div>' +
-        (S.src === k ? '<span class="chev" style="color:#2ee06a">✓</span>' : '') + '</div>';
+      var tag = b.gcj ? 'GCJ-02 · 纠偏' : (b.tdt ? 'CGCS2000 · 高清' : 'WGS-84 · 原始');
+      h += '<div class="mapCard mapCard-' + k + ' ' + (S.src === k ? 'sel' : '') + '" data-src="' + k + '">' +
+        '<div class="mapThumb"><span class="mapThumbBadge">' + tag + '</span>' +
+        (S.src === k ? '<span class="mapCheck">✓</span>' : '') + '</div>' +
+        '<div class="mapCardInfo"><b>' + b.name + '</b></div></div>';
     });
+    h += '</div>';
     h += '<div class="row" id="routeRow"><div class="grow"><b>路线规划</b>' +
       '<small>点起点终点，用离线路网算路线</small></div><span class="chev">↗</span></div>';
     h += '<h3 style="margin-top:18px">叠加图层</h3>' +
@@ -4172,4 +4208,161 @@
   window.onPerm = function (ok) { if (ok) { startWatch(); locate(true); } else toast('未获得定位权限'); };
   window.onTrackStarted = function () { };
   window.addEventListener('resize', function () { if (S.map) S.map.invalidateSize(); });
+
+  /* ---------- Strava 透明 PNG 分享贴纸工坊 ---------- */
+  function openStickerStudio(track) {
+    var pts = (track && track.pts && track.pts.length >= 2) ? track.pts : [
+      { lat: 30.118, lng: 118.172, alt: 880 }, { lat: 30.134, lng: 118.171, alt: 1320 },
+      { lat: 30.152, lng: 118.166, alt: 1864 }, { lat: 30.167, lng: 118.171, alt: 1860 },
+      { lat: 30.161, lng: 118.189, alt: 1810 }, { lat: 30.147, lng: 118.184, alt: 1380 }
+    ];
+    var distKm = (track && track.dist) ? (track.dist / 1000).toFixed(2) : '16.42';
+    var gainM = (track && track.gain) ? Math.round(track.gain) : 1186;
+    var durMs = (track && track.dur) ? track.dur : (5 * 3600 + 28 * 60) * 1000;
+    var hh = Math.floor(durMs / 3600000), mm = Math.floor((durMs % 3600000) / 60000);
+    var timeStr = (hh > 0 ? hh + '小时 ' : '') + mm + 'm';
+    var maxAlt = pts.reduce(function (m, p) { return Math.max(m, p.alt || p.ele || 0); }, 0);
+    var spd = durMs > 0 ? (parseFloat(distKm) / (durMs / 3600000)).toFixed(1) + ' km/h' : '3.5 km/h';
+    var dateStr = new Date((track && track.t) || Date.now()).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }).toUpperCase();
+
+    var selTpl = 'vertical';
+    var ink = 'white';
+
+    var h = '<h3>共享活动 · 透明贴纸</h3>' +
+      '<div class="stkr-grid">' +
+        '<div class="stkr-card sel" data-stpl="vertical"><span class="stkr-badge">新建</span><span class="stkr-chk">✓</span><canvas id="stkr-vertical" width="540" height="720"></canvas></div>' +
+        '<div class="stkr-card" data-stpl="pills"><span class="stkr-badge">新建</span><span class="stkr-chk">✓</span><canvas id="stkr-pills" width="540" height="720"></canvas></div>' +
+        '<div class="stkr-card" data-stpl="receipt"><span class="stkr-chk">✓</span><canvas id="stkr-receipt" width="540" height="720"></canvas></div>' +
+        '<div class="stkr-card" data-stpl="minimal"><span class="stkr-chk">✓</span><canvas id="stkr-minimal" width="540" height="720"></canvas></div>' +
+      '</div>' +
+      '<div class="stkr-actions">' +
+        '<button class="stkr-act" id="stkrCopy"><div class="stkr-circle"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></div><span>复制到剪贴板</span></button>' +
+        '<button class="stkr-act" id="stkrSave"><div class="stkr-circle"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="8 12 12 16 16 12"/><line x1="12" y1="8" x2="12" y2="16"/></svg></div><span>保存透明图</span></button>' +
+        '<button class="stkr-act" id="stkrShare"><div class="stkr-circle"><svg viewBox="0 0 24 24"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg></div><span>更多分享</span></button>' +
+        '<button class="stkr-act" id="stkrInk"><div class="stkr-circle"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/></svg></div><span id="stkrInkTxt">白色字</span></button>' +
+      '</div>';
+    openSheet(h);
+
+    function drawRoute(ctx, bx, by, bw, bh, lw) {
+      var minLa = 90, maxLa = -90, minLo = 180, maxLo = -180;
+      pts.forEach(function (p) {
+        var la = p.lat != null ? p.lat : p[0], lo = p.lng != null ? p.lng : p[1];
+        if (la < minLa) minLa = la; if (la > maxLa) maxLa = la;
+        if (lo < minLo) minLo = lo; if (lo > maxLo) maxLo = lo;
+      });
+      ctx.save();
+      ctx.beginPath();
+      pts.forEach(function (p, i) {
+        var la = p.lat != null ? p.lat : p[0], lo = p.lng != null ? p.lng : p[1];
+        var x = bx + ((lo - minLo) / (maxLo - minLo || 0.001)) * bw;
+        var y = by + bh - ((la - minLa) / (maxLa - minLa || 0.001)) * bh;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = '#FC4C02';
+      ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawAll() {
+      var fg = ink === 'white' ? '#FFFFFF' : '#111113';
+      var sub = ink === 'white' ? 'rgba(255,255,255,0.78)' : 'rgba(17,17,19,0.62)';
+
+      // 1. Vertical Strava Route
+      var c1 = $('stkr-vertical'), x1 = c1.getContext('2d');
+      x1.clearRect(0, 0, 540, 720);
+      drawRoute(x1, 130, 88, 280, 560, 10);
+      x1.textAlign = 'center'; x1.fillStyle = fg; x1.font = '900 30px sans-serif';
+      x1.fillText('FIELDMAP', 270, 150);
+      [['距离', distKm + ' km'], ['海拔爬升', gainM + ' m'], ['时间', timeStr], ['均速', spd], ['最高海拔', Math.round(maxAlt) + ' m']].forEach(function (r, idx) {
+        var y = 220 + idx * 94;
+        x1.fillStyle = sub; x1.font = '500 18px sans-serif'; x1.fillText(r[0], 270, y);
+        x1.fillStyle = fg; x1.font = '800 36px sans-serif'; x1.fillText(r[1], 270, y + 38);
+      });
+
+      // 2. Outline Pills
+      var c2 = $('stkr-pills'), x2 = c2.getContext('2d');
+      x2.clearRect(0, 0, 540, 720);
+      var rows = [['FIELDMAP', dateStr], ['距离 ' + distKm + ' KM', '爬升 ' + gainM + 'M'], ['时间 ' + timeStr, '均速 ' + spd], ['最高 ' + Math.round(maxAlt) + 'M']];
+      x2.font = '600 19px sans-serif'; x2.textAlign = 'center'; x2.textBaseline = 'middle';
+      var py = 250;
+      rows.forEach(function (row) {
+        var ws = row.map(function (t) { return x2.measureText(t).width + 32; });
+        var tot = ws.reduce(function (a, b) { return a + b; }, 0) + (row.length - 1) * 10;
+        var px = (540 - tot) / 2;
+        row.forEach(function (t, i) {
+          var w = ws[i], hh2 = 42, r = 21;
+          x2.beginPath();
+          x2.moveTo(px + r, py); x2.lineTo(px + w - r, py); x2.arcTo(px + w, py, px + w, py + r, r);
+          x2.lineTo(px + w, py + hh2 - r); x2.arcTo(px + w, py + hh2, px + w - r, py + hh2, r);
+          x2.lineTo(px + r, py + hh2); x2.arcTo(px, py + hh2, px, py + hh2 - r, r);
+          x2.lineTo(px, py + r); x2.arcTo(px, py, px + r, py, r); x2.closePath();
+          x2.strokeStyle = fg; x2.lineWidth = 2; x2.stroke();
+          x2.fillStyle = fg; x2.fillText(t, px + w / 2, py + hh2 / 2 + 1);
+          px += w + 10;
+        });
+        py += 56;
+      });
+      x2.textBaseline = 'alphabetic';
+
+      // 3. Receipt
+      var c3 = $('stkr-receipt'), x3 = c3.getContext('2d');
+      x3.clearRect(0, 0, 540, 720);
+      var rList = [['距离', distKm + ' km'], ['海拔爬升', gainM + ' m'], ['时间', timeStr], ['均速', spd], ['最高海拔', Math.round(maxAlt) + ' m']];
+      x3.font = '600 20px monospace';
+      var ry = 240;
+      rList.forEach(function (pair) {
+        x3.textAlign = 'left'; x3.fillStyle = sub; x3.fillText(pair[0], 46, ry);
+        x3.textAlign = 'right'; x3.fillStyle = fg; x3.fillText(pair[1], 494, ry);
+        x3.beginPath(); x3.setLineDash([3, 6]);
+        x3.moveTo(58 + x3.measureText(pair[0]).width, ry - 6);
+        x3.lineTo(482 - x3.measureText(pair[1]).width, ry - 6);
+        x3.strokeStyle = sub; x3.lineWidth = 1.6; x3.stroke(); x3.setLineDash([]);
+        ry += 52;
+      });
+
+      // 4. Minimal Silhouette
+      var c4 = $('stkr-minimal'), x4 = c4.getContext('2d');
+      x4.clearRect(0, 0, 540, 720);
+      drawRoute(x4, 130, 120, 280, 340, 11);
+      x4.textAlign = 'center'; x4.fillStyle = sub; x4.font = '600 16px sans-serif';
+      x4.fillText('距离', 135, 535); x4.fillText('爬升', 270, 535); x4.fillText('用时', 405, 535);
+      x4.fillStyle = fg; x4.font = '800 26px sans-serif';
+      x4.fillText(distKm + 'km', 135, 574); x4.fillText(gainM + 'm', 270, 574); x4.fillText(timeStr, 405, 574);
+    }
+
+    drawAll();
+
+    document.querySelectorAll('.stkr-card').forEach(function (el) {
+      el.onclick = function () {
+        document.querySelectorAll('.stkr-card').forEach(function (c) { c.classList.remove('sel'); });
+        el.classList.add('sel');
+        selTpl = el.getAttribute('data-stpl');
+      };
+    });
+
+    function getB64() {
+      return $('stkr-' + selTpl).toDataURL('image/png').split(',')[1];
+    }
+
+    $('stkrInk').onclick = function () {
+      ink = ink === 'white' ? 'black' : 'white';
+      $('stkrInkTxt').textContent = ink === 'white' ? '白色字' : '黑色字';
+      drawAll();
+    };
+    $('stkrCopy').onclick = function () {
+      var nm = 'Sticker_' + selTpl + '_' + Date.now() + '.png';
+      if (NATIVE && typeof N.copyImage === 'function') N.copyImage(nm, getB64());
+      else toast('请在安卓 App 内一键复制到剪贴板');
+    };
+    $('stkrSave').onclick = function () {
+      var nm = 'Sticker_' + selTpl + '_' + Date.now() + '.png';
+      if (NATIVE && typeof N.saveImage === 'function') { N.saveImage(nm, getB64()); toast('已保存透明 PNG 到相册'); }
+    };
+    $('stkrShare').onclick = function () {
+      var nm = 'Sticker_' + selTpl + '_' + Date.now() + '.png';
+      if (NATIVE && typeof N.shareImage === 'function') N.shareImage(nm, getB64());
+    };
+  }
+
 })();

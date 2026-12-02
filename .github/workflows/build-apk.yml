@@ -1,4 +1,4 @@
-name: Build FieldMap v6.8 APK
+name: Build FieldMap v7.2 APK
 
 on:
   push:
@@ -31,11 +31,11 @@ jobs:
       - name: Rename APK
         run: |
           mkdir -p release_out
-          cp app/build/outputs/apk/debug/app-debug.apk release_out/FieldMap-v6.8-iOS-Glass.apk
+          cp app/build/outputs/apk/debug/app-debug.apk release_out/FieldMap-v7.2-Apple-DJI.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FieldMap-v6.8-APK
-          path: release_out/FieldMap-v6.8-iOS-Glass.apk
+          name: FieldMap-v7.2-APK
+          path: release_out/FieldMap-v7.2-Apple-DJI.apk
           retention-days: 30

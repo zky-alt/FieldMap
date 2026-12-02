@@ -74,8 +74,13 @@ public class MainActivity extends Activity implements GpsService.Listener {
             }
         });
         if (Build.VERSION.SDK_INT >= 21) {
-            getWindow().setStatusBarColor(Color.parseColor("#0b0f0d"));
-            getWindow().setNavigationBarColor(Color.parseColor("#0b0f0d"));
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(Color.TRANSPARENT);
+            getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            );
         }
         if (Build.VERSION.SDK_INT >= 28) {
             getWindow().getAttributes().layoutInDisplayCutoutMode =
@@ -741,6 +746,27 @@ public class MainActivity extends Activity implements GpsService.Listener {
             } catch (Exception e) { logTo("web.log", "saveImage fail " + e); return null; }
         }
 
+        @JavascriptInterface public boolean copyImage(String name, String base64) {
+            try {
+                byte[] data = Base64.decode(base64, Base64.DEFAULT);
+                String uriStr = saveImageToGallery(name, data);
+                if (uriStr == null) return false;
+                final android.net.Uri uri = android.net.Uri.parse(uriStr);
+                runOnUiThread(new Runnable() { public void run() {
+                    try {
+                        android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        cm.setPrimaryClip(android.content.ClipData.newUri(getContentResolver(), "户外地图透明贴纸", uri));
+                        toast("透明 PNG 贴纸已复制到剪贴板");
+                    } catch (Throwable e) {
+                        toast("已保存到相册（系统限制剪贴板写入）");
+                    }
+                }});
+                return true;
+            } catch (Throwable e) {
+                toast("复制贴纸失败");
+                return false;
+            }
+        }
         @JavascriptInterface public boolean saveImage(String name, String base64) {
             try {
                 String uri = saveImageToGallery(name, Base64.decode(base64, Base64.DEFAULT));

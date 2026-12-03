@@ -1205,18 +1205,24 @@
       toggleTheme(savedLight === '1', true);
     }
     var savedStyle = localStorage.getItem('ui_style');
-    if (savedStyle === 'tactical') toggleUiStyle('tactical', true);
+    if (savedStyle === 'tactical' || savedStyle === 'forest') toggleUiStyle(savedStyle, true);
   }
 
   function getUiStyle() {
-    return document.body.classList.contains('style-tactical') ? 'tactical' : 'apple';
+    if (document.body.classList.contains('style-tactical')) return 'tactical';
+    if (document.body.classList.contains('style-forest')) return 'forest';
+    return 'apple';
   }
   function toggleUiStyle(mode, silent) {
-    var tac = (mode === 'tactical');
-    document.body.classList.toggle('style-tactical', tac);
-    document.body.classList.toggle('style-apple', !tac);
-    localStorage.setItem('ui_style', tac ? 'tactical' : 'apple');
-    if (!silent) toast(tac ? '已切换至战术硬核风格' : '已切换至极简风格');
+    var m = (mode === 'tactical' || mode === 'forest') ? mode : 'apple';
+    document.body.classList.toggle('style-apple', m === 'apple');
+    document.body.classList.toggle('style-forest', m === 'forest');
+    document.body.classList.toggle('style-tactical', m === 'tactical');
+    localStorage.setItem('ui_style', m);
+    if (!silent) {
+      var names = { apple: '极简风格', forest: '深森林绿风格', tactical: 'FIELD OPS 战术风格' };
+      toast('已切换至' + names[m]);
+    }
   }
 
   function toggleTheme(light, skipDb) {
@@ -1382,11 +1388,18 @@
     h += '<div class="row" id="stTheme"><div class="grow"><b>' +
       (isLight ? '日间浅色模式' : '夜间深色模式') + '</b><small>日间浅色与夜间深色主题切换</small></div>' +
       '<span class="chev">' + (isLight ? '切深色' : '切浅色') + '</span></div>';
-    var isTac = getUiStyle() === 'tactical';
-    h += '<div class="row" id="stStyle"><div class="grow"><b>界面风格：' +
-      (isTac ? '战术硬核' : '极简') + '</b><small>' +
-      (isTac ? '哑光炭黑/游骑兵绿 · 狼灰浅色 · 4px工业倒角' : '当前为默认极简风格，点击体验战术硬核风') +
-      '</small></div><span class="chev">' + (isTac ? '切极简' : '切战术') + '</span></div>';
+    var curSt = getUiStyle();
+    var stDesc = curSt === 'forest'
+      ? '深松绿 #172722 · 雾松白 #F2F3EE · 四明山等高线'
+      : (curSt === 'tactical'
+        ? '枪灰/狼灰 · 鳄鱼绿/游骑兵绿 · 郊狼棕 · 信号琥珀'
+        : '原生极简圆润风格，适合日常轻徒步');
+    h += '<div class="row stylePickerRow"><div class="grow"><b>界面配色风格</b><small>' + stDesc + '</small>' +
+      '<div class="styleSeg">' +
+      '<button class="segBtn ' + (curSt === 'apple' ? 'on' : '') + '" data-uistyle="apple">极简</button>' +
+      '<button class="segBtn ' + (curSt === 'forest' ? 'on' : '') + '" data-uistyle="forest">深森林绿</button>' +
+      '<button class="segBtn ' + (curSt === 'tactical' ? 'on' : '') + '" data-uistyle="tactical">FIELD OPS</button>' +
+      '</div></div></div>';
     h += '<div class="row" id="stCoord"><div class="grow"><b>' +
       (COORD_FMT === 0 ? '十进制度 (DD)' : '度分秒 (DMS)') + '</b><small>坐标显示格式</small></div>' +
       '<span class="chev">切换</span></div>';
@@ -1437,10 +1450,12 @@
       toast(nextLight ? '已切换至日间浅色模式' : '已切换至夜间深色模式');
       renderSettings();
     });
-    on('stStyle', function () {
-      var nextTac = getUiStyle() !== 'tactical';
-      toggleUiStyle(nextTac ? 'tactical' : 'apple', false);
-      renderSettings();
+    $('sheetBody').querySelectorAll('[data-uistyle]').forEach(function (btn) {
+      btn.onclick = function (e) {
+        e.stopPropagation();
+        toggleUiStyle(btn.dataset.uistyle, false);
+        renderSettings();
+      };
     });
     on('stCoord', function () { COORD_FMT = COORD_FMT === 0 ? 1 : 0; updateCoord(); renderSettings(); });
     on('stLang', function () { setLang(S.lang === 'en' ? 'zh' : 'en'); });

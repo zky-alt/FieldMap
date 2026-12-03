@@ -1326,14 +1326,15 @@
 
   function openSub(html, parentRender) {
     SHEET_STACK.push(parentRender);
-    openSheet(html);
+    openSheet(html, $('sheet').classList.contains('page'));
   }
 
   var sheetClearT = null;
-  function openSheet(html) {
+  function openSheet(html, pageMode) {
     if (sheetClearT) { clearTimeout(sheetClearT); sheetClearT = null; }
     $('sheetBody').innerHTML = html;
     translateNode($('sheetBody'));
+    $('sheet').classList.toggle('page', !!pageMode);
     $('sheet').classList.add('open');
     $('mask').classList.add('on');
   }
@@ -1342,6 +1343,7 @@
     SHEET_STACK = [];
     SHEET_RENDER = null;
     $('sheet').classList.remove('open');
+    $('sheet').classList.remove('page');
     $('mask').classList.remove('on');
     if (sheetClearT) clearTimeout(sheetClearT);
     sheetClearT = setTimeout(function () { $('sheetBody').innerHTML = ''; sheetClearT = null; }, 320);
@@ -1440,7 +1442,7 @@
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
     h += '<div class="aboutLine">山脊 · 版本 8.9</div>';
 
-    openSheet(h);
+    openSheet(h, true);
     S.inDetail = null;
 
     var on = function (id, fn) { var el = $(id); if (el) el.onclick = fn; };
@@ -1867,10 +1869,12 @@
     h += '<button class="toolCard" id="tlWeather"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></span><b>气象</b><small id="tlWxSub">风速 · 气压 · 24h预报</small></button>';
     h += '<button class="toolCard" id="tlMeasure"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17L17 3l4 4L7 21H3v-4z"/><path d="M14 6l4 4"/><path d="M10 10l2 2"/><path d="M7 13l2 2"/></svg></span><b>地图测距</b><small>多点量算距离</small></button>';
     h += '<button class="toolCard" id="tlRoute"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19h5a4 4 0 0 0 0-8h-3a4 4 0 0 1 0-8h5"/></svg></span><b>离线规划</b><small>BRouter 步道算路</small></button>';
+    h += '</div><div class="toolSectionLabel">安全与设备</div><div class="toolGrid">';
     h += '<button class="toolCard ' + (S_CROSSHAIR_ON ? 'on' : '') + '" id="tlCrosshair"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></span><b>准星标定</b><small>' + (S_CROSSHAIR_ON ? '已开启 · 距离与方位' : '已关闭 · 点击开启') + '</small></button>';
     h += '<button class="toolCard ' + (S.hr.on ? 'on' : '') + '" id="tlHR"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg></span><b>蓝牙心率带</b><small>' + (S.hr.on ? ('已连接 · ' + (S.hr.bpm || '—') + ' bpm') : '点击搜索连接') + '</small></button>';
     h += '<button class="toolCard toolCard-retreat" id="tlRetreat"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg></span><b>离线撤退规划</b><small>无网规划下撤路线</small></button>';
     h += '<button class="toolCard" id="tlBaro"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><b>气压海拔校准</b><small id="tlBaroSub">' + (S_BARO_OFFSET ? ('已校准 ' + (S_BARO_OFFSET > 0 ? '+' : '') + Math.round(S_BARO_OFFSET) + 'm') : '用已知海拔标定') + '</small></button>';
+    h += '</div><div class="toolSectionLabel">户外参考与安全</div><div class="toolGrid">';
     h += '<button class="toolCard" id="tlKnots"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17a4 4 0 0 1 0-8h3a4 4 0 0 1 0 8H7z"/><path d="M14 7h3a4 4 0 0 1 0 8h-3a4 4 0 0 1 0-8z"/></svg></span><b>户外绳结手册</b><small>12 种离线图解教程</small></button>';
     h += '<button class="toolCard toolCard-sos" id="tlSos"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span><b>一键 SOS 求助</b><small id="tlSosSub">发送当前坐标短信</small></button>';
     h += '</div>';
@@ -1878,7 +1882,7 @@
     h += '<button class="toolCard" id="tlOsmPois"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 1 1 13 0c0 5.2-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.2"/></svg></span><b>周边户外 POI</b><small>山峰/水源/营地离线保存</small></button>';
     h += '<button class="toolCard" id="tlOsmTrails"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18l5-10 4 6 3-4 6 8H3z"/><circle cx="17.5" cy="6.5" r="2"/></svg></span><b>周边开源步道</b><small>检索视野内 OSM 徒步路线</small></button>';
     h += '</div></details>';
-    openSheet(h);
+    openSheet(h, true);
 
     var on = function (id, fn) { var el = $(id); if (el) el.onclick = fn; };
     on('tlWeather', function () { renderWeather(renderToolbox); });
@@ -2259,9 +2263,10 @@
 
   /* ---------- 我的数据统一入口（轨迹 | 路点 | 照片） ---------- */
   function dataTabBarHtml(active) {
-    return '<div class="dataTabs dataTabs-2">' +
+    return '<div class="dataTabs dataTabs-3">' +
       '<button class="dataTab ' + (active === 'tracks' ? 'on' : '') + '" data-dtab="tracks">轨迹 (' + S.tracks.length + ')</button>' +
       '<button class="dataTab ' + (active === 'wpts' ? 'on' : '') + '" data-dtab="wpts">路点 (' + S.wpts.length + ')</button>' +
+      '<button class="dataTab ' + (active === 'photos' ? 'on' : '') + '" data-dtab="photos">照片 (' + S.photos.length + ')</button>' +
       '</div>';
   }
   function bindDataTabs() {
@@ -2760,7 +2765,7 @@
     }
     h += '<button class="btn-ghost" id="btnImportPack">导入 MBTiles 离线包</button>';
 
-    openSheet(h);
+    openSheet(h, true);
     var body = $('sheetBody');
     body.querySelectorAll('[data-src]').forEach(function (el) {
       el.onclick = function () { setBase(el.dataset.src); renderLayers(); };
@@ -2928,7 +2933,7 @@
       '<button class="btn-ghost" id="btnMerge" style="flex:1;margin:0">' +
       (MERGE.on ? '合并所选（' + Object.keys(MERGE.sel).filter(function (k) { return MERGE.sel[k]; }).length + '）' : '合并轨迹') +
       '</button></div>';
-    openSheet(h);
+    openSheet(h, true);
     bindDataTabs();
     var body = $('sheetBody');
     body.querySelectorAll('[data-t]').forEach(function (el) {
@@ -3207,7 +3212,7 @@
             (ph.note ? '<span>' + Geo.esc(ph.note.slice(0, 10)) + '</span>' : '') + '</div>';
         }).join('') + '</div>';
     }
-    if (fromHub) { openSheet(h); bindDataTabs(); } else { openSub(h, parent || renderSettings); }
+    if (fromHub) { openSheet(h, true); bindDataTabs(); } else { openSub(h, parent || renderSettings); }
     $('sheetBody').querySelectorAll('[data-pid]').forEach(function (el) {
       el.onclick = function () {
         var ph = S.photos.filter(function (x) { return x.id === el.dataset.pid; })[0];
@@ -3791,7 +3796,11 @@
         }).join('') + '</div>';
     }
 
-    h += '<div class="chartHead" style="margin-top:14px"><span>管理</span><em>' +
+    h += '<div class="td-primary-actions">' +
+      '<button class="btn-wide" id="tdNav">沿这条轨迹导航</button>' +
+      '<button class="btn-ghost" id="tdView">在地图上查看</button></div>' +
+      '<details class="td-more"><summary>更多轨迹操作与管理</summary><div class="td-more-body">' +
+      '<div class="chartHead"><span>管理</span><em>' +
       (t.group ? Geo.esc(t.group) : '未分组') + '</em></div>' +
       '<div style="display:flex;gap:8px;margin-bottom:10px">' +
       '<button class="btn-ghost" id="tdRename" style="flex:1;margin:0">重命名</button>' +
@@ -3799,23 +3808,21 @@
 
     var visNow = trackVisible(t);
     h += '<button class="btn-ghost" id="tdVis">' + (visNow ? '在地图上隐藏' : '在地图上显示') + '</button>' +
-      '<button class="btn-wide" id="tdNav">沿这条轨迹导航</button>' +
       '<button class="btn-ghost" id="tdOffline">下载沿线离线地图</button>' +
       '<button class="btn-ghost" id="tdShare">生成分享图</button>' +
       '<button class="btn-ghost" id="tdSticker">Strava 透明贴纸（复制剪贴板）</button>' +
       '<button class="btn-ghost" id="tdTrackback">原路返航（反向偏航导航）</button>' +
       '<button class="btn-ghost" id="tdReverse">反转轨迹方向（反穿）</button>' +
       '<button class="btn-ghost" id="tdSimplify">轨迹抽稀平滑（剔除抖动点）</button>' +
-      '<button class="btn-wide" id="tdView">在地图上查看</button>' +
       '<button class="btn-ghost" id="tdTrim">裁剪轨迹（截取某段里程）</button>' +
       '<button class="btn-ghost" id="tdCut">删除中间一段</button>' +
       '<button class="btn-ghost" id="tdPlay">回放</button>' +
       '<button class="btn-ghost" id="tdRank">同路线排行</button>' +
       '<button class="btn-ghost" id="tdCompare">和另一条对比</button>' +
       '<button class="btn-ghost" id="tdExport">导出 / 分享文件</button>' +
-      '<button class="btn-ghost danger" id="tdDelete">删除这条轨迹</button>';
+      '<button class="btn-ghost danger" id="tdDelete">删除这条轨迹</button></div></details>';
 
-    openSheet(h);
+    openSheet(h, true);
     S.inDetail = t.id;
     var body = $('sheetBody');
 
@@ -4195,7 +4202,7 @@
         }
       });
     }
-    openSheet(h);
+    openSheet(h, !!fromHub);
     bindDataTabs();
     if ($('wfAll')) $('wfAll').onclick = function () { S_WPT_ONLY_PHOTO = false; renderWptFolders(true); };
     if ($('wfPhoto')) $('wfPhoto').onclick = function () { S_WPT_ONLY_PHOTO = true; renderWptFolders(true); };
@@ -7063,3 +7070,5 @@
   }
 
 })();
+
+

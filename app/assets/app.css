@@ -2408,3 +2408,116 @@ body.style-tactical:not(.light) #rpPhoto .rp-ico {
   background: #505a42 !important;
   color: #f0f2ef !important;
 }
+
+/* v9.3 UI refresh: task pages use a full-height sheet while map tools remain compact. */
+#sheet.page {
+  top: calc(var(--safeT) + 6px);
+  bottom: 0;
+  height: auto;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  border-radius: 28px 28px 0 0;
+  padding-bottom: calc(var(--safeB) + 8px);
+}
+#sheet.page .grab { flex: 0 0 auto; margin: 8px auto 0; }
+#sheet.page .sheet-body {
+  flex: 1 1 auto;
+  height: 0;
+  max-height: none;
+  padding: 10px 18px 18px;
+  overscroll-behavior: contain;
+}
+#sheet.page .sheet-body > h3:first-child {
+  margin: 4px 0 14px;
+  padding: 4px 0 12px;
+  border-bottom: 1px solid var(--glass-hairline);
+  font-size: 20px;
+  letter-spacing: -.3px;
+}
+#sheet.page .dataTabs {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0 0 14px;
+  padding: 4px;
+  backdrop-filter: blur(18px);
+}
+.dataTabs-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dataTab { min-width: 0; white-space: nowrap; font-size: 12px; }
+.overview {
+  border-radius: 18px;
+  padding: 14px 8px;
+  margin: 10px 0 18px;
+  background: rgba(128,128,128,.09);
+  border: 1px solid var(--glass-hairline);
+}
+.searchInput { min-height: 44px; border-radius: 14px; }
+.chips { padding-bottom: 2px; }
+.row { min-height: 62px; }
+.row .act { flex: 0 0 34px; }
+.grpHead { padding-top: 16px; }
+.td-primary-actions {
+  position: sticky;
+  bottom: -18px;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: 1.15fr .85fr;
+  gap: 8px;
+  margin: 14px -18px 14px;
+  padding: 12px 18px calc(12px + var(--safeB));
+  background: var(--glass-bg);
+  border-top: 1px solid var(--glass-hairline);
+  backdrop-filter: blur(22px) saturate(150%);
+}
+.td-primary-actions .btn-wide,
+.td-primary-actions .btn-ghost { height: 48px; margin: 0; }
+.td-more {
+  margin: 12px 0 18px;
+  border: 1px solid var(--glass-hairline);
+  border-radius: 18px;
+  overflow: hidden;
+  background: rgba(128,128,128,.06);
+}
+.td-more > summary {
+  padding: 16px;
+  color: var(--txt);
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+.td-more > summary::-webkit-details-marker { display: none; }
+.td-more > summary::after { content: '＋'; float: right; color: var(--dim); }
+.td-more[open] > summary::after { content: '－'; }
+.td-more-body { padding: 0 12px 14px; }
+.td-more-body .btn-ghost { margin-top: 7px; }
+.toolSectionLabel {
+  margin: 20px 2px 8px;
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.toolGrid { gap: 9px; margin-top: 0; }
+.toolCard { min-height: 116px; padding: 13px; }
+#rightStack {
+  max-height: calc(100dvh - 180px);
+  overflow-y: auto;
+  scrollbar-width: none;
+  border-radius: 26px;
+}
+#rightStack::-webkit-scrollbar { display: none; }
+#topbar { gap: 7px; }
+.title.island { min-width: 0; }
+.wx-pill { flex: 0 0 auto; }
+.pill-group { flex: 0 0 auto; }
+@media (max-width: 380px) {
+  #topbar { left: 8px; right: 8px; gap: 5px; }
+  .wx-pill { padding: 0 10px; }
+  .pill-seg { width: 40px; }
+  #rightStack { right: 8px; }
+  #sheet.page .sheet-body { padding-left: 14px; padding-right: 14px; }
+  .td-primary-actions { margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
+}

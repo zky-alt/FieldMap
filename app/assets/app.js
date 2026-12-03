@@ -49,10 +49,9 @@
   /* ---------- 地图 ---------- */
   function initMap() {
     S.map = L.map('map', {
-      zoomControl: false, attributionControl: true, preferCanvas: false,
+      zoomControl: false, attributionControl: false, preferCanvas: false,
       maxZoom: 19, minZoom: 3, zoomSnap: 0.5, inertia: true
     }).setView([35.0, 105.0], 4);
-    L.control.attribution({ position: 'bottomleft', prefix: false }).addTo(S.map);
     L.control.scale({ position: 'bottomleft', imperial: false, maxWidth: 96 }).addTo(S.map);
     setBase('sat', true);
   }
@@ -689,6 +688,12 @@
     if (show) {
       syncRecPanelState();
       syncRecPanelHeight();
+      requestAnimationFrame(function () {
+        var pg = $('rpPager');
+        if (pg && pg.clientWidth > 0) pg.scrollLeft = pg.clientWidth;
+        var dots = document.querySelectorAll('#rpDots i');
+        dots.forEach(function (d, i) { d.classList.toggle('on', i === 1); });
+      });
     } else {
       document.body.style.removeProperty('--rp-h');
     }
@@ -1185,7 +1190,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片缩略图打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 8.2 · Apple Liquid Glass</div>';
+    h += '<div class="aboutLine">山脊 · 版本 8.3 · Apple Liquid Glass</div>';
 
     openSheet(h);
     S.inDetail = null;
@@ -1296,7 +1301,7 @@
     SHEET_RENDER = renderToolbox;
     S.inDetail = null;
     var h = '<h3>户外工具箱</h3><div class="toolGrid">';
-    h += '<button class="toolCard" id="tlWeather"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></span><b>专业天气</b><small id="tlWxSub">风速 · 气压 · 24h预报</small></button>';
+    h += '<button class="toolCard" id="tlWeather"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></span><b>气象</b><small id="tlWxSub">风速 · 气压 · 24h预报</small></button>';
     h += '<button class="toolCard" id="tlMeasure"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17L17 3l4 4L7 21H3v-4z"/><path d="M14 6l4 4"/><path d="M10 10l2 2"/><path d="M7 13l2 2"/></svg></span><b>地图测距</b><small>多点量算距离</small></button>';
     h += '<button class="toolCard" id="tlRoute"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19h5a4 4 0 0 0 0-8h-3a4 4 0 0 1 0-8h5"/></svg></span><b>离线规划</b><small>BRouter 步道算路</small></button>';
     h += '<button class="toolCard ' + (S_CROSSHAIR_ON ? 'on' : '') + '" id="tlCrosshair"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></span><b>准星标定</b><small>' + (S_CROSSHAIR_ON ? '已开启 · 距离与方位' : '已关闭 · 点击开启') + '</small></button>';
@@ -1800,7 +1805,7 @@
 
   function renderWeather(parent) {
     var c = S.map.getCenter(), w = undisp(c.lat, c.lng);
-    var h = '<div class="wx-head"><h3>专业户外气象</h3><div class="wx-head-btns">' +
+    var h = '<div class="wx-head"><h3>气象</h3><div class="wx-head-btns">' +
       '<button class="segBtn" id="wxSwitch" style="flex:0 0 auto;padding:0 10px;height:30px">' + wxProviderLabel(getWxProvider()).split('（')[0] + ' ⇄</button>' +
       '<button class="segBtn" id="wxRef" style="flex:0 0 auto;padding:0 10px;height:30px">刷新</button></div></div>' +
       '<div class="empty" id="wxBody">正在获取气象数据…</div>';
@@ -1866,16 +1871,42 @@
       body.innerHTML = out;
     }
 
-    function loadWx() {
+    var refBtn = $('wxRef');
+    function loadWx(isManual) {
       var body = $('wxBody');
-      if (body) { body.className = 'empty'; body.textContent = '正在获取 ' + wxProviderLabel(getWxProvider()).split('（')[0] + ' 气象数据…'; }
-      fetchWeatherAuto(w[0], w[1]).then(drawWx).catch(function () {
-        var b = $('wxBody');
-        if (b) { b.className = 'empty'; b.textContent = '气象获取失败，请检查网络或 API Key 配置'; }
+      var hasContent = body && !body.classList.contains('empty') && body.children.length > 0;
+      if (!hasContent && S_WX_CACHE && S_WX_CACHE.data) {
+        drawWx(S_WX_CACHE.data);
+        hasContent = true;
+      }
+      if (refBtn) {
+        refBtn.textContent = '刷新中…';
+        refBtn.disabled = true;
+        refBtn.classList.add('loading');
+      }
+      if (!hasContent && body) {
+        body.className = 'empty';
+        body.textContent = '正在获取气象数据…';
+      } else if (body) {
+        body.classList.add('wx-updating');
+      }
+      fetchWeatherAuto(w[0], w[1]).then(function (data) {
+        drawWx(data);
+        if (body) body.classList.remove('wx-updating');
+        if (refBtn) { refBtn.textContent = '刷新'; refBtn.disabled = false; refBtn.classList.remove('loading'); }
+        if (isManual) toast('气象已更新');
+      }).catch(function () {
+        if (body) body.classList.remove('wx-updating');
+        if (refBtn) { refBtn.textContent = '刷新'; refBtn.disabled = false; refBtn.classList.remove('loading'); }
+        if (!hasContent && body) {
+          body.className = 'empty';
+          body.textContent = '气象获取失败，请检查网络或 API Key 配置';
+        } else {
+          toast('刷新失败，已保留上次数据');
+        }
       });
     }
-    var refBtn = $('wxRef');
-    if (refBtn) refBtn.onclick = loadWx;
+    if (refBtn) refBtn.onclick = function () { loadWx(true); };
     var swBtn = $('wxSwitch');
     if (swBtn) swBtn.onclick = function () {
       var avail = ['openmeteo'];
@@ -1887,11 +1918,10 @@
       }
       var next = avail[(avail.indexOf(getWxProvider()) + 1) % avail.length];
       localStorage.setItem('wx_provider', next);
-      S_WX_CACHE = null;
       swBtn.textContent = wxProviderLabel(next).split('（')[0] + ' ⇄';
-      loadWx();
+      loadWx(true);
     };
-    loadWx();
+    loadWx(false);
   }
 
   function renderTiles() {
@@ -5469,7 +5499,7 @@
         var idx = Math.max(0, Math.min(2, Math.round(pager.scrollLeft / w)));
         var dots = document.querySelectorAll('#rpDots i');
         dots.forEach(function (d, i) { d.classList.toggle('on', i === idx); });
-        if (idx === 2 && S.rec) {
+        if (idx === 0 && S.rec) {
           var st = calcLiveStats(S.rec.points);
           drawLiveEleChart(st.alts, st.minAl, st.maxAl);
         }

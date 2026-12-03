@@ -30,7 +30,7 @@
 
 <!-- Top Bar: Weather Micro-Pill | Dynamic Island | Fused (Data | Settings) -->
 <header id="topbar">
-  <button class="pill wx-pill" id="btnWeather" aria-label="专业天气">
+  <button class="pill wx-pill" id="btnWeather" aria-label="气象">
     <span class="ico" id="wxPillIco"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></span>
     <em id="wxPillTxt">天气</em>
   </button>
@@ -157,7 +157,17 @@
   </div>
 
   <div class="rp-pager" id="rpPager">
-    <!-- 第1页：核心主屏（累计爬升 / 里程 / 运动耗时） -->
+    <!-- 左页 (0)：实时海拔剖面曲线 -->
+    <div class="rp-page">
+      <div class="rp-chart-wrap">
+        <div class="rp-chart-head">
+          <span>实时海拔剖面</span>
+          <em id="rpEleMeta">等待高程点…</em>
+        </div>
+        <canvas id="rpEleCanvas" class="rp-ele-canvas"></canvas>
+      </div>
+    </div>
+    <!-- 中页 (1 · 默认主屏)：累计爬升 / 里程 / 运动耗时 -->
     <div class="rp-page">
       <div class="rp-metrics">
         <div class="rp-stat">
@@ -174,7 +184,7 @@
         </div>
       </div>
     </div>
-    <!-- 第2页：专业高程与体能（3x2精密网格） -->
+    <!-- 右页 (2)：专业高程与体能（3x2精密网格） -->
     <div class="rp-page">
       <div class="rp-pro-grid">
         <div class="rp-pro-cell"><b id="rpLoss">-0m</b><small>累计下降</small></div>
@@ -185,20 +195,10 @@
         <div class="rp-pro-cell"><b id="rpAcc">—</b><small>GPS 精度</small></div>
       </div>
     </div>
-    <!-- 第3页：实时海拔剖面曲线 -->
-    <div class="rp-page">
-      <div class="rp-chart-wrap">
-        <div class="rp-chart-head">
-          <span>实时海拔剖面</span>
-          <em id="rpEleMeta">等待高程点…</em>
-        </div>
-        <canvas id="rpEleCanvas" class="rp-ele-canvas"></canvas>
-      </div>
-    </div>
   </div>
   <div class="rp-dots" id="rpDots">
-    <i class="on" data-pg="0"></i>
-    <i data-pg="1"></i>
+    <i data-pg="0"></i>
+    <i class="on" data-pg="1"></i>
     <i data-pg="2"></i>
   </div>
 

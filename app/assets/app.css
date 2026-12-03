@@ -1686,3 +1686,74 @@ body.light .corr-stat { background: #ffffff; }
 .corr-pbar { height: 7px; border-radius: 999px; background: rgba(128, 128, 128, 0.22); overflow: hidden; margin-bottom: 5px; }
 .corr-pbar i { display: block; height: 100%; width: 0%; border-radius: 999px; background: var(--cta-bg); transition: width 0.2s ease; }
 .corr-prog small { font-size: 11.5px; color: var(--dim); }
+
+/* ============================================================================
+   v8.7 Cool Silver-Grey Light Mode + Swapped Island Dot + Google Map Previews
+   ============================================================================ */
+.island-dot {
+  background: #2997ff !important;
+  box-shadow: 0 0 6px rgba(41, 151, 255, 0.60) !important;
+}
+body.is-offline:not(.rec-active) .island-dot {
+  background: #8e8e93 !important;
+  box-shadow: none !important;
+}
+body.rec-active:not(.rec-paused) .island-dot {
+  background: #30d158 !important;
+  box-shadow: 0 0 9px rgba(48, 209, 88, 0.85) !important;
+  animation: pulseDotCenter 1.6s infinite !important;
+}
+body.rec-paused .island-dot {
+  background: #ff9f0a !important;
+  box-shadow: 0 0 6px rgba(255, 159, 10, 0.65) !important;
+  animation: none !important;
+}
+
+body.style-apple.light {
+  --bg: #eceef1;
+  --glass-bg: rgba(238, 240, 244, 0.86);
+  --glass-strong-bg: rgba(242, 243, 246, 0.96);
+  --glass-border: rgba(255, 255, 255, 0.72);
+  --glass-hairline: rgba(15, 23, 42, 0.10);
+  --glass-spec: inset 0 0.5px 0 rgba(255, 255, 255, 0.88);
+  --glass-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  --txt: #1c1c1e;
+  --dim: #5e6268;
+  --accent: #0066cc;
+  --cta-bg: #0071e3;
+}
+body.style-apple.light #sheet { background: rgba(240, 242, 245, 0.96) !important; }
+body.style-apple.light .row,
+body.style-apple.light .st,
+body.style-apple.light .toolCard,
+body.style-apple.light .wx-cell,
+body.style-apple.light .wx-sun,
+body.style-apple.light .wx-hr-item,
+body.style-apple.light .sig-summary,
+body.style-apple.light .corr-stat,
+body.style-apple.light .mapCard {
+  background: rgba(255, 255, 255, 0.72) !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+}
+body.style-apple.light .wx-hero {
+  background: linear-gradient(135deg, rgba(0, 113, 227, 0.12), rgba(232, 236, 242, 0.88)) !important;
+}
+body.style-apple.light .pill,
+body.style-apple.light .title.island,
+body.style-apple.light .pill-group,
+body.style-apple.light #rightStack,
+body.style-apple.light #coordChip,
+body.style-apple.light .recRow,
+body.style-apple.light .rec-panel {
+  background: rgba(238, 240, 244, 0.88) !important;
+  border-color: rgba(255, 255, 255, 0.78) !important;
+}
+body.style-apple.light .rp-ico { background: rgba(15, 23, 42, 0.08) !important; }
+body.style-apple.light .rp-alt-chip { background: rgba(15, 23, 42, 0.08) !important; color: #3c4046 !important; }
+body.style-apple.light .fin-card,
+body.style-apple.light #dialog .dlg { background: rgba(242, 244, 247, 0.96) !important; }
+body.style-apple.light .fin-input { background: rgba(255, 255, 255, 0.82) !important; }
+
+.mapCard-g_sat .mapThumb { background: radial-gradient(circle at 35% 35%, #234f3e, #12292d 72%, #0a171c); }
+.mapCard-g_ter .mapThumb { background: linear-gradient(145deg, #b8d0a8 0%, #dce4c9 52%, #a8c49b 100%); }
+.toolCard-retreat .tlIco { background: rgba(255, 159, 10, 0.16); color: var(--warn); }

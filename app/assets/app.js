@@ -20,7 +20,11 @@
     tdt_sat: { name: '天地图卫星', gcj: false, max: 18, sub: '01234567', attr: '天地图', tdt: true,
             url: 'https://t{s}.tianditu.gov.cn/img_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=img&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk={tk}' },
     tdt_ter: { name: '天地图地形', gcj: false, max: 14, sub: '01234567', attr: '天地图', tdt: true,
-            url: 'https://t{s}.tianditu.gov.cn/ter_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ter&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk={tk}' }
+            url: 'https://t{s}.tianditu.gov.cn/ter_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ter&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk={tk}' },
+    g_sat: { name: '谷歌卫星', gcj: false, max: 20, sub: '0123', attr: 'Google',
+            url: 'https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}' },
+    g_ter: { name: '谷歌地形', gcj: true, max: 16, sub: '0123', attr: 'Google',
+            url: 'https://mt{s}.google.com/vt/lyrs=p&hl=zh-CN&x={x}&y={y}&z={z}' }
   };
 
   var S = {
@@ -877,6 +881,10 @@
       accEl.textContent = (S.lastFix && S.lastFix.ac != null) ? ('±' + Math.round(S.lastFix.ac) + 'm') : '—';
     }
     var rawAlt = ($('hudAlt') && $('hudAlt').textContent) ? $('hudAlt').textContent.trim() : '—';
+    if (S.lastFix && (S.lastFix.bal != null || S.lastFix.al != null)) {
+      var baseAl = S.lastFix.bal != null ? S.lastFix.bal : S.lastFix.al;
+      rawAlt = Math.round(baseAl + S_BARO_OFFSET) + 'm';
+    }
     var altTxt = (!rawAlt || rawAlt === '—') ? '待定位' : rawAlt;
     if ($('rpAltChip')) $('rpAltChip').textContent = '海拔 ' + altTxt;
     var hrChip = $('rpHrChip');
@@ -1332,7 +1340,7 @@
     var h = '<h3>设置</h3>';
     h += '<div class="section">外观与显示</div>';
     h += '<div class="row" id="stTheme"><div class="grow"><b>' +
-      (isLight ? '日间浅色模式' : '夜间深色模式') + '</b><small>Apple 液态玻璃日夜主题切换</small></div>' +
+      (isLight ? '日间浅色模式' : '夜间深色模式') + '</b><small>日间浅色与夜间深色主题切换</small></div>' +
       '<span class="chev">' + (isLight ? '切深色' : '切浅色') + '</span></div>';
     h += '<div class="row" id="stCoord"><div class="grow"><b>' +
       (COORD_FMT === 0 ? '十进制度 (DD)' : '度分秒 (DMS)') + '</b><small>坐标显示格式</small></div>' +
@@ -1372,7 +1380,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 8.6 · Apple Liquid Glass</div>';
+    h += '<div class="aboutLine">山脊 · 版本 8.7</div>';
 
     openSheet(h);
     S.inDetail = null;
@@ -1479,6 +1487,84 @@
     });
   }
 
+  /* ---------- 气压海拔手动校准 & 无网离线撤退规划 ---------- */
+  var S_BARO_OFFSET = parseFloat(localStorage.getItem('baro_offset') || '0') || 0;
+  var S_RETREAT_PICK = false;
+
+  function openBaroCalib() {
+    var curRaw = (S.lastFix && (S.lastFix.bal != null ? S.lastFix.bal : S.lastFix.al));
+    var curDisp = (curRaw != null) ? Math.round(curRaw + S_BARO_OFFSET) : '';
+    var msg = (curRaw != null)
+      ? ('当前原始高程约 ' + Math.round(curRaw) + 'm（校准偏移 ' + (S_BARO_OFFSET >= 0 ? '+' : '') + Math.round(S_BARO_OFFSET) + 'm）。输入已知实际海拔即可校准；留空并确定可重置。')
+      : '尚未获取到当前高程，请先到空旷处定位后再输入已知实际海拔校准；留空可重置偏移。';
+    promptDialog({ title: '气压 / 海拔校准', msg: msg, value: curDisp !== '' ? String(curDisp) : '', placeholder: '例如：420（单位：米）', ok: '应用校准' })
+      .then(function (val) {
+        if (val == null) return;
+        var trimmed = val.trim();
+        if (!trimmed) {
+          S_BARO_OFFSET = 0;
+          localStorage.setItem('baro_offset', '0');
+          toast('已重置海拔校准偏移');
+          if (S.rec) updateHud();
+          return;
+        }
+        var target = parseFloat(trimmed);
+        if (isNaN(target) || target < -500 || target > 9000) { toast('请输入有效海拔（-500 ~ 9000m）'); return; }
+        if (curRaw == null) { toast('当前暂无 GPS/气压高程读数，请定位后再校准'); return; }
+        S_BARO_OFFSET = target - curRaw;
+        localStorage.setItem('baro_offset', String(S_BARO_OFFSET.toFixed(1)));
+        if ($('hudAlt')) $('hudAlt').textContent = Math.round(target) + 'm';
+        if (S.rec) updateHud();
+        toast('海拔已校准至 ' + Math.round(target) + 'm');
+      });
+  }
+
+  function startRetreatPlan() {
+    closeSheet();
+    if (ROUTE && ROUTE.on) cancelRoute(true);
+    S_RETREAT_PICK = true;
+    $('navBanner').classList.add('on');
+    $('navRemain').textContent = '离线撤退规划';
+    $('navOff').textContent = '点地图选择目标撤退点（村口/公路/停车场）';
+    $('navStop').textContent = '取消';
+    toast('请点击地图上的目标撤退点');
+  }
+
+  function cancelRetreatPick() {
+    S_RETREAT_PICK = false;
+    $('navBanner').classList.remove('on', 'warn');
+    $('navStop').textContent = '结束';
+  }
+
+  function retreatToPoint(destLat, destLon, destName) {
+    S_RETREAT_PICK = false;
+    var startLat, startLon;
+    if (S.lastFix && S.lastFix.la != null) {
+      startLat = S.lastFix.la; startLon = S.lastFix.lo;
+    } else {
+      var c = S.map.getCenter(), w = undisp(c.lat, c.lng);
+      startLat = w[0]; startLon = w[1];
+    }
+    var distM = Geo.dist([startLat, startLon], [destLat, destLon]);
+    if (!NATIVE || typeof N.route !== 'function') {
+      toast('离线算路仅在安卓端可用，已切换直线方位指引');
+      startWptNav({ name: destName || '撤退目标', la: destLat, lo: destLon });
+      return;
+    }
+    ROUTE.on = true;
+    ROUTE.a = [startLat, startLon];
+    ROUTE.b = [destLat, destLon];
+    if (ROUTE.layer) S.map.removeLayer(ROUTE.layer);
+    ROUTE.layer = L.layerGroup().addTo(S.map);
+    L.circleMarker(disp(startLat, startLon), { radius: 7, color: '#fff', weight: 2, fillColor: '#30d158', fillOpacity: 1 }).addTo(ROUTE.layer);
+    L.circleMarker(disp(destLat, destLon), { radius: 7, color: '#fff', weight: 2, fillColor: '#ff9f0a', fillOpacity: 1 }).addTo(ROUTE.layer);
+    $('navBanner').classList.add('on');
+    $('navRemain').textContent = '正在离线算路…';
+    $('navOff').textContent = '目标「' + (destName || '撤退点') + '」直线 ' + (distM >= 1000 ? (distM / 1000).toFixed(2) + 'km' : Math.round(distM) + 'm');
+    $('navStop').textContent = '取消';
+    requestRoute();
+  }
+
   function renderToolbox() {
     SHEET_RENDER = renderToolbox;
     S.inDetail = null;
@@ -1488,6 +1574,8 @@
     h += '<button class="toolCard" id="tlRoute"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19h5a4 4 0 0 0 0-8h-3a4 4 0 0 1 0-8h5"/></svg></span><b>离线规划</b><small>BRouter 步道算路</small></button>';
     h += '<button class="toolCard ' + (S_CROSSHAIR_ON ? 'on' : '') + '" id="tlCrosshair"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></span><b>准星标定</b><small>' + (S_CROSSHAIR_ON ? '已开启 · 距离与方位' : '已关闭 · 点击开启') + '</small></button>';
     h += '<button class="toolCard ' + (S.hr.on ? 'on' : '') + '" id="tlHR"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg></span><b>蓝牙心率带</b><small>' + (S.hr.on ? ('已连接 · ' + (S.hr.bpm || '—') + ' bpm') : '点击搜索连接') + '</small></button>';
+    h += '<button class="toolCard toolCard-retreat" id="tlRetreat"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg></span><b>离线撤退规划</b><small>无网规划下撤路线</small></button>';
+    h += '<button class="toolCard" id="tlBaro"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><b>气压海拔校准</b><small id="tlBaroSub">' + (S_BARO_OFFSET ? ('已校准 ' + (S_BARO_OFFSET > 0 ? '+' : '') + Math.round(S_BARO_OFFSET) + 'm') : '用已知海拔标定') + '</small></button>';
     h += '<button class="toolCard" id="tlOsmTrails"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18l5-10 4 6 3-4 6 8H3z"/><circle cx="17.5" cy="6.5" r="2"/></svg></span><b>周边开源步道</b><small>检索视野内 OSM 徒步路线</small></button>';
     h += '<button class="toolCard toolCard-sos" id="tlSos"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span><b>一键 SOS 求助</b><small id="tlSosSub">发送当前坐标短信</small></button>';
     h += '</div>';
@@ -1505,7 +1593,9 @@
       renderToolbox();
     });
     on('tlHR', function () { renderHR(); });
-    on('tlOsmTrails', function () { renderOsmTrails(); });
+    on('tlRetreat', function () { startRetreatPlan(); });
+    on('tlBaro', function () { openBaroCalib(); });
+        on('tlOsmTrails', function () { renderOsmTrails(); });
         on('tlSos', function () { sendSOS(); });
     if (S_WX_CACHE && S_WX_CACHE.data) {
       var ws = $('tlWxSub');
@@ -5861,6 +5951,11 @@
     });
 
     S.map.on('click', function (e) {
+      if (S_RETREAT_PICK) {
+        var rw = undisp(e.latlng.lat, e.latlng.lng);
+        retreatToPoint(rw[0], rw[1], '撤退目标点');
+        return;
+      }
       if (S.measure) { measureTap(e.latlng); return; }
       if (ROUTE.on) { routeTap(e.latlng); return; }
     });
@@ -5919,6 +6014,7 @@
     $('navStop').onclick = function () {
       if (PLAY) { stopPlayback(); return; }
       if (S.measure) { stopMeasure(); return; }
+      if (S_RETREAT_PICK) { cancelRetreatPick(); return; }
       if (ROUTE.on) { cancelRoute(); return; }
       stopNav();
     };
@@ -5935,9 +6031,7 @@
     };
     if ($('rpToggle')) $('rpToggle').onclick = rpFoldToggle;
     if ($('rpFoldBtn')) $('rpFoldBtn').onclick = rpFoldToggle;
-    if ($('rpAltChip')) $('rpAltChip').onclick = function () {
-      toast('海拔来自 GPS / 气压计，也可在设置中导入离线 DEM (.hgt)');
-    };
+    if ($('rpAltChip')) $('rpAltChip').onclick = function () { openBaroCalib(); };
     if ($('rpWpt')) $('rpWpt').onclick = function () {
       var pos = S.pos ? S.pos.getLatLng() : S.map.getCenter();
       addWpt(pos);

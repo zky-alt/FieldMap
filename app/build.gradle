@@ -10,8 +10,8 @@ android {
         applicationId 'com.dshgo.fieldmap'
         minSdk 24
         targetSdk 34
-        versionCode 931
-        versionName '9.3.1'
+        versionCode 932
+        versionName '9.3.2'
     }
 
     compileOptions {
@@ -43,4 +43,3 @@ android {
 dependencies {
     implementation files('libs/brouter-core.jar')
 }
-

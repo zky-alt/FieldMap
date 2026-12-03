@@ -2709,7 +2709,7 @@ body.style-forest #topbar, body.style-tactical #topbar {
   background:var(--glass-bg)!important; border-color:var(--glass-border)!important;
 }
 body.style-forest #sheet.page, body.style-tactical #sheet.page {
-  background:var(--panel)!important; border:0!important;
+  background-color:var(--panel)!important; border:0!important;
 }
 body.style-forest #btnSettings, body.style-tactical #btnSettings,
 body.style-forest .wx-pill, body.style-tactical .wx-pill {
@@ -2739,4 +2739,132 @@ body.style-forest #btnRecord, body.style-tactical #btnRecord {
 .td-more { margin-bottom:110px; }
 @media (max-width:390px) {
   .td-primary-actions { left:0; right:0; margin:0; padding-left:14px; padding-right:14px; }
+}
+
+/* ==========================================================================
+   v9.3.2 Surgical Layout Fixes over Ridge Field UI (v9.3.1)
+   1) Fix #coordChip top+bottom vertical pillar stretch bug
+   2) Fix #topbar flex alignment (brand left, weather+settings right)
+   3) Keep #bottomBar 100% transparent in all 3 themes (no dark side wings)
+   4) Show weather pill temperature cleanly on 360px-390px screens
+   5) Fix #rightStack & #coordChip positioning during recording
+   6) Preserve Siming Mountain contour watermark on Forest & FIELD OPS pages
+   ========================================================================== */
+#topbar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+}
+.brand-lockup { flex: 1 1 auto; min-width: 0; }
+.top-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 7px; }
+.wx-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  width: auto !important;
+  min-width: 40px;
+  padding: 0 11px !important;
+}
+.wx-pill em { display: inline !important; font-style: normal; }
+@media (max-width: 340px) {
+  .wx-pill { width: 40px !important; padding: 0 !important; }
+  .wx-pill em { display: none !important; }
+}
+
+/* Fix #coordChip stretching vertically from old top: rule */
+#coordChip {
+  top: auto !important;
+  height: auto !important;
+  bottom: calc(var(--safeB) + 142px) !important;
+  left: 14px !important;
+  right: auto !important;
+  transform: none !important;
+  width: auto !important;
+  max-width: calc(100vw - 96px);
+  display: inline-flex !important;
+  align-items: center;
+  white-space: nowrap;
+}
+body.rec-active #coordChip {
+  top: auto !important;
+  bottom: calc(var(--safeB) + var(--rp-h, 232px) + 12px) !important;
+}
+
+/* Keep #bottomBar completely transparent in ALL themes so only #btnRecord floats */
+#bottomBar,
+body.style-ridge #bottomBar,
+body.style-forest #bottomBar,
+body.style-tactical #bottomBar,
+body.style-forest.light #bottomBar,
+body.style-tactical.light #bottomBar {
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  pointer-events: none !important;
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+}
+#bottomBar > * { pointer-events: auto !important; }
+
+/* Keep #rightStack cleanly positioned above #recPanel when recording */
+body.rec-active #rightStack {
+  top: calc(var(--safeT) + 84px) !important;
+  bottom: calc(var(--safeB) + var(--rp-h, 232px) + 16px) !important;
+}
+/* Lift Leaflet scale bar cleanly above bottom nav / coord chip */
+.leaflet-bottom.leaflet-left {
+  bottom: calc(var(--safeB) + 178px) !important;
+  left: 14px !important;
+}
+body.rec-active .leaflet-bottom.leaflet-left {
+  bottom: calc(var(--safeB) + var(--rp-h, 232px) + 48px) !important;
+}
+
+/* Sharp consistent tactical chamfers when FIELD OPS is active */
+body.style-tactical #topbar,
+body.style-tactical .map-dock-group,
+body.style-tactical .bottom-nav,
+body.style-tactical #btnRecord,
+body.style-tactical #coordChip,
+body.style-tactical .wx-pill,
+body.style-tactical #btnSettings,
+body.style-tactical .brand-mark,
+body.style-tactical .nav-item,
+body.style-tactical .sheet-close {
+  border-radius: 6px !important;
+}
+body.style-tactical .rec-panel {
+  border-radius: 8px 8px 0 0 !important;
+}
+body.style-tactical .nav-item.active::after {
+  background: #d19a48 !important;
+}
+
+/* Make sticky page header blend smoothly over contour watermark */
+body.style-forest #sheet.page .sheet-body > h3:first-child,
+body.style-tactical #sheet.page .sheet-body > h3:first-child {
+  background: transparent !important;
+}
+
+/* v9.3.2 final specificity fix: hide #bottomBar when .hidden / recording, keep transparent in :not(.light) */
+#bottomBar.hidden,
+body.rec-active #bottomBar {
+  display: none !important;
+}
+body.style-ridge:not(.light) #bottomBar,
+body.style-forest:not(.light) #bottomBar,
+body.style-tactical:not(.light) #bottomBar,
+body.style-ridge.light #bottomBar,
+body.style-forest.light #bottomBar,
+body.style-tactical.light #bottomBar {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }

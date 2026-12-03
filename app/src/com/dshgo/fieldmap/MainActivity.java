@@ -154,11 +154,11 @@ public class MainActivity extends Activity implements GpsService.Listener {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 pageReady = true;
-                if (pendingImportUri != null) {
-                    final Uri u = pendingImportUri;
-                    pendingImportUri = null;
+                if (!pendingImportUris.isEmpty()) {
+                    final java.util.ArrayList<Uri> batch = new java.util.ArrayList<>(pendingImportUris);
+                    pendingImportUris.clear();
                     view.postDelayed(new Runnable() {
-                        public void run() { importUriAsync(u); }
+                        public void run() { importUrisAsync(batch); }
                     }, 550);
                 }
             }
@@ -171,7 +171,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
     }
 
     volatile boolean pageReady = false;
-    Uri pendingImportUri = null;
+    final java.util.ArrayList<Uri> pendingImportUris = new java.util.ArrayList<>();
 
     @Override
     protected void onNewIntent(Intent intent) {
@@ -183,20 +183,24 @@ public class MainActivity extends Activity implements GpsService.Listener {
     void handleIncomingIntent(Intent intent) {
         if (intent == null) return;
         String act = intent.getAction();
-        Uri uri = null;
+        java.util.ArrayList<Uri> list = new java.util.ArrayList<>();
         if (Intent.ACTION_VIEW.equals(act)) {
-            uri = intent.getData();
+            if (intent.getData() != null) list.add(intent.getData());
         } else if (Intent.ACTION_SEND.equals(act)) {
-            uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            Uri u = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (u != null) list.add(u);
+        } else if (Intent.ACTION_SEND_MULTIPLE.equals(act)) {
+            java.util.ArrayList<Uri> arr = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (arr != null) list.addAll(arr);
         }
-        if (uri == null) return;
+        if (list.isEmpty()) return;
         if (pageReady && web != null) {
-            final Uri target = uri;
+            final java.util.ArrayList<Uri> batch = new java.util.ArrayList<>(list);
             web.postDelayed(new Runnable() {
-                public void run() { importUriAsync(target); }
+                public void run() { importUrisAsync(batch); }
             }, 200);
         } else {
-            pendingImportUri = uri;
+            pendingImportUris.addAll(list);
         }
     }
 
@@ -283,6 +287,9 @@ public class MainActivity extends Activity implements GpsService.Listener {
             if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
                 need.add(Manifest.permission.BLUETOOTH_CONNECT);
         }
+        if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+            need.add(Manifest.permission.READ_PHONE_STATE);
+        }
         if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), REQ_PERM);
     }
 
@@ -339,16 +346,43 @@ public class MainActivity extends Activity implements GpsService.Listener {
             return;
         }
         if (req != REQ_FILE) return;
-        if (res != RESULT_OK || data == null || data.getData() == null) {
+        if (res != RESULT_OK || data == null) {
             js("window.onFilePicked&&window.onFilePicked(null,null,null)"); return;
         }
-        importUriAsync(data.getData());
+        java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
+        if (data.getClipData() != null) {
+            android.content.ClipData cd = data.getClipData();
+            for (int k = 0; k < cd.getItemCount(); k++) {
+                Uri u = cd.getItemAt(k).getUri();
+                if (u != null) uris.add(u);
+            }
+        } else if (data.getData() != null) {
+            uris.add(data.getData());
+        }
+        if (uris.isEmpty()) {
+            js("window.onFilePicked&&window.onFilePicked(null,null,null)"); return;
+        }
+        importUrisAsync(uris);
     }
 
-    void importUriAsync(final Uri uri) {
-        if (uri == null) return;
+    void importUrisAsync(final java.util.List<Uri> uris) {
+        if (uris == null || uris.isEmpty()) return;
         new Thread(new Runnable() {
             public void run() {
+                final boolean batch = uris.size() > 1;
+                if (batch) js("window.onBatchStart&&window.onBatchStart(" + uris.size() + ")");
+                for (int idx = 0; idx < uris.size(); idx++) {
+                    importSingleUriSync(uris.get(idx), batch);
+                }
+                if (batch) js("window.onBatchEnd&&window.onBatchEnd()");
+            }
+        }).start();
+    }
+
+    void importSingleUriSync(final Uri uri, final boolean inBatch) {
+        if (uri == null) return;
+        {
+            {
                 try {
                     String name = null;
                     try {
@@ -405,7 +439,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
                     js("window.onFilePicked&&window.onFilePicked(null,null," + JSONObject.quote(e.toString()) + ")");
                 }
             }
-        }).start();
+        }
     }
 
     // ---- 照片 ----
@@ -805,6 +839,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
             runOnUiThread(new Runnable() { public void run() {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 i.setType("*/*");
                 try { startActivityForResult(i, REQ_FILE); }
                 catch (Exception e) { toast("没有可用的文件选择器"); }

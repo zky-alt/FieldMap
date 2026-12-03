@@ -1595,3 +1595,68 @@ body.rec-active #rightStack .fab {
 #wxBody { transition: opacity 0.18s ease; }
 #wxBody.wx-updating { opacity: 0.72; }
 #wxRef.loading { opacity: 0.65; pointer-events: none; }
+
+/* ============================================================================
+   v8.4 Always-On 4-State Dynamic Island Status Dot (True Symmetric Centering)
+   - Online Idle:  Steady Green  (#30d158)
+   - Offline Idle: Steady Grey   (#8e8e93)
+   - Recording:    Pulsing Blue  (#2997ff)  [overrides offline]
+   - Paused:       Steady Amber  (#ff9f0a)  [overrides offline]
+   ============================================================================ */
+.title.island {
+  position: relative !important;
+  padding: 0 28px !important;
+  min-width: 126px !important;
+}
+.island-dot {
+  display: block !important;
+  position: absolute !important;
+  left: 13px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  width: 7px !important;
+  height: 7px !important;
+  border-radius: 999px !important;
+  background: #30d158 !important;
+  box-shadow: 0 0 6px rgba(48, 209, 88, 0.55) !important;
+  animation: none !important;
+}
+body.is-offline:not(.rec-active) .island-dot {
+  background: #8e8e93 !important;
+  box-shadow: none !important;
+}
+body.rec-active:not(.rec-paused) .island-dot {
+  background: #2997ff !important;
+  box-shadow: 0 0 9px rgba(41, 151, 255, 0.85) !important;
+  animation: pulseDotCenter 1.6s infinite !important;
+}
+body.rec-paused .island-dot {
+  background: #ff9f0a !important;
+  box-shadow: 0 0 6px rgba(255, 159, 10, 0.65) !important;
+  animation: none !important;
+}
+@keyframes pulseDotCenter {
+  0%, 100% { opacity: 1; transform: translateY(-50%) scale(1); }
+  50% { opacity: 0.45; transform: translateY(-50%) scale(0.82); }
+}
+
+/* ============================================================================
+   v8.5 Signal Heatmap Track Mode (5-Col #colorSeg) & Coverage Summary Card
+   ============================================================================ */
+#colorSeg {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+}
+.sig-summary {
+  padding: 11px 13px; border-radius: 16px; margin: 4px 0 12px;
+  background: rgba(128, 128, 128, 0.09); border: 1px solid var(--glass-hairline);
+}
+body.light .sig-summary { background: #ffffff; }
+.sig-sum-top { display: flex; align-items: center; justify-content: space-between; font-size: 12px; margin-bottom: 7px; }
+.sig-sum-top b { color: var(--txt); font-weight: 600; }
+.sig-sum-top span { color: var(--dim); font-variant-numeric: tabular-nums; }
+.sig-bar { height: 6px; border-radius: 999px; background: rgba(255, 69, 58, 0.55); overflow: hidden; margin-bottom: 8px; }
+.sig-bar i { display: block; height: 100%; border-radius: 999px; background: #30d158; }
+.sig-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 11px; color: var(--dim); }
+.sig-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.sig-legend em { width: 7px; height: 7px; border-radius: 999px; display: inline-block; }
+.sig-last { margin-left: auto; font-weight: 600; color: var(--txt); font-size: 11px; }

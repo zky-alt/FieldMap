@@ -803,7 +803,7 @@
     var pausedTotal = (S.rec && S.rec.pausedTotal) || 0;
     var clean = pts.filter(function (p) { return p && p.la != null; })
                    .map(function (p) { return { la: p.la, lo: p.lo, al: p.al, ac: p.ac, t: p.t,
-                                                 bp: p.bp, bal: p.bal, hr: p.hr }; });
+                                                 bp: p.bp, bal: p.bal, hr: p.hr, sig: (p.sig != null && p.sig >= 0) ? p.sig : undefined }; });
     if (S.rec && S.rec.layer) S.map.removeLayer(S.rec.layer);
     S.rec = null;
     S.hrLast = null;
@@ -939,6 +939,44 @@
     $('trkInfoCard').classList.remove('hidden');
   }
 
+  function sigLabel(v) {
+    if (v === 3) return '信号良好';
+    if (v === 2) return '信号一般';
+    if (v === 1) return '弱信号';
+    if (v === 0) return '无信号盲区';
+    return '未记录';
+  }
+  function sigColor(v) {
+    if (v === 3) return '#30d158';
+    if (v === 2) return '#2997ff';
+    if (v === 1) return '#ff9f0a';
+    if (v === 0) return '#ff453a';
+    return '#8e8e93';
+  }
+  function polySignal(pts) {
+    var g = L.layerGroup();
+    var seg = [], curCol = null;
+    function flush() {
+      if (seg.length >= 2) L.polyline(seg, { color: curCol || '#8e8e93', weight: 5, opacity: 0.94, lineCap: 'round' }).addTo(g);
+    }
+    for (var i = 0; i < (pts || []).length; i++) {
+      var p = pts[i];
+      if (!p || p.gap || p.la == null) { flush(); seg = []; curCol = null; continue; }
+      var col = sigColor(p.sig);
+      var pt = disp(p.la, p.lo);
+      if (curCol !== null && col !== curCol) {
+        seg.push(pt);
+        flush();
+        seg = [pt];
+      } else {
+        seg.push(pt);
+      }
+      curCol = col;
+    }
+    flush();
+    return g;
+  }
+
   function showTrackOnMap(t, noFit) {
     if (S.trackLayers[t.id]) S.map.removeLayer(S.trackLayers[t.id]);
     var mode = t.colorMode || 'single';
@@ -965,6 +1003,8 @@
         return d / dt;                             // m/s
       });
       g = polyGrad(t.points, sp).addTo(S.map);
+    } else if (mode === 'sig') {
+      g = polySignal(t.points).addTo(S.map);
     } else {
       g = polyOf(t.points, t.color || PALETTE[0], 4.5).addTo(S.map);
     }
@@ -1188,9 +1228,9 @@
 
     h += '<div class="section">安全与备份</div>';
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
-    h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片缩略图打包成 JSON</small></div><span class="chev">↓</span></div>';
+    h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 8.3 · Apple Liquid Glass</div>';
+    h += '<div class="aboutLine">山脊 · 版本 8.5 · Apple Liquid Glass</div>';
 
     openSheet(h);
     S.inDetail = null;
@@ -2254,16 +2294,39 @@
   /* ---------- 备份 / 恢复 ---------- */
   var pendingAction = 'import';
 
-  function backupAll() {
-    var data = {
-      app: 'fieldmap', version: 1, exported: Date.now(),
-      tracks: S.tracks.slice(), waypoints: S.wpts.slice(), photos: S.photos.slice()
+  function collectBackupSettings() {
+    return {
+      tdt_tk: (localStorage.getItem('tdt_tk') || '').trim(),
+      wx_provider: localStorage.getItem('wx_provider') || 'openmeteo',
+      qweather_key: (localStorage.getItem('qweather_key') || '').trim(),
+      qweather_host: (localStorage.getItem('qweather_host') || '').trim(),
+      caiyun_token: (localStorage.getItem('caiyun_token') || '').trim(),
+      theme_light: localStorage.getItem('theme_light') || '0',
+      crosshair_on: localStorage.getItem('crosshair_on') || '0',
+      voice: !!S.voice,
+      coordFmt: COORD_FMT,
+      lang: S.lang || 'zh',
+      src: S.src || 'sat',
+      overlayKey: S.overlayKey || 'none',
+      overlayOpacity: S.overlayOpacity || 0.6
     };
-    var json = JSON.stringify(data);
-    var name = '山脊备份-' + stamp() + '.json';
-    if (NATIVE && N.saveAs) N.saveAs(name, 'application/json', b64(json));
-    else if (NATIVE) N.saveFile(name, 'application/json', b64(json));
-    else toast('仅 App 内可用');
+  }
+
+  function backupAll() {
+    DB.getMeta('sosPhone').then(function (sosPhone) {
+      var st = collectBackupSettings();
+      st.sosPhone = sosPhone || '';
+      var data = {
+        app: 'fieldmap', version: 2, exported: Date.now(),
+        tracks: S.tracks.slice(), waypoints: S.wpts.slice(), photos: S.photos.slice(),
+        settings: st
+      };
+      var json = JSON.stringify(data);
+      var name = '山脊备份-' + stamp() + '.json';
+      if (NATIVE && N.saveAs) N.saveAs(name, 'application/json', b64(json));
+      else if (NATIVE) N.saveFile(name, 'application/json', b64(json));
+      else { window.__lastBackupJson = json; toast('仅 App 内可用'); }
+    });
   }
 
   function restoreBackup(text) {
@@ -2291,8 +2354,26 @@
           if (S.photos.some(function (x) { return x.id === ph.id; })) return;
           S.photos.push(ph); DB.putPhoto(ph);
         });
+        var st = data.settings;
+        var keyRestored = false;
+        if (st && typeof st === 'object') {
+          ['tdt_tk', 'wx_provider', 'qweather_key', 'qweather_host', 'caiyun_token', 'theme_light', 'crosshair_on'].forEach(function (k) {
+            if (st[k] != null && st[k] !== '') {
+              localStorage.setItem(k, String(st[k]));
+              if (k === 'tdt_tk' || k === 'qweather_key' || k === 'caiyun_token') keyRestored = true;
+            }
+          });
+          if (st.sosPhone) DB.setMeta('sosPhone', st.sosPhone);
+          if (typeof st.voice === 'boolean') { S.voice = st.voice; DB.setMeta('voice', S.voice); }
+          if (st.coordFmt === 0 || st.coordFmt === 1) COORD_FMT = st.coordFmt;
+          if (st.theme_light != null) toggleTheme(st.theme_light === '1');
+          if (st.src && BASE[st.src]) setBase(st.src, true);
+          if (st.overlayKey && OVERLAYS[st.overlayKey]) applyOverlay(st.overlayKey, st.overlayOpacity || 0.6);
+          S_WX_CACHE = null;
+          refreshWeatherPill(true);
+        }
         renderTracks(); drawWpts();
-        toast('恢复了 ' + n + ' 条轨迹');
+        toast('恢复了 ' + n + ' 条轨迹' + (keyRestored ? ' 及地图/天气 Key 配置' : ''));
       });
   }
 
@@ -2949,8 +3030,25 @@
       cell('点数', pts.length, '') +
       '</div>';
 
+    var sigPts = pts.filter(function (p) { return p && !p.gap && p.sig != null && p.sig >= 0; });
+    if (sigPts.length) {
+      var deadCnt = sigPts.filter(function (p) { return p.sig === 0; }).length;
+      var deadPct = Math.round((deadCnt / sigPts.length) * 100);
+      var goodPct = 100 - deadPct;
+      var lastOk = null;
+      for (var si = pts.length - 1; si >= 0; si--) {
+        if (pts[si] && !pts[si].gap && pts[si].sig > 0) { lastOk = pts[si]; break; }
+      }
+      var lastAlt = lastOk && (lastOk.bal != null ? lastOk.bal : lastOk.al);
+      h += '<div class="sig-summary">' +
+        '<div class="sig-sum-top"><b>信号覆盖记录</b><span>有网 ' + goodPct + '% · 盲区 ' + deadPct + '%</span></div>' +
+        '<div class="sig-bar"><i style="width:' + goodPct + '%"></i></div>' +
+        '<div class="sig-legend"><span><em style="background:#30d158"></em>强</span><span><em style="background:#2997ff"></em>中</span><span><em style="background:#ff9f0a"></em>弱</span><span><em style="background:#ff453a"></em>盲区</span>' +
+        (lastAlt != null ? ('<b class="sig-last">末次有网海拔 ' + Math.round(lastAlt) + 'm</b>') : '') +
+        '</div></div>';
+    }
     h += '<div class="seg" id="colorSeg">' +
-      [['single', '单色'], ['ele', '按海拔'], ['speed', '按速度'], ['slope', '按坡度']].map(function (m) {
+      [['single', '单色'], ['ele', '海拔'], ['speed', '速度'], ['slope', '坡度'], ['sig', '信号']].map(function (m) {
         return '<button class="' + ((t.colorMode || 'single') === m[0] ? 'on' : '') +
           '" data-cm="' + m[0] + '">' + m[1] + '</button>';
       }).join('') + '</div>';
@@ -3053,7 +3151,7 @@
         if (S.trackLayers[t.id]) S.map.removeLayer(S.trackLayers[t.id]);
         showTrackOnMap(t);
         closeSheet();
-        toast({ single: '单色显示', ele: '按海拔着色', speed: '按速度着色', slope: '按坡度着色' }[b.dataset.cm] || '');
+        toast({ single: '单色显示', ele: '按海拔着色', speed: '按速度着色', slope: '按坡度着色', sig: '按信号强弱着色（绿强/蓝中/黄弱/红盲区）' }[b.dataset.cm] || '');
       };
     });
     function drawHR() {
@@ -5093,12 +5191,42 @@
       var text = new TextDecoder('utf-8').decode(bytes);
       if (pendingAction === 'restore') { pendingAction = 'import'; restoreBackup(text); return; }
       pendingAction = 'import';
-      var t = parseTrackFile(name, text);
-      if (!t) { toast('没解析出轨迹'); return; }
-      t.id = 't' + Date.now(); t.created = Date.now() - 1000;
-      t.dist = Geo.trackDist(t.points); t.dur = t.dur || 0;
-      S.tracks.unshift(t); DB.putTrack(t); showTrackOnMap(t); closeSheet();
-      toast('已导入：' + t.points.length + ' 个点');
+      var bundle = parseOutdoorBundle(name, text);
+      if (!bundle || (!bundle.tracks.length && !bundle.waypoints.length)) {
+        if (!S_BATCH.on) toast('没解析出轨迹或路点');
+        return;
+      }
+      var addedT = 0, addedW = 0, lastTrack = null, lastWpt = null;
+      var baseTs = Date.now();
+      bundle.tracks.forEach(function (t, idx) {
+        t.id = 't' + (baseTs + idx) + '_' + Math.floor(Math.random() * 1000);
+        t.created = t.created || (baseTs - 1000 + idx);
+        t.dist = calcSmartDist(t.points);
+        t.dur = t.dur || 0;
+        t.color = t.color || PALETTE[(S.tracks.length + idx) % PALETTE.length];
+        S.tracks.unshift(t); DB.putTrack(t);
+        showTrackOnMap(t, S_BATCH.on || idx > 0);
+        lastTrack = t; addedT++;
+      });
+      bundle.waypoints.forEach(function (w, idx) {
+        w.id = 'w' + (baseTs + idx) + '_' + Math.floor(Math.random() * 1000);
+        w.t = w.t || (baseTs + idx);
+        S.wpts.push(w); DB.putWpt(w);
+        lastWpt = w; addedW++;
+      });
+      if (addedW > 0) drawWpts();
+      if (S_BATCH.on) {
+        S_BATCH.tracks += addedT; S_BATCH.wpts += addedW; S_BATCH.files++;
+        if (lastTrack) S_BATCH.lastTrack = lastTrack;
+        if (lastWpt) S_BATCH.lastWpt = lastWpt;
+      } else {
+        if (!lastTrack && lastWpt && S.map) S.map.setView(disp(lastWpt.la, lastWpt.lo), Math.max(S.map.getZoom(), 14));
+        closeSheet();
+        var parts = [];
+        if (addedT) parts.push(addedT + ' 条轨迹');
+        if (addedW) parts.push(addedW + ' 个路点');
+        toast('已导入：' + parts.join('、'));
+      }
     } catch (e) { toast('导入失败：' + e.message); }
   };
 
@@ -5206,6 +5334,224 @@
     }
     if (pts.length < 2) return null;
     return finalize(name, name.replace(/\.[^.]+$/, ''), pts);
+  }
+
+  var S_BATCH = { on: false, total: 0, files: 0, tracks: 0, wpts: 0, lastTrack: null, lastWpt: null };
+  window.onBatchStart = function (n) {
+    S_BATCH = { on: true, total: n || 0, files: 0, tracks: 0, wpts: 0, lastTrack: null, lastWpt: null };
+    toast('正在批量导入 ' + (n || '') + ' 个文件…');
+  };
+  window.onBatchEnd = function () {
+    var b = S_BATCH;
+    S_BATCH = { on: false, total: 0, files: 0, tracks: 0, wpts: 0, lastTrack: null, lastWpt: null };
+    if (b.lastTrack) showTrackOnMap(b.lastTrack, false);
+    else if (b.lastWpt && S.map) S.map.setView(disp(b.lastWpt.la, b.lastWpt.lo), Math.max(S.map.getZoom(), 14));
+    closeSheet();
+    var parts = [];
+    if (b.tracks) parts.push(b.tracks + ' 条轨迹');
+    if (b.wpts) parts.push(b.wpts + ' 个路点');
+    toast(parts.length ? ('批量导入完成（' + b.files + ' 个文件）：' + parts.join('、')) : '批量导入未解析出有效轨迹或路点');
+  };
+
+  function stripHtmlClean(s) {
+    return String(s || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function calcSmartDist(pts) {
+    var d = 0, prev = null;
+    for (var i = 0; i < (pts || []).length; i++) {
+      var p = pts[i];
+      if (!p || p.gap) { prev = null; continue; }
+      if (prev) d += Geo.dist([prev.la, prev.lo], [p.la, p.lo]);
+      prev = p;
+    }
+    return d;
+  }
+
+  function parseOutdoorBundle(name, text) {
+    var lower = (name || '').toLowerCase();
+    var cleanFile = (name || '导入').replace(/\.(gpx|kml|kmz|tcx|geojson|json)$/i, '');
+    if (lower.indexOf('.gpx') >= 0 || text.indexOf('<gpx') >= 0) {
+      return parseGPXBundle(text, cleanFile);
+    }
+    if (lower.indexOf('.kml') >= 0 || lower.indexOf('.kmz') >= 0 || text.indexOf('<kml') >= 0) {
+      return parseKMLBundle(text, cleanFile);
+    }
+    var single = parseTrackFile(name, text);
+    return { tracks: single ? [single] : [], waypoints: [] };
+  }
+
+  function parseGPXBundle(text, cleanFile) {
+    var doc = new DOMParser().parseFromString(text, 'text/xml');
+    var tracks = [], waypoints = [];
+    // 1. All <trk> elements
+    var trks = allByLocal(doc, 'trk');
+    trks.forEach(function (trk, idx) {
+      var nmEl = trk.getElementsByTagName('name')[0];
+      var descEl = trk.getElementsByTagName('desc')[0];
+      var segs = trk.getElementsByTagName('trkseg');
+      var list = segs.length ? segs : [trk];
+      var pts = [];
+      for (var s = 0; s < list.length; s++) {
+        var nodes = list[s].getElementsByTagName('trkpt');
+        for (var i = 0; i < nodes.length; i++) {
+          var n = nodes[i], la = parseFloat(n.getAttribute('lat')), lo = parseFloat(n.getAttribute('lon'));
+          if (isNaN(la) || isNaN(lo)) continue;
+          var ele = n.getElementsByTagName('ele')[0], tm = n.getElementsByTagName('time')[0];
+          var p = { la: la, lo: lo };
+          if (ele) { var ev = parseFloat(ele.textContent); if (!isNaN(ev)) p.al = ev; }
+          if (tm) { var d = Date.parse(tm.textContent); if (!isNaN(d)) p.t = d; }
+          if (i === 0 && s > 0) p.gap = true;
+          pts.push(p);
+        }
+      }
+      if (pts.length >= 2) {
+        var t = finalize(cleanFile, (nmEl && nmEl.textContent) || (trks.length > 1 ? (cleanFile + ' #' + (idx + 1)) : cleanFile), pts);
+        if (descEl) t.note = stripHtmlClean(descEl.textContent);
+        t.group = cleanFile;
+        tracks.push(t);
+      }
+    });
+    // 2. Fallback <rte> routes if no <trk>
+    if (!tracks.length) {
+      allByLocal(doc, 'rte').forEach(function (rte, idx) {
+        var nmEl = rte.getElementsByTagName('name')[0];
+        var pts = [];
+        var rpts = rte.getElementsByTagName('rtept');
+        for (var i = 0; i < rpts.length; i++) {
+          var n = rpts[i], la = parseFloat(n.getAttribute('lat')), lo = parseFloat(n.getAttribute('lon'));
+          if (isNaN(la) || isNaN(lo)) continue;
+          var ele = n.getElementsByTagName('ele')[0];
+          var p = { la: la, lo: lo };
+          if (ele) { var ev = parseFloat(ele.textContent); if (!isNaN(ev)) p.al = ev; }
+          pts.push(p);
+        }
+        if (pts.length >= 2) {
+          var t = finalize(cleanFile, (nmEl && nmEl.textContent) || cleanFile, pts);
+          t.group = cleanFile;
+          tracks.push(t);
+        }
+      });
+    }
+    // 3. All <wpt> waypoints (2bulu / Fooooot / Garmin)
+    allByLocal(doc, 'wpt').forEach(function (w, idx) {
+      var la = parseFloat(w.getAttribute('lat')), lo = parseFloat(w.getAttribute('lon'));
+      if (isNaN(la) || isNaN(lo)) return;
+      var nmEl = w.getElementsByTagName('name')[0];
+      var descEl = w.getElementsByTagName('desc')[0] || w.getElementsByTagName('cmt')[0];
+      var eleEl = w.getElementsByTagName('ele')[0];
+      var al = eleEl ? parseFloat(eleEl.textContent) : null;
+      waypoints.push({
+        name: (nmEl && nmEl.textContent.trim()) || ('路点 ' + (idx + 1)),
+        note: descEl ? stripHtmlClean(descEl.textContent) : '',
+        folder: cleanFile || 'GPX导入',
+        icon: 'pin', color: '#2997ff',
+        la: la, lo: lo, al: (al != null && !isNaN(al)) ? al : null,
+        showName: true
+      });
+    });
+    return { tracks: tracks, waypoints: waypoints };
+  }
+
+  function parseKMLBundle(text, cleanFile) {
+    var doc = new DOMParser().parseFromString(text, 'text/xml');
+    var tracks = [], waypoints = [];
+    function parseCoordStr(str) {
+      var pts = [];
+      (str || '').trim().split(/\s+/).forEach(function (tok) {
+        var c = tok.split(',');
+        if (c.length < 2) return;
+        var lo = parseFloat(c[0]), la = parseFloat(c[1]), al = c.length > 2 ? parseFloat(c[2]) : NaN;
+        if (isNaN(la) || isNaN(lo)) return;
+        var p = { la: la, lo: lo };
+        if (!isNaN(al)) p.al = al;
+        pts.push(p);
+      });
+      return pts;
+    }
+    function directChildText(el, tag) {
+      for (var i = 0; i < el.childNodes.length; i++) {
+        var c = el.childNodes[i];
+        if (c.nodeType === 1 && (c.localName || c.nodeName.split(':').pop()) === tag) return (c.textContent || '').trim();
+      }
+      return '';
+    }
+    function walk(node, folderName) {
+      if (!node || node.nodeType !== 1) return;
+      var ln = node.localName || node.nodeName.split(':').pop();
+      if (ln === 'Folder' || ln === 'Document') {
+        var fn = directChildText(node, 'name');
+        var nextFolder = (ln === 'Folder' && fn) ? fn : (folderName || fn || cleanFile);
+        for (var i = 0; i < node.childNodes.length; i++) walk(node.childNodes[i], nextFolder);
+        return;
+      }
+      if (ln === 'Placemark') {
+        var pmName = directChildText(node, 'name') || cleanFile;
+        var pmDesc = stripHtmlClean(directChildText(node, 'description'));
+        var grp = folderName || cleanFile || '奥维/KML导入';
+        // Check LineString(s)
+        var lines = allByLocal(node, 'LineString');
+        if (lines.length) {
+          var pts = [];
+          lines.forEach(function (ls, li) {
+            var cEl = allByLocal(ls, 'coordinates')[0];
+            var segPts = parseCoordStr(cEl ? cEl.textContent : '');
+            if (segPts.length) {
+              if (li > 0) segPts[0].gap = true;
+              pts = pts.concat(segPts);
+            }
+          });
+          if (pts.length >= 2) {
+            var t = finalize(cleanFile, pmName, pts);
+            t.group = grp; if (pmDesc) t.note = pmDesc;
+            tracks.push(t);
+          }
+        }
+        // Check gx:Track
+        var gxTrks = allByLocal(node, 'Track');
+        if (!lines.length && gxTrks.length) {
+          var gPts = [];
+          gxTrks.forEach(function (gt, gi) {
+            var coords = allByLocal(gt, 'coord');
+            var whens = allByLocal(gt, 'when');
+            coords.forEach(function (ce, ci) {
+              var sp = (ce.textContent || '').trim().split(/\s+/);
+              if (sp.length < 2) return;
+              var lo = parseFloat(sp[0]), la = parseFloat(sp[1]), al = sp.length > 2 ? parseFloat(sp[2]) : NaN;
+              if (isNaN(la) || isNaN(lo)) return;
+              var p = { la: la, lo: lo };
+              if (!isNaN(al)) p.al = al;
+              if (whens[ci]) { var d = Date.parse(whens[ci].textContent); if (!isNaN(d)) p.t = d; }
+              if (ci === 0 && gi > 0) p.gap = true;
+              gPts.push(p);
+            });
+          });
+          if (gPts.length >= 2) {
+            var t2 = finalize(cleanFile, pmName, gPts);
+            t2.group = grp; if (pmDesc) t2.note = pmDesc;
+            tracks.push(t2);
+          }
+        }
+        // Check Point (OviMap / 2bulu Waypoints)
+        var points = allByLocal(node, 'Point');
+        points.forEach(function (ptNode) {
+          var cEl = allByLocal(ptNode, 'coordinates')[0];
+          var arr = parseCoordStr(cEl ? cEl.textContent : '');
+          if (!arr.length) return;
+          waypoints.push({
+            name: pmName || '导入路点',
+            note: pmDesc,
+            folder: grp,
+            icon: 'pin', color: '#2997ff',
+            la: arr[0].la, lo: arr[0].lo, al: arr[0].al != null ? arr[0].al : null,
+            showName: true
+          });
+        });
+        return;
+      }
+      for (var j = 0; j < node.childNodes.length; j++) walk(node.childNodes[j], folderName);
+    }
+    walk(doc.documentElement, cleanFile);
+    return { tracks: tracks, waypoints: waypoints };
   }
 
   function parseTrackFile(name, text) {
@@ -5626,6 +5972,12 @@
     startCompass();
     bindViewer();
     setTimeout(updateCoord, 600);
+    function syncNetStatus() {
+      document.body.classList.toggle('is-offline', navigator.onLine === false);
+    }
+    window.addEventListener('online', syncNetStatus);
+    window.addEventListener('offline', syncNetStatus);
+    syncNetStatus();
     setTimeout(function () { refreshWeatherPill(true); }, 1400);
     S.map.on('moveend', function () { refreshWeatherPill(false); });
     setTimeout(autoConnectHR, 1200);

@@ -206,8 +206,45 @@ public class GpsService extends Service implements LocationListener, SensorEvent
             if (lastPressure > 0 && System.currentTimeMillis() - lastPressureAt < 30000) {
                 p.put("bp", Math.round(lastPressure * 100) / 100.0);
             }
+            p.put("sig", readSignalLevel());
         } catch (Exception ignored) {}
         return p;
+    }
+
+    int readSignalLevel() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            boolean hasInternet = false;
+            boolean isWifi = false;
+            if (cm != null) {
+                android.net.Network net = cm.getActiveNetwork();
+                if (net != null) {
+                    android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(net);
+                    if (nc != null && nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                        hasInternet = true;
+                        isWifi = nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI);
+                    }
+                }
+            }
+            if (isWifi) return 3;
+            if (Build.VERSION.SDK_INT >= 28) {
+                android.telephony.TelephonyManager tm = (android.telephony.TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE);
+                if (tm != null) {
+                    android.telephony.SignalStrength ss = tm.getSignalStrength();
+                    if (ss != null) {
+                        int lvl = ss.getLevel(); // 0..4
+                        if (!hasInternet && lvl <= 0) return 0;
+                        if (lvl <= 0) return hasInternet ? 1 : 0;
+                        if (lvl == 1) return 1;
+                        if (lvl == 2) return 2;
+                        return 3; // 3 or 4
+                    }
+                }
+            }
+            return hasInternet ? 2 : 0;
+        } catch (Throwable ignored) {
+            return -1;
+        }
     }
 
     @Override public void onSensorChanged(SensorEvent e) {

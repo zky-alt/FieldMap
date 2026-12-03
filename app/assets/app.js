@@ -1395,7 +1395,7 @@
       '<span class="chev">切换</span></div>';
 
     h += '<div class="section">气象数据源</div>';
-    h += '<div class="row" id="stWxProv"><div class="grow"><b>当前天气源：' + wxProviderLabel(wxProv) + '</b><small>点击在 Open-Meteo / 和风天气 / 彩云天气 间切换</small></div><span class="chev">切换</span></div>';
+    h += '<div class="row" id="stWxProv"><div class="grow"><b>天气源：' + (wxProv==='qweather'?'和风天气':wxProv==='caiyun'?'彩云天气':'Open-Meteo') + '</b><small>点击在 Open-Meteo / 和风天气 / 彩云天气 间切换</small></div><span class="chev">切换</span></div>';
     h += '<div class="row" id="stQWeather"><div class="grow"><b>和风天气 Key 与域名</b><small>' +
       (qwKey ? ('已配置 Key · ' + qwKey.slice(0, 6) + '***' + (qwHost ? (' · ' + qwHost) : '')) : '未配置（每月 5 万次免费 · 支持灾害预警与分钟降水）') +
       '</small></div><span class="chev">›</span></div>';
@@ -2698,14 +2698,24 @@
 
   function renderLayers() {
     SHEET_RENDER = renderLayers;
-    var h = '<h3>探索底图</h3><div class="mapGrid">';
-    Object.keys(BASE).forEach(function (k) {
-      var b = BASE[k];
-      var tag = b.gcj ? 'GCJ-02 · 纠偏' : (b.tdt ? 'CGCS2000 · 高清' : 'WGS-84 · 原始');
-      h += '<div class="mapCard mapCard-' + k + ' ' + (S.src === k ? 'sel' : '') + '" data-src="' + k + '">' +
-        '<div class="mapThumb"><span class="mapThumbBadge">' + tag + '</span>' +
-        (S.src === k ? '<span class="mapCheck">✓</span>' : '') + '</div>' +
-        '<div class="mapCardInfo"><b>' + b.name + '</b></div></div>';
+    var PROVIDERS = [
+      { name: '高德', datum: 'GCJ-02 · 纠偏', items: [{ k: 'sat', lbl: '卫星' }, { k: 'road', lbl: '地图' }] },
+      { name: '天地图', datum: 'CGCS2000 · 高清', items: [{ k: 'tdt_sat', lbl: '卫星' }, { k: 'tdt_ter', lbl: '地形' }] },
+      { name: 'Esri', datum: 'WGS-84 · 原始', items: [{ k: 'esri', lbl: '卫星' }, { k: 'esri_topo', lbl: '地形' }] },
+      { name: '谷歌', datum: 'WGS-84 / GCJ-02', items: [{ k: 'g_sat', lbl: '卫星' }, { k: 'g_ter', lbl: '地形' }] },
+      { name: '开源 OSM', datum: 'WGS-84 · 原始', items: [{ k: 'topo', lbl: '等高线' }, { k: 'osm', lbl: '标准' }, { k: 'cyclosm', lbl: 'CyclOSM' }] }
+    ];
+    var h = '<h3>底图与叠加层</h3><div class="provList">';
+    PROVIDERS.forEach(function (p) {
+      var activeRow = p.items.some(function (it) { return S.src === it.k; });
+      h += '<div class="provRow ' + (activeRow ? 'has-active' : '') + '">' +
+        '<div class="provMeta"><b>' + p.name + '</b><span class="provDatum">' + p.datum + '</span></div>' +
+        '<div class="provBtns">' +
+        p.items.map(function (it) {
+          var on = S.src === it.k;
+          return '<button class="provBtn ' + (on ? 'on' : '') + '" data-src="' + it.k + '">' + it.lbl + '</button>';
+        }).join('') +
+        '</div></div>';
     });
     h += '</div>';
     h += '<h3 style="margin-top:14px">透明叠加层</h3>' +

@@ -1757,3 +1757,56 @@ body.style-apple.light .fin-input { background: rgba(255, 255, 255, 0.82) !impor
 .mapCard-g_sat .mapThumb { background: radial-gradient(circle at 35% 35%, #234f3e, #12292d 72%, #0a171c); }
 .mapCard-g_ter .mapThumb { background: linear-gradient(145deg, #b8d0a8 0%, #dce4c9 52%, #a8c49b 100%); }
 .toolCard-retreat .tlIco { background: rgba(255, 159, 10, 0.16); color: var(--warn); }
+
+/* v8.8 CyclOSM Basemap Preview Card */
+.mapCard-cyclosm .mapThumb {
+  background: linear-gradient(145deg, #c6dfb8 0%, #e9ebd8 50%, #b5d2a7 100%);
+}
+
+/* ============================================================================
+   v8.9 Customizable Stat Slots, Fullscreen Pure Map & Offline Knot Guide
+   ============================================================================ */
+.rp-tappable { cursor: pointer; border-radius: 12px; padding: 3px 2px; transition: background 0.14s ease; }
+.rp-tappable:active { background: rgba(128, 128, 128, 0.18); }
+.slot-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 8px; }
+.slot-grid .segBtn { height: 40px; }
+
+/* Fullscreen Pure Map Mode */
+body.full-map #topbar,
+body.full-map #coordChip,
+body.full-map #rightStack,
+body.full-map #bottomBar,
+body.full-map #recPanel {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.exit-full {
+  position: fixed; right: 14px; bottom: calc(var(--safeB) + 20px); z-index: 750;
+  height: 40px; padding: 0 14px; border-radius: 999px; gap: 6px;
+  background: var(--glass-strong-bg); border: 1px solid var(--glass-border);
+  backdrop-filter: var(--blur-lg); -webkit-backdrop-filter: var(--blur-lg);
+  box-shadow: var(--glass-shadow); color: var(--txt);
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.exit-full.hidden { display: none !important; }
+
+/* Offline Outdoor Knot Guide */
+.knot-svg-box {
+  padding: 12px 10px; border-radius: 18px; margin: 4px 0 12px;
+  background: rgba(128, 128, 128, 0.10); border: 1px solid var(--glass-hairline);
+  color: var(--txt);
+}
+body.light .knot-svg-box { background: rgba(255, 255, 255, 0.80); }
+.knot-card {
+  padding: 11px 13px; border-radius: 14px; margin-bottom: 10px;
+  background: rgba(128, 128, 128, 0.08); border: 1px solid var(--glass-hairline);
+}
+body.light .knot-card { background: rgba(255, 255, 255, 0.72); }
+.knot-card b { display: block; font-size: 12px; color: var(--dim); margin-bottom: 4px; }
+.knot-card p { margin: 0; font-size: 13.5px; color: var(--txt); line-height: 1.5; }
+.knot-steps {
+  margin: 4px 0 12px; padding-left: 20px;
+  color: var(--txt); font-size: 13.5px; line-height: 1.65;
+}
+.knot-steps li { margin-bottom: 6px; }

@@ -24,7 +24,9 @@
     g_sat: { name: '谷歌卫星', gcj: false, max: 20, sub: '0123', attr: 'Google',
             url: 'https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}' },
     g_ter: { name: '谷歌地形', gcj: true, max: 16, sub: '0123', attr: 'Google',
-            url: 'https://mt{s}.google.com/vt/lyrs=p&hl=zh-CN&x={x}&y={y}&z={z}' }
+            url: 'https://mt{s}.google.com/vt/lyrs=p&hl=zh-CN&x={x}&y={y}&z={z}' },
+    cyclosm: { name: 'CyclOSM 地形', gcj: false, max: 19, sub: 'abc', attr: 'CyclOSM',
+            url: 'https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png' }
   };
 
   var S = {
@@ -864,9 +866,24 @@
     var st = calcLiveStats(S.rec.points);
     if ($('hudDist')) $('hudDist').textContent = kmTxt;
     if (!S.rec.paused && $('hudTime')) $('hudTime').textContent = Geo.fmtDur(ms);
+    var slotVals = {
+      gain: { val: '+' + st.gain, lbl: '累计爬升(m)' },
+      time: { val: fmtHms(ms), lbl: '运动耗时' },
+      pace: { val: fmtPace(distM, ms), lbl: '平均配速' },
+      loss: { val: '-' + st.loss, lbl: '累计下降(m)' },
+      spd:  { val: st.curSpd.toFixed(1), lbl: '实时速度 km/h' },
+      maxAlt: { val: st.maxAl != null ? (Math.round(st.maxAl) + 'm') : '—', lbl: '最高海拔' },
+      vam:  { val: ((ms / 3600000) >= 0.02 && st.gain >= 5) ? (Math.round(st.gain / (ms / 3600000)) + '') : '—', lbl: '爬升率 VAM' },
+      hr:   { val: (S.hr && S.hr.on && S.hr.bpm) ? String(S.hr.bpm) : '—', lbl: '实时心率 bpm' },
+      acc:  { val: (S.lastFix && S.lastFix.ac != null) ? ('±' + Math.round(S.lastFix.ac) + 'm') : '—', lbl: 'GPS 精度' }
+    };
+    var slL = slotVals[S_RP_SLOT_L] || slotVals.gain;
+    var slR = slotVals[S_RP_SLOT_R] || slotVals.time;
     if ($('rpDist')) $('rpDist').textContent = kmTxt;
-    if ($('rpTime')) $('rpTime').textContent = fmtHms(ms);
-    if ($('rpGain')) $('rpGain').textContent = '+' + st.gain;
+    if ($('rpGain')) $('rpGain').textContent = slL.val;
+    if ($('rpSlotLLbl')) $('rpSlotLLbl').textContent = slL.lbl + ' ▾';
+    if ($('rpTime')) $('rpTime').textContent = slR.val;
+    if ($('rpSlotRLbl')) $('rpSlotRLbl').textContent = slR.lbl + ' ▾';
     if ($('rpLoss')) $('rpLoss').textContent = '-' + st.loss + 'm';
     if ($('rpMaxAlt')) $('rpMaxAlt').textContent = st.maxAl != null ? (Math.round(st.maxAl) + 'm') : '—';
     if ($('rpPace')) $('rpPace').textContent = fmtPace(distM, ms);
@@ -1380,7 +1397,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 8.7</div>';
+    h += '<div class="aboutLine">山脊 · 版本 8.9</div>';
 
     openSheet(h);
     S.inDetail = null;
@@ -1565,6 +1582,236 @@
     requestRoute();
   }
 
+  /* ---------- Gaia风格：记录主屏自定义指标槽位 + 一键全屏 + 离线户外绳结手册 ---------- */
+  var S_RP_SLOT_L = localStorage.getItem('rp_slot_l') || 'gain';
+  var S_RP_SLOT_R = localStorage.getItem('rp_slot_r') || 'time';
+  var RP_METRIC_OPTS = [
+    ['gain', '累计爬升(m)'], ['time', '运动耗时'], ['pace', '平均配速'],
+    ['loss', '累计下降(m)'], ['spd', '实时速度 km/h'], ['maxAlt', '最高海拔'],
+    ['vam', '爬升率 VAM'], ['hr', '实时心率 bpm'], ['acc', 'GPS 精度']
+  ];
+  function openSlotPicker(side) {
+    var cur = (side === 'L') ? S_RP_SLOT_L : S_RP_SLOT_R;
+    var h = '<h3>选择' + (side === 'L' ? '左侧' : '右侧') + '显示指标</h3><div class="slot-grid">';
+    RP_METRIC_OPTS.forEach(function (pair) {
+      h += '<button class="segBtn ' + (cur === pair[0] ? 'on' : '') + '" data-slot="' + pair[0] + '">' + pair[1] + '</button>';
+    });
+    h += '</div>';
+    openSheet(h);
+    $('sheetBody').querySelectorAll('[data-slot]').forEach(function (btn) {
+      btn.onclick = function () {
+        if (side === 'L') { S_RP_SLOT_L = btn.dataset.slot; localStorage.setItem('rp_slot_l', S_RP_SLOT_L); }
+        else { S_RP_SLOT_R = btn.dataset.slot; localStorage.setItem('rp_slot_r', S_RP_SLOT_R); }
+        closeSheet();
+        if (S.rec) updateHud();
+        toast('已切换指标');
+      };
+    });
+  }
+
+  function setFullscreenMap(on) {
+    document.body.classList.toggle('full-map', !!on);
+    var btn = $('btnExitFull');
+    if (btn) btn.classList.toggle('hidden', !on);
+    if (on) closeSheet();
+  }
+
+  /* ---------- 离线户外绳结图解手册（12种经典户外绳结，零网络依赖） ---------- */
+  var KNOTS_DATA = [
+    {
+      id: 'bowline', cat: 'loop', catName: '固定环结', name: '布林结（称人结）', en: 'Bowline',
+      tag: '绳结之王 · 受力不卡死',
+      use: '系树干固定、救援套环、连接主绳与装备，承重再大也能轻松解开。',
+      warn: '单布林结在剧烈反复松紧下可能松动，承重时务必在绳尾加打一个防脱单结。',
+      steps: [
+        '在主绳（长端）上顺手拧出一个小圆圈（“树洞”），注意主绳在下方、圈口在上方。',
+        '将绳头（“兔子”）从下往上穿过小圆圈钻出来。',
+        '绳头绕过主绳（“大树”）背面一圈。',
+        '绳头再次从上往下钻回小圆圈内，拉紧主绳与绳头定型。'
+      ],
+      svg: '<svg viewBox="0 0 220 110" width="100%" height="110"><path d="M22 86 C60 86 72 34 108 34 C142 34 148 76 112 76 C84 76 80 54 96 42" fill="none" stroke="#2997ff" stroke-width="5" stroke-linecap="round"/><path d="M96 42 C112 24 162 24 190 55 C202 68 188 92 152 88 C126 85 110 64 114 48" fill="none" stroke="#30d158" stroke-width="5" stroke-linecap="round"/><circle cx="108" cy="54" r="14" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.5" stroke-dasharray="3 3"/><text x="16" y="103" fill="currentColor" font-size="10" opacity="0.7">主绳(蓝)</text><text x="152" y="103" fill="#30d158" font-size="10">工作端(绿)</text></svg>'
+    },
+    {
+      id: 'fig8loop', cat: 'loop', catName: '固定环结', name: '双八字环结', en: 'Figure-8 on a Bight',
+      tag: '攀登主保护 · 极高强度',
+      use: '登山结组、安全带主保护点、陡坡固定主绳，强力承重最可靠。',
+      warn: '拉紧后需理顺双绳平行无交叉，绳尾保留至少 10 倍绳径长度。',
+      steps: [
+        '将绳端对折形成双股绳环（长度视所需套环大小而定）。',
+        '把双股绳环向上绕过主绳，先绕满一圈再反折形成数字“8”字交叉。',
+        '将对折的环头从正面穿入上方8字孔洞。',
+        '双手分别拉紧主绳与环头，理顺并列双绳即可。'
+      ],
+      svg: '<svg viewBox="0 0 220 110" width="100%" height="110"><path d="M20 55 C55 55 68 24 98 24 C128 24 128 86 98 86 C68 86 68 38 118 38" fill="none" stroke="#2997ff" stroke-width="5" stroke-linecap="round"/><path d="M118 38 C168 38 198 22 198 55 C198 88 168 72 118 72 C100 72 90 62 84 55" fill="none" stroke="#30d158" stroke-width="5" stroke-linecap="round"/></svg>'
+    },
+    {
+      id: 'butterfly', cat: 'loop', catName: '固定环结', name: '阿尔卑斯蝴蝶结', en: 'Alpine Butterfly',
+      tag: '中段造环 · 三向受力',
+      use: '在绳索中间制造不滑移的挂环，用于多人结组、隔离受损绳段或中间挂水壶。',
+      warn: '确认两根主绳方向受力时中间环完全不走位再投入使用。',
+      steps: [
+        '将绳索在左手掌心顺向绕 2 圈，使手心出现 3 根并排绳段。',
+        '捏起最右侧的绳段向左跨过中间两根，放到最左侧。',
+        '再把此刻位于最右侧的绳段捏起，拉向左侧并从下面兜过其余两根绳。',
+        '向上翻出形成独立挂环，拉紧左右两端主绳定型。'
+      ],
+      svg: '<svg viewBox="0 0 220 110" width="100%" height="110"><path d="M16 74 L74 74 C92 74 96 48 110 48 C124 48 128 74 146 74 L204 74" fill="none" stroke="#2997ff" stroke-width="5" stroke-linecap="round"/><path d="M90 66 C86 24 134 24 130 66 C126 84 94 84 90 66 Z" fill="none" stroke="#30d158" stroke-width="5" stroke-linecap="round"/></svg>'
+    },
+    {
+      id: 'clove', cat: 'hitch', catName: '营地捆绑', name: '双套结（丁香结）', en: 'Clove Hitch',
+      tag: '快速系柱 · 随时调松紧',
+      use: '天幕主杆固定、木桩系绳、营地挂灯或晾衣绳起点，绑解极快。',
+      warn: '光滑圆杆或单向剧烈抖动时易松，长期受力请在绳尾加打两个半结锁死。',
+      steps: [
+        '绳头绕过树干或天幕杆一圈，从主绳上方交叉压过。',
+        '继续沿同一方向再绕杆子第二圈。',
+        '将绳头从第二圈交叉点下方塞过去穿出。',
+        '拉紧两端，双绳互相压紧即锁定。'
+      ],
+      svg: '<svg viewBox="0 0 220 110" width="100%" height="110"><rect x="92" y="12" width="36" height="86" rx="10" fill="rgba(128,128,128,0.28)" stroke="rgba(255,255,255,0.22)"/><path d="M26 38 L132 38 C142 38 142 54 128 56 L88 62" fill="none" stroke="#2997ff" stroke-width="5" stroke-linecap="round"/><path d="M88 62 L134 62 C144 62 144 78 128 78 L194 78" fill="none" stroke="#30d158" stroke-width="5" stroke-linecap="round"/></svg>'
+    },
+    {
+      id: 'tautline', cat: 'hitch', catName: '营地捆绑', name: '防滑营绳结', en: 'Taut-Line Hitch',
+      tag: '可调松紧 · 帐篷天幕必备',
+      use: '地钉与天幕/帐篷风绳连接，没带风绳调节片时可沿主绳自由滑动拉紧。',
+      warn: '拉紧后向前滑动可收紧，向后滑动可放松；湿滑细绳可多绕一圈防滑。',
+      steps: [
+        '绳头先绕过地钉回到主绳旁。',
+        '绳头在主绳内侧连续向地钉方向缠绕 2 圈。',
+        '绳头再跨到前两圈外侧，沿同方向再打 1 个半结。',
+        '收紧结体后，捏住结身沿主绳上下推拉即可调节风绳张力。'
+      ],
+      svg: '<svg viewBox="0 0 220 110" width="100%" height="110"><path d="M22 55 L176 55 C196 55 196 86 172 86 L132 86" fill="none" stroke="#2997ff" stroke-width="5" stroke-linecap="round"/><path d="M132 86 C118 86 118 36 106 36 C96 36 96 74 86 74 C76 74 76 36 66 36 C56 36 56 76 46 76" fill="none" stroke="#30d158" stroke-width="4.5" stroke-linecap="round"/></svg>'
+    },
+    {
+      id: 'trucker', cat: 'hitch', catName: '营地捆绑', name: '卡车司机结', en: "Trucker's Hitch",
+      tag: '3:1 省力倍增 · 拉紧神器',
+      use: '重装行李捆绑、强风天幕主脊绳极限拉紧，自带简易滑轮省力效果。',
+      warn: '拉紧后务必用活扣半结锁死，解开时一抽绳头即可秒解。',
+      steps: [
+        '在主绳中段拧一个活套圈作为“滑轮孔”。',
+        '绳头绕过远端锚点（树干或地钉）后，穿回这个活套圈。',
+        '用力向锚点方向下拉绳头，利用 3:1 省力比将主绳绷紧如琴弦。',
+        '捏紧交叉处，用绳头在下方打两个活半结锁死。'
+      ],
+      svg: '<svg viewBox="0 0 220 110" width="100%" height="110"><path d="M18 50 L84 50 C100 50 100 28 84 28 C68 28 68 50 84 50 L184 50" fill="none" stroke="#2997ff" stroke-width="4.8" stroke-linecap="round"/><path d="M184 50 C200 50 200 74 182 74 L84 54 L148 88" fill="none" stroke="#30d158" stroke-width="4.8" stroke-linecap="round"/></svg>'
+    },
+    {
+      id: 'square', cat: 'bend', catName: '接绳结', name: '平结（方结）', en: 'Square / Reef Knot',
+      tag: '急救包扎 · 轻量捆扎',
+      use: '三角巾急救包扎、捆绑睡袋/防潮垫，扁平不硌肉。',
+      warn: '绝对不可用于登山承重或连接两根粗细不同的绳索，受力拉扯易翻结滑脱！',
+      steps: [
+        '左绳压右绳，绕一圈打第一个半结（口诀：左压右）。',
+        '再将此时在右侧的同一根绳压到左绳上方，打第二个半结（口诀：右压左）。',
+        '拉紧四端，检查两侧绳环是否对称互扣、同侧进出。'
+      ],
+      svg: '<svg viewBox="0 0 220 110" width="100%" height="110"><path d="M22 40 L92 40 C116 40 116 70 92 70 L22 70" fill="none" stroke="#2997ff" stroke-width="5" stroke-linecap="round"/><path d="M198 40 L128 40 C104 40 104 70 128 70 L198 70" fill="none" stroke="#30d158" stroke-width="5" stroke-linecap="round"/></svg>'
+    },
+    {
+      id: 'fisherman', cat: 'bend', catName: '接绳结', name: '双渔人结', en: "Double Fisherman's",
+      tag: '登山接绳标准 · 极强防滑',
+      use: '连接两根同径登山绳、制作普鲁士抓结辅绳环，越拉越紧。',
+      warn: '重度承重后极难解开，适合固定接绳或制作永久绳环。',
+      steps: [
+        '将两根绳端反向并排重叠约 30 厘米。',
+        '用绿绳头在蓝主绳上向前缠绕 2 圈，再从两圈内侧穿回拉紧（形成双单结）。',
+        '同样用蓝绳头在绿主绳上打一个对称的双单结。',
+        '用力向两边拉主绳，两个双单结紧紧顶撞咬合即完成。'
+      ],
+      svg: '<svg viewBox="0 0 220 110" width="100%" height="110"><path d="M18 55 L118 55" fill="none" stroke="#2997ff" stroke-width="5" stroke-linecap="round"/><path d="M102 55 L202 55" fill="none" stroke="#30d158" stroke-width="5" stroke-linecap="round"/><rect x="74" y="42" width="26" height="26" rx="8" fill="none" stroke="#30d158" stroke-width="4.5"/><rect x="120" y="42" width="26" height="26" rx="8" fill="none" stroke="#2997ff" stroke-width="4.5"/></svg>'
+    },
+    {
+      id: 'sheetbend', cat: 'bend', catName: '接绳结', name: '接绳结（单织布结）', en: 'Sheet Bend',
+      tag: '粗细绳对接专用',
+      use: '当手头只有一粗一细两根不同直径的绳子需要接长时，首选此结。',
+      warn: '如果粗细差异悬殊或绳身湿滑，请将细绳多绕一圈做成“双接绳结”。',
+      steps: [
+        '将较粗的蓝绳端对折弯成一个 U 形绳耳。',
+        '较细的绿绳头从下方穿过蓝绳耳。',
+        '绿绳绕过蓝绳耳的两根绳臂背面一圈。',
+        '将绿绳头塞回绿绳自身与蓝绳耳之间压紧，拉紧两端。'
+      ],
+      svg: '<svg viewBox="0 0 220 110" width="100%" height="110"><path d="M22 36 L98 36 C122 36 122 74 98 74 L22 74" fill="none" stroke="#2997ff" stroke-width="6.5" stroke-linecap="round"/><path d="M198 55 L112 55 C94 55 94 26 118 26 C138 26 138 82 114 82 L88 64" fill="none" stroke="#30d158" stroke-width="4" stroke-linecap="round"/></svg>'
+    },
+    {
+      id: 'prusik', cat: 'friction', catName: '抓结制动', name: '普鲁士抓结', en: 'Prusik Knot',
+      tag: '双向摩擦抓结 · 自救核心',
+      use: '套在主绳上徒手攀升、速降备份制动、过溪牵引保护，松手即刹停。',
+      warn: '辅绳直径应为主绳的 60%～70%（如 6mm 辅绳抓 9–10mm 主绳），湿冰绳需绕满 3 圈。',
+      steps: [
+        '准备一根用双渔人结接好的细辅绳圈。',
+        '将辅绳圈搭在主绳上，把另一端穿入环中绕主绳一圈（形成云雀结）。',
+        '重复向内穿过主绳共 3 圈，使绳圈整齐并列排在主绳上。',
+        '理顺绳股避免重叠，推松可沿主绳滑动，拉紧下端即瞬间咬死主绳。'
+      ],
+      svg: '<svg viewBox="0 0 220 110" width="100%" height="110"><line x1="18" y1="36" x2="202" y2="36" stroke="#2997ff" stroke-width="6.5" stroke-linecap="round"/><path d="M84 24 C84 52 94 52 94 24 M100 24 C100 52 110 52 110 24 M116 24 C116 52 126 52 126 24 M132 24 C132 52 142 52 142 24" fill="none" stroke="#30d158" stroke-width="4" stroke-linecap="round"/><path d="M108 50 L108 92 C108 100 118 100 118 92 L118 50" fill="none" stroke="#30d158" stroke-width="4"/></svg>'
+    },
+    {
+      id: 'munter', cat: 'friction', catName: '抓结制动', name: '意大利半扣', en: 'Munter Hitch',
+      tag: '应急保护与缓降 · 救命结',
+      use: '没带 ATC/八字环下降器时，只需一把梨形 HMS 主锁就能实现安全保护与可控缓降。',
+      warn: '必须使用大开口梨形主锁并拧紧锁门，制动端始终不能松手。',
+      steps: [
+        '在绳子上同向拧出两个相邻的圆环（方向相反的“耳朵”）。',
+        '像合书一样把两个圆环叠在一起。',
+        '将梨形主锁同时扣入这两个叠加的绳环并锁紧锁门。',
+        '测试正反方向抽动，确认绳结能在主锁内顺畅翻转制动。'
+      ],
+      svg: '<svg viewBox="0 0 220 110" width="100%" height="110"><rect x="78" y="16" width="64" height="78" rx="28" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="5"/><path d="M40 94 C72 94 84 42 110 42 C136 42 136 74 110 74 C90 74 96 28 134 28" fill="none" stroke="#2997ff" stroke-width="4.5" stroke-linecap="round"/><path d="M134 28 C156 28 164 62 184 94" fill="none" stroke="#30d158" stroke-width="4.5" stroke-linecap="round"/></svg>'
+    },
+    {
+      id: 'stopper8', cat: 'stopper', catName: '防脱收绳', name: '单八字防脱结', en: 'Figure-8 Stopper',
+      tag: '绳尾防脱 · 保护底线',
+      use: '打在下降绳或保护绳末端，防止绳头意外滑脱保护器或滑轮。',
+      warn: '比普通单结体积更大、更牢靠，且受力后依然容易解开。',
+      steps: [
+        '离绳尾约 20 厘米处先弯出一个绳圈。',
+        '将绳头从主绳背后绕过一整圈回到正面。',
+        '把绳头塞进第一步的绳圈内穿出，呈现清晰“8”字。',
+        '拉紧两端，确认绳尾至少留出 10 厘米余量。'
+      ],
+      svg: '<svg viewBox="0 0 220 110" width="100%" height="110"><path d="M22 55 C58 55 68 24 98 24 C126 24 128 84 156 84 C180 84 186 55 162 42 C138 28 122 86 94 86 C68 86 70 55 104 55" fill="none" stroke="#30d158" stroke-width="5" stroke-linecap="round"/></svg>'
+    }
+  ];
+
+  function renderKnots(activeCat) {
+    var cat = activeCat || 'all';
+    var cats = [['all', '全部'], ['loop', '环结'], ['hitch', '营地捆绑'], ['bend', '接绳'], ['friction', '抓结制动'], ['stopper', '防脱']];
+    var list = cat === 'all' ? KNOTS_DATA : KNOTS_DATA.filter(function (k) { return k.cat === cat; });
+    var h = '<h3>户外绳结手册</h3><div class="osm-tip">内置 <b>' + KNOTS_DATA.length + '</b> 种经典户外绳结 · 完全离线可用</div>';
+    h += '<div class="chips" style="margin-bottom:10px">' +
+      cats.map(function (c) {
+        return '<button class="chip ' + (cat === c[0] ? 'on' : '') + '" data-kcat="' + c[0] + '">' + c[1] + '</button>';
+      }).join('') + '</div>';
+    list.forEach(function (k) {
+      h += '<div class="row" data-kid="' + k.id + '"><div class="grow"><b>' + Geo.esc(k.name) + '</b><small>' +
+        Geo.esc(k.catName) + ' · ' + Geo.esc(k.tag) + '</small></div><span class="chev">›</span></div>';
+    });
+    openSub(h, renderToolbox);
+    $('sheetBody').querySelectorAll('[data-kcat]').forEach(function (b) {
+      b.onclick = function () { renderKnots(b.dataset.kcat); };
+    });
+    $('sheetBody').querySelectorAll('[data-kid]').forEach(function (el) {
+      el.onclick = function () {
+        var k = KNOTS_DATA.filter(function (x) { return x.id === el.dataset.kid; })[0];
+        if (k) renderKnotDetail(k, cat);
+      };
+    });
+  }
+
+  function renderKnotDetail(k, backCat) {
+    var h = '<h3>' + Geo.esc(k.name) + '</h3>' +
+      '<div class="corr-sub">' + Geo.esc(k.en) + ' · <b>' + Geo.esc(k.tag) + '</b></div>' +
+      '<div class="knot-svg-box">' + k.svg + '</div>' +
+      '<div class="knot-card"><b>适用场景</b><p>' + Geo.esc(k.use) + '</p></div>' +
+      '<div class="section">分步系法</div><ol class="knot-steps">' +
+      k.steps.map(function (s) { return '<li>' + Geo.esc(s) + '</li>'; }).join('') +
+      '</ol>' +
+      '<div class="corr-warn">安全提醒：' + Geo.esc(k.warn) + '</div>';
+    openSub(h, function () { renderKnots(backCat); });
+  }
+
   function renderToolbox() {
     SHEET_RENDER = renderToolbox;
     S.inDetail = null;
@@ -1576,7 +1823,10 @@
     h += '<button class="toolCard ' + (S.hr.on ? 'on' : '') + '" id="tlHR"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg></span><b>蓝牙心率带</b><small>' + (S.hr.on ? ('已连接 · ' + (S.hr.bpm || '—') + ' bpm') : '点击搜索连接') + '</small></button>';
     h += '<button class="toolCard toolCard-retreat" id="tlRetreat"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg></span><b>离线撤退规划</b><small>无网规划下撤路线</small></button>';
     h += '<button class="toolCard" id="tlBaro"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><b>气压海拔校准</b><small id="tlBaroSub">' + (S_BARO_OFFSET ? ('已校准 ' + (S_BARO_OFFSET > 0 ? '+' : '') + Math.round(S_BARO_OFFSET) + 'm') : '用已知海拔标定') + '</small></button>';
+    h += '<button class="toolCard" id="tlOsmPois"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 1 1 13 0c0 5.2-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.2"/></svg></span><b>周边户外 POI</b><small>山峰/水源/营地离线保存</small></button>';
     h += '<button class="toolCard" id="tlOsmTrails"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18l5-10 4 6 3-4 6 8H3z"/><circle cx="17.5" cy="6.5" r="2"/></svg></span><b>周边开源步道</b><small>检索视野内 OSM 徒步路线</small></button>';
+    h += '<button class="toolCard" id="tlKnots"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17a4 4 0 0 1 0-8h3a4 4 0 0 1 0 8H7z"/><path d="M14 7h3a4 4 0 0 1 0 8h-3a4 4 0 0 1 0-8z"/></svg></span><b>户外绳结手册</b><small>12 种离线图解教程</small></button>';
+    h += '<button class="toolCard" id="tlFullscreen"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></span><b>全屏看图</b><small>隐藏界面纯净看地形</small></button>';
     h += '<button class="toolCard toolCard-sos" id="tlSos"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span><b>一键 SOS 求助</b><small id="tlSosSub">发送当前坐标短信</small></button>';
     h += '</div>';
     openSheet(h);
@@ -1595,7 +1845,10 @@
     on('tlHR', function () { renderHR(); });
     on('tlRetreat', function () { startRetreatPlan(); });
     on('tlBaro', function () { openBaroCalib(); });
+        on('tlOsmPois', function () { renderOsmPois(); });
         on('tlOsmTrails', function () { renderOsmTrails(); });
+        on('tlKnots', function () { renderKnots('all'); });
+    on('tlFullscreen', function () { setFullscreenMap(true); });
         on('tlSos', function () { sendSOS(); });
     if (S_WX_CACHE && S_WX_CACHE.data) {
       var ws = $('tlWxSub');
@@ -1686,6 +1939,173 @@
       });
     }
     return tryIdx(0);
+  }
+
+  /* ---------- 周边户外 POI 检索与一键离线存入路点（山峰/水源/营地/停车场） ---------- */
+  function queryOverpassPois(s, w, n, e) {
+    var bb = '(' + s.toFixed(4) + ',' + w.toFixed(4) + ',' + n.toFixed(4) + ',' + e.toFixed(4) + ')';
+    var q = '[out:json][timeout:18];(' +
+      'node["natural"~"^(peak|saddle|spring)$"]' + bb + ';' +
+      'node["amenity"~"^(drinking_water|shelter|parking|toilets)$"]' + bb + ';' +
+      'node["tourism"~"^(camp_site|alpine_hut|wilderness_hut|viewpoint)$"]' + bb + ';' +
+      ');out body 160;';
+    var endpoints = [
+      'https://overpass-api.de/api/interpreter',
+      'https://overpass.kumi.systems/api/interpreter'
+    ];
+    function tryIdx(idx) {
+      if (idx >= endpoints.length) return Promise.reject(new Error('OVERPASS_FAIL'));
+      return fetch(endpoints[idx], {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body: 'data=' + encodeURIComponent(q)
+      }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).catch(function () { return tryIdx(idx + 1); });
+    }
+    return tryIdx(0);
+  }
+
+  function classifyOsmPoi(el, centerLat, centerLon) {
+    var tags = el.tags || {};
+    var cat = 'other', catLabel = '户外点', icon = 'pin', color = '#2997ff';
+    if (tags.natural === 'peak' || tags.natural === 'saddle') {
+      cat = 'peak'; catLabel = tags.natural === 'peak' ? '山峰' : '垭口'; icon = 'peak'; color = '#ff9f0a';
+    } else if (tags.amenity === 'drinking_water' || tags.natural === 'spring') {
+      cat = 'water'; catLabel = tags.natural === 'spring' ? '山泉水源' : '饮水点'; icon = 'water'; color = '#2997ff';
+    } else if (tags.amenity === 'shelter' || tags.tourism === 'camp_site' || tags.tourism === 'alpine_hut' || tags.tourism === 'wilderness_hut' || tags.tourism === 'viewpoint') {
+      cat = 'camp';
+      catLabel = tags.tourism === 'viewpoint' ? '观景台' : (tags.tourism === 'camp_site' ? '营地' : '避难亭/木屋');
+      icon = tags.tourism === 'viewpoint' ? 'view' : 'camp';
+      color = '#30d158';
+    } else if (tags.amenity === 'parking' || tags.amenity === 'toilets') {
+      cat = 'util'; catLabel = tags.amenity === 'parking' ? '停车场' : '公厕'; icon = 'park'; color = '#8e8e93';
+    }
+    var name = tags['name:zh'] || tags['name:zh-Hans'] || tags.name || catLabel;
+    var ele = tags.ele ? parseFloat(tags.ele) : null;
+    if (ele != null && isNaN(ele)) ele = null;
+    var dist = Geo.dist([centerLat, centerLon], [el.lat, el.lon]);
+    return {
+      osmId: el.id, name: name, cat: cat, catLabel: catLabel, icon: icon, color: color,
+      la: el.lat, lo: el.lon, al: ele, dist: dist,
+      note: catLabel + (ele != null ? (' · 海拔 ' + Math.round(ele) + 'm') : '')
+    };
+  }
+
+  function renderOsmPois() {
+    var b = S.map.getBounds();
+    var sw = undisp(b.getSouthWest().lat, b.getSouthWest().lng);
+    var ne = undisp(b.getNorthEast().lat, b.getNorthEast().lng);
+    var c = S.map.getCenter(), cw = undisp(c.lat, c.lng);
+    var s = Math.min(sw[0], ne[0]), n = Math.max(sw[0], ne[0]);
+    var w = Math.min(sw[1], ne[1]), e = Math.max(sw[1], ne[1]);
+
+    var h = '<div class="wx-head"><h3>周边户外 POI</h3><button class="segBtn" id="poiRef" style="flex:0 0 auto;padding:0 12px;height:30px">重新检索</button></div>';
+    if ((n - s) > 0.65 || (e - w) > 0.65) {
+      h += '<div class="empty">当前地图视野过大（超过约 60 公里）<br>请先放大地图到目标山区，再点「重新检索」拉取山峰、水源、营地与停车场。</div>';
+      openSub(h, renderToolbox);
+      if ($('poiRef')) $('poiRef').onclick = renderOsmPois;
+      return;
+    }
+
+    h += '<div class="empty" id="poiBody">正在检索当前视野内的山峰、水源、营地与停车场…</div>';
+    openSub(h, renderToolbox);
+    if ($('poiRef')) $('poiRef').onclick = renderOsmPois;
+
+    queryOverpassPois(s, w, n, e).then(function (json) {
+      var body = $('poiBody');
+      if (!body) return;
+      var all = ((json && json.elements) || [])
+        .filter(function (el) { return el.type === 'node' && el.lat != null && el.lon != null; })
+        .map(function (el) { return classifyOsmPoi(el, cw[0], cw[1]); })
+        .sort(function (a, b) { return a.dist - b.dist; });
+
+      if (!all.length) {
+        body.className = 'empty';
+        body.innerHTML = '当前视野内暂未找到已标注的 OSM 户外 POI<br>提示：偏远野山可结合奥维/两步路 KML 路点导入，或在现场长按地图打点。';
+        return;
+      }
+
+      var activeCat = 'all';
+      function savePoiWpt(p, silent) {
+        var dup = S.wpts.some(function (x) {
+          return x.name === p.name && Geo.dist([x.la, x.lo], [p.la, p.lo]) < 35;
+        });
+        if (dup) { if (!silent) toast('路点库已有：' + p.name); return false; }
+        var wObj = {
+          id: 'w_poi_' + p.osmId + '_' + Math.floor(Math.random() * 1000),
+          name: p.name, note: p.note, folder: 'OSM周边POI',
+          icon: p.icon, color: p.color, la: p.la, lo: p.lo, al: p.al,
+          t: Date.now(), showName: true
+        };
+        S.wpts.push(wObj);
+        DB.putWpt(wObj);
+        return true;
+      }
+
+      function drawList() {
+        var filtered = activeCat === 'all' ? all : all.filter(function (x) { return x.cat === activeCat; });
+        var cats = [['all', '全部'], ['peak', '山峰'], ['water', '水源'], ['camp', '营地/亭'], ['util', '停车/厕']];
+        var out = '<div class="chips" style="margin-bottom:10px">' +
+          cats.map(function (pair) {
+            var cnt = pair[0] === 'all' ? all.length : all.filter(function (x) { return x.cat === pair[0]; }).length;
+            return '<button class="chip ' + (activeCat === pair[0] ? 'on' : '') + '" data-pcat="' + pair[0] + '">' + pair[1] + ' (' + cnt + ')</button>';
+          }).join('') + '</div>';
+        out += '<button class="btn-wide" id="poiSaveAll" style="margin-bottom:10px">一键全部离线存入路点（' + filtered.length + ' 个）</button>';
+        filtered.slice(0, 60).forEach(function (p, idx) {
+          var dStr = p.dist >= 1000 ? (p.dist / 1000).toFixed(2) + ' km' : Math.round(p.dist) + ' m';
+          out += '<div class="row osm-row">' +
+            '<div class="grow"><b>' + Geo.esc(p.name) + '</b><small>' +
+            Geo.esc(p.catLabel) + (p.al != null ? (' · ' + Math.round(p.al) + 'm') : '') + ' · 距中心 ' + dStr + '</small></div>' +
+            '<button class="segBtn" data-poi-go="' + idx + '" style="flex:0 0 auto;padding:0 10px;height:30px">定位</button>' +
+            '<button class="segBtn on" data-poi-sv="' + idx + '" style="flex:0 0 auto;padding:0 10px;height:30px">存路点</button>' +
+          '</div>';
+        });
+        body.className = '';
+        body.innerHTML = out;
+
+        body.querySelectorAll('[data-pcat]').forEach(function (b) {
+          b.onclick = function () { activeCat = b.dataset.pcat; drawList(); };
+        });
+        if ($('poiSaveAll')) $('poiSaveAll').onclick = function () {
+          var added = 0;
+          filtered.forEach(function (p) { if (savePoiWpt(p, true)) added++; });
+          drawWpts();
+          toast(added ? ('已离线保存 ' + added + ' 个户外 POI 到「OSM周边POI」') : '这些 POI 都已在路点库中');
+        };
+        body.querySelectorAll('[data-poi-go]').forEach(function (b) {
+          b.onclick = function (ev) {
+            ev.stopPropagation();
+            var p = filtered[Number(b.dataset.poiGo)];
+            if (!p) return;
+            S.follow = false;
+            if ($('btnLocate')) $('btnLocate').classList.remove('on');
+            S.map.setView(disp(p.la, p.lo), Math.max(S.map.getZoom(), 15));
+            closeSheet();
+            toast('已定位：' + p.name);
+          };
+        });
+        body.querySelectorAll('[data-poi-sv]').forEach(function (b) {
+          b.onclick = function (ev) {
+            ev.stopPropagation();
+            var p = filtered[Number(b.dataset.poiSv)];
+            if (!p) return;
+            if (savePoiWpt(p, false)) {
+              drawWpts();
+              toast('已存为离线路点：' + p.name);
+            }
+          };
+        });
+      }
+      drawList();
+    }).catch(function () {
+      var body = $('poiBody');
+      if (body) {
+        body.className = 'empty';
+        body.textContent = 'OpenStreetMap POI 接口连接超时，请稍后重试或放大视野再试';
+      }
+    });
   }
 
   function renderOsmTrails() {
@@ -6032,6 +6452,9 @@
     if ($('rpToggle')) $('rpToggle').onclick = rpFoldToggle;
     if ($('rpFoldBtn')) $('rpFoldBtn').onclick = rpFoldToggle;
     if ($('rpAltChip')) $('rpAltChip').onclick = function () { openBaroCalib(); };
+    if ($('rpSlotL')) $('rpSlotL').onclick = function () { openSlotPicker('L'); };
+    if ($('rpSlotR')) $('rpSlotR').onclick = function () { openSlotPicker('R'); };
+    if ($('btnExitFull')) $('btnExitFull').onclick = function () { setFullscreenMap(false); };
     if ($('rpWpt')) $('rpWpt').onclick = function () {
       var pos = S.pos ? S.pos.getLatLng() : S.map.getCenter();
       addWpt(pos);

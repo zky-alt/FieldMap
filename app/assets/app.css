@@ -3037,3 +3037,123 @@ body.style-tactical.light #btnRecord {
   background: #505a42 !important;
   color: #f0f2ef !important;
 }
+
+/* ==========================================================================
+   v9.3.5 Recording Controls Polish & Redesigned Collapsed Action Bar
+   1) Remove awkward neon green glow from Photo button
+   2) Match circular background cleanly to Hold-to-Pause ring (no square-around-circle)
+   3) Generous 44px 2-column collapsed bar (拍摄 | 长按暂停/继续记录) with sweep fill
+   ========================================================================== */
+.rp-act.primary .rp-ico,
+#rpPhoto .rp-ico,
+.rp-ico.photo {
+  box-shadow: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background: var(--cta-bg) !important;
+  color: var(--cta-text) !important;
+}
+body.light .rp-act.primary .rp-ico,
+body.light #rpPhoto .rp-ico {
+  border-color: rgba(34, 42, 41, 0.16) !important;
+}
+
+/* Concentric circular Hold-to-Pause button (matches circular SVG progress ring cleanly) */
+.rp-act.hold-pause .rp-ico,
+.rp-act.hold-pause .rp-ico.hold,
+body.style-tactical .rp-act.hold-pause .rp-ico,
+body.style-tactical .rp-act.hold-pause .rp-ico.hold {
+  width: 52px !important;
+  height: 52px !important;
+  border-radius: 999px !important;
+  background: rgba(216, 161, 107, 0.12) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--warn) !important;
+}
+.rp-act.hold-pause .hold-ring {
+  width: 52px !important;
+  height: 52px !important;
+  inset: 0 !important;
+}
+.rp-act.hold-pause .hold-bg {
+  stroke: rgba(216, 161, 107, 0.34) !important;
+  stroke-width: 2.2 !important;
+}
+.rp-act.hold-pause .hold-fg {
+  stroke: var(--warn) !important;
+  stroke-width: 2.8 !important;
+}
+
+/* Generous 2-Button Collapsed Quick Action Bar */
+.rp-mini-bar {
+  display: none;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--glass-hairline);
+}
+.rec-panel.collapsed .rp-mini-bar {
+  display: grid !important;
+}
+.rec-panel.collapsed .rp-dots {
+  display: none !important;
+}
+.rp-mini-pill {
+  position: relative;
+  overflow: hidden;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--glass-border);
+  background: var(--panel-2);
+  color: var(--txt);
+  font-size: 13.5px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.rp-mini-pill.photo {
+  background: var(--cta-bg);
+  color: var(--cta-text);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.rp-mini-pill.hold-mini {
+  background: rgba(216, 161, 107, 0.14);
+  color: var(--warn);
+  border-color: rgba(216, 161, 107, 0.42);
+}
+.rec-panel.is-paused .rp-mini-pill.hold-mini {
+  background: var(--cta-bg);
+  color: var(--cta-text);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.rp-mini-pill .mini-fill {
+  position: absolute;
+  inset: 0;
+  width: 0%;
+  background: rgba(216, 161, 107, 0.34);
+  pointer-events: none;
+  transition: width 0.12s ease;
+}
+.rp-mini-pill.holding .mini-fill {
+  width: 100%;
+  transition: width 0.5s linear;
+}
+.rp-mini-pill .mini-content {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  pointer-events: none;
+}
+body.style-tactical .rp-mini-pill {
+  border-radius: 6px !important;
+}

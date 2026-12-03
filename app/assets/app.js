@@ -862,6 +862,8 @@
     if (rp) rp.classList.toggle('is-paused', paused);
     document.body.classList.toggle('rec-paused', paused);
     if ($('rpStateTxt')) $('rpStateTxt').textContent = paused ? '徒步暂停中' : '徒步记录中';
+    if ($('rpMiniPauseTxt')) $('rpMiniPauseTxt').textContent = paused ? '继续记录' : '长按暂停';
+    if ($('rpMiniPauseIco')) $('rpMiniPauseIco').innerHTML = paused ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><polygon points="7 5 19 12 7 19"/></svg>' : '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><rect x="7" y="5.5" width="3.6" height="13" rx="1.4"/><rect x="13.4" y="5.5" width="3.6" height="13" rx="1.4"/></svg>';
     if ($('rpActsRec')) $('rpActsRec').classList.toggle('hidden', paused);
     if ($('rpActsPaused')) $('rpActsPaused').classList.toggle('hidden', !paused);
     updateHud();
@@ -1444,7 +1446,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 9.3.4</div>';
+    h += '<div class="aboutLine">山脊 · 版本 9.3.5</div>';
 
     openSheet(h, true);
     S.inDetail = null;
@@ -6781,6 +6783,8 @@
     window.addEventListener('online', function () { window.onNetChanged(true); });
     window.addEventListener('offline', function () { window.onNetChanged(false); });
     syncNetStatus();
+    setInterval(syncNetStatus, 4000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) syncNetStatus(); });
     setTimeout(function () { refreshWeatherPill(true); }, 1400);
     S.map.on('moveend', function () { refreshWeatherPill(false); });
     setTimeout(autoConnectHR, 1200);

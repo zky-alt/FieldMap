@@ -178,10 +178,19 @@ public class MainActivity extends Activity implements GpsService.Listener {
         try {
             android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
             if (cm == null) return false;
-            android.net.Network net = cm.getActiveNetwork();
-            if (net == null) return false;
-            android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(net);
-            return nc != null && nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET);
+            android.net.Network[] all = cm.getAllNetworks();
+            if (all == null || all.length == 0) return false;
+            for (android.net.Network n : all) {
+                android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(n);
+                if (nc == null) continue;
+                boolean isPhysical = nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                        || nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+                        || nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET);
+                if (isPhysical && nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                    return true;
+                }
+            }
+            return false;
         } catch (Throwable t) {
             return false;
         }

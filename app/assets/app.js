@@ -46,9 +46,17 @@
 
   /* ---------- 提示 ---------- */
   var toastT = null;
+  function hideToast() {
+    clearTimeout(toastT); toastT = null;
+    var el = $('toast'); if (el) el.classList.remove('on');
+  }
   function toast(msg) {
-    var el = $('toast'); el.textContent = msg; el.classList.add('on');
-    clearTimeout(toastT); toastT = setTimeout(function () { el.classList.remove('on'); }, 2200);
+    var el = $('toast'); if (!el) return;
+    clearTimeout(toastT);
+    el.textContent = msg;
+    el.classList.add('on');
+    el.onclick = hideToast;
+    toastT = setTimeout(function () { el.classList.remove('on'); toastT = null; }, 2200);
   }
   if (NATIVE) window.toast = toast;
 
@@ -1311,6 +1319,7 @@
     $('mask').classList.add('on');
   }
   function closeSheet() {
+    MERGE.on = false; MERGE.sel = {};
     SHEET_STACK = [];
     SHEET_RENDER = null;
     $('sheet').classList.remove('open');
@@ -1319,6 +1328,7 @@
     sheetClearT = setTimeout(function () { $('sheetBody').innerHTML = ''; sheetClearT = null; }, 320);
   }
   window.onAndroidBack = function () {
+    if (MERGE.on) { MERGE.on = false; MERGE.sel = {}; renderTracks(); return; }
     if (SHEET_STACK.length) {
       var parent = SHEET_STACK.pop();
       if (typeof parent === 'function') { parent(); return; }
@@ -1927,11 +1937,15 @@
     ];
     function tryIdx(idx) {
       if (idx >= endpoints.length) return Promise.reject(new Error('OVERPASS_FAIL'));
+      var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var tOut = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 12000) : null;
       return fetch(endpoints[idx], {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-        body: 'data=' + encodeURIComponent(q)
+        body: 'data=' + encodeURIComponent(q),
+        signal: ctrl ? ctrl.signal : undefined
       }).then(function (r) {
+        if (tOut) clearTimeout(tOut);
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
       }).catch(function () {
@@ -1955,11 +1969,15 @@
     ];
     function tryIdx(idx) {
       if (idx >= endpoints.length) return Promise.reject(new Error('OVERPASS_FAIL'));
+      var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var tOut = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 12000) : null;
       return fetch(endpoints[idx], {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-        body: 'data=' + encodeURIComponent(q)
+        body: 'data=' + encodeURIComponent(q),
+        signal: ctrl ? ctrl.signal : undefined
       }).then(function (r) {
+        if (tOut) clearTimeout(tOut);
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
       }).catch(function () { return tryIdx(idx + 1); });
@@ -2855,7 +2873,9 @@
     h += '<button class="btn-ghost" id="btnImportFile">导入 GPX / KML / KMZ 轨迹</button>';
     h += '<div class="grpHead" style="margin-top:12px"><em>长按地图任意位置可添加路点</em></div>';
     h += '<div style="display:flex;gap:8px;margin-top:10px">' +
-      '<button class="btn-ghost" id="btnStats" style="flex:1;margin:0">统计</button>' +
+      (MERGE.on
+        ? '<button class="btn-ghost" id="btnMergeCancel" style="flex:1;margin:0">取消合并</button>'
+        : '<button class="btn-ghost" id="btnStats" style="flex:1;margin:0">统计</button>') +
       '<button class="btn-ghost" id="btnMerge" style="flex:1;margin:0">' +
       (MERGE.on ? '合并所选（' + Object.keys(MERGE.sel).filter(function (k) { return MERGE.sel[k]; }).length + '）' : '合并轨迹') +
       '</button></div>';
@@ -2937,6 +2957,8 @@
     });
     var sb = $('btnStats');
     if (sb) sb.onclick = renderStats;
+    var mc = $('btnMergeCancel');
+    if (mc) mc.onclick = function () { MERGE.on = false; MERGE.sel = {}; renderTracks(); };
     var mb = $('btnMerge');
     if (mb) mb.onclick = function () { if (MERGE.on) doMerge(); else toggleMerge(); };
     var imp = $('btnImportFile');
@@ -3436,7 +3458,7 @@
 
     var stats = [
       ['用时', Geo.fmtDur(st.dur)],
-      ['平均配速', fmtPace(st.dist > 10 ? st.dur / (st.dist / 1000) : 0)],
+      ['平均配速', fmtPace(st.dist, st.dur)],
       ['累计爬升', st.gain > 0 ? Math.round(st.gain) + ' 米' : '—'],
       ['最高海拔', st.hi != null ? Math.round(st.hi) + ' 米' : '—']
     ];
@@ -3676,8 +3698,8 @@
       cell('用时', Geo.fmtDur(dur), '') +
       cell('平均配速', fmtPace(avgPace), '/公里') +
       cell('平均速度', avgSpeed > 0 ? avgSpeed.toFixed(1) : '—', '公里/时') +
-      cell('累计爬升', st.gain > 0 ? Math.round(st.gain) : '—', '米') +
-      cell('累计下降', st.loss > 0 ? Math.round(st.loss) : '—', '米') +
+      cell('累计爬升', st.hi != null ? Math.round(st.gain) : '—', '米') +
+      cell('累计下降', st.hi != null ? Math.round(st.loss) : '—', '米') +
       cell('最高海拔', st.hi != null ? Math.round(st.hi) : '—', '米') +
       cell('点数', pts.length, '') +
       '</div>';
@@ -5002,6 +5024,18 @@
   /* ---------- 多语言 ---------- */
   var EN = {
     '轨迹': 'Tracks', '底图': 'Layers', '设置': 'Settings', '山脊': 'Ridge',
+    '十进制度 (DD)': 'Decimal (DD)', '度分秒 (DMS)': 'DMS',
+    '将当前视野地图缓存至本地': 'Cache current map view offline',
+    '打点': 'Waypoint', '拍摄': 'Photo', '长按暂停': 'Hold to Pause',
+    '请长按暂停，防止误触': 'Hold to pause', '徒步记录中': 'Recording',
+    '已暂停记录': 'Paused', '取消合并': 'Cancel merge',
+    '户外绳结手册': 'Knot Guide', '全屏看图': 'Fullscreen', '还原界面': 'Exit Fullscreen',
+    '周边户外 POI': 'Nearby POIs', '周边开源步道': 'OSM Trails',
+    '撤退规划': 'Retreat Plan', '气压校准': 'Barometer Calib',
+    '气象': 'Weather', '离线地图': 'Offline Maps', '沿线离线地图': 'Corridor Offline Map',
+    '信号': 'Signal', '按信号': 'By signal', '里程(公里)': 'Distance (km)',
+    '累计爬升(m) ▾': 'Ascent (m) ▾', '运动耗时 ▾': 'Duration ▾',
+    '实时海拔剖面': 'Live Elevation', '继续': 'Resume', '结束': 'Finish',
     '开始记录': 'Record', '记录中': 'Recording', '已暂停': 'Paused', '继续记录': 'Resume',
     '暂停': 'Pause', '结束并保存': 'Save', '丢弃本次记录': 'Discard',
     '我的轨迹': 'My Tracks', '路点': 'Waypoints', '统计': 'Stats', '合并轨迹': 'Merge',
@@ -6053,7 +6087,7 @@
           var ele = n.getElementsByTagName('ele')[0], tm = n.getElementsByTagName('time')[0];
           var p = { la: la, lo: lo };
           if (ele) { var ev = parseFloat(ele.textContent); if (!isNaN(ev)) p.al = ev; }
-          if (tm) { var d = Date.parse(tm.textContent); if (!isNaN(d)) p.t = d; }
+          if (tm) { var d = parseIsoTime(tm.textContent); if (!isNaN(d)) p.t = d; }
           if (i === 0 && s > 0) p.gap = true;
           pts.push(p);
         }
@@ -6174,7 +6208,7 @@
               if (isNaN(la) || isNaN(lo)) return;
               var p = { la: la, lo: lo };
               if (!isNaN(al)) p.al = al;
-              if (whens[ci]) { var d = Date.parse(whens[ci].textContent); if (!isNaN(d)) p.t = d; }
+              if (whens[ci]) { var d = parseIsoTime(whens[ci].textContent); if (!isNaN(d)) p.t = d; }
               if (ci === 0 && gi > 0) p.gap = true;
               gPts.push(p);
             });
@@ -6232,7 +6266,7 @@
         var ele = n.querySelector('ele'), tm = n.querySelector('time');
         var p = { la: la, lo: lo };
         if (ele) p.al = parseFloat(ele.textContent);
-        if (tm) { var d = Date.parse(tm.textContent); if (!isNaN(d)) p.t = d; }
+        if (tm) { var d = parseIsoTime(tm.textContent); if (!isNaN(d)) p.t = d; }
         if (i === 0 && s > 0) p.gap = true;
         pts.push(p);
       }
@@ -6264,7 +6298,7 @@
       var al = n.getElementsByTagName('AltitudeMeters')[0];
       if (al) p.al = parseFloat(al.textContent);
       var tm = n.getElementsByTagName('Time')[0];
-      if (tm) { var d = Date.parse(tm.textContent); if (!isNaN(d)) p.t = d; }
+      if (tm) { var d = parseIsoTime(tm.textContent); if (!isNaN(d)) p.t = d; }
       pts.push(p);
     }
     return pts.length ? finalize(name, nm && nm.textContent, pts) : null;
@@ -6296,7 +6330,7 @@
         var lo = parseFloat(a[0]), la = parseFloat(a[1]);
         if (isNaN(la) || isNaN(lo)) continue;
         var p = { la: la, lo: lo, al: a[2] ? parseFloat(a[2]) : undefined };
-        if (whens[i]) { var d = Date.parse(whens[i].textContent); if (!isNaN(d)) p.t = d; }
+        if (whens[i]) { var d = parseIsoTime(whens[i].textContent); if (!isNaN(d)) p.t = d; }
         pts.push(p);
       }
     });
@@ -6319,6 +6353,25 @@
       else if (f.type === 'MultiLineString') f.coordinates.forEach(line);
     })(j.type === 'FeatureCollection' || j.type === 'Feature' ? j : { type: 'Feature', geometry: j });
     return pts.length ? finalize(name, null, pts) : null;
+  }
+
+  function parseIsoTime(str) {
+    if (!str) return NaN;
+    var s = String(str).trim();
+    if (!s) return NaN;
+    var m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?$/i.exec(s);
+    if (m) {
+      var ms = m[7] ? parseInt((m[7] + '000').slice(0, 3), 10) : 0;
+      var tz = m[8];
+      if (!tz || tz.toUpperCase() === 'Z') {
+        return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], ms);
+      }
+      var sign = tz[0] === '-' ? -1 : 1;
+      var tzClean = tz.slice(1).replace(':', '');
+      var offMin = sign * (parseInt(tzClean.slice(0, 2), 10) * 60 + parseInt(tzClean.slice(2, 4), 10));
+      return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], ms) - offMin * 60000;
+    }
+    return Date.parse(s);
   }
 
   function finalize(fileName, xmlName, pts) {
@@ -6518,37 +6571,55 @@
         };
       });
     }
-    var holdBtn = $('rpHoldPause');
-    if (holdBtn) {
-      var holdTimer = null, holdFired = false;
+    function bindHoldPause(btn, allowResumeTap) {
+      if (!btn) return;
+      var holdTimer = null, holdFired = false, lastTouch = 0;
       var startHold = function (e) {
-        if (!S.rec || S.rec.paused) return;
+        if (e.type === 'mousedown' && Date.now() - lastTouch < 600) return;
+        if (e.type === 'touchstart') { lastTouch = Date.now(); e.preventDefault(); }
+        if (!S.rec) return;
+        if (S.rec.paused) {
+          if (allowResumeTap) {
+            resumeRec(false);
+            if (navigator.vibrate) navigator.vibrate(18);
+            toast('已继续记录');
+          }
+          return;
+        }
         holdFired = false;
-        holdBtn.classList.add('holding');
+        btn.classList.add('holding');
         clearTimeout(holdTimer);
         holdTimer = setTimeout(function () {
           holdFired = true;
-          holdBtn.classList.remove('holding');
+          holdTimer = null;
+          btn.classList.remove('holding');
           if (S.rec && !S.rec.paused) {
             pauseRec(false);
             if (navigator.vibrate) navigator.vibrate(24);
             toast('已暂停记录');
           }
-        }, 800);
+        }, 500);
       };
-      var cancelHold = function () {
+      var endHold = function (e) {
+        if (e.type === 'mouseup' && Date.now() - lastTouch < 600) return;
+        var wasRunning = !!holdTimer;
         if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
-        holdBtn.classList.remove('holding');
+        btn.classList.remove('holding');
+        if (!holdFired && wasRunning && S.rec && !S.rec.paused && (e.type === 'touchend' || e.type === 'mouseup')) {
+          toast('请长按暂停，防止误触');
+        }
       };
-      holdBtn.addEventListener('pointerdown', startHold);
-      holdBtn.addEventListener('pointerup', cancelHold);
-      holdBtn.addEventListener('pointercancel', cancelHold);
-      holdBtn.addEventListener('pointerleave', cancelHold);
-      holdBtn.onclick = function () {
-        if (holdFired) { holdFired = false; return; }
-        toast('请长按暂停，防止误触');
-      };
+      btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      btn.addEventListener('touchstart', startHold, { passive: false });
+      btn.addEventListener('touchend', endHold, { passive: true });
+      btn.addEventListener('touchcancel', endHold, { passive: true });
+      btn.addEventListener('mousedown', startHold);
+      btn.addEventListener('mouseup', endHold);
+      btn.addEventListener('mouseleave', endHold);
     }
+    bindHoldPause($('rpHoldPause'), false);
+    bindHoldPause($('rpMiniPause'), true);
+    if ($('rpMiniPhoto')) $('rpMiniPhoto').onclick = function (e) { e.stopPropagation(); takePhoto(); };
     // 侧滑返回：面板上向右滑
     var sx = 0, sy = 0, swiping = false;
     $('sheet').addEventListener('touchstart', function (e) {

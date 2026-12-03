@@ -93,7 +93,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 #toast{position:fixed;left:50%;top:calc(var(--safeT) + 64px);transform:translate(-50%,-14px);z-index:1000;
   padding:11px 18px;border-radius:16px;background:rgba(30,38,34,.96);border:1px solid var(--line);
   font-size:13.5px;opacity:0;transition:.25s;pointer-events:none;max-width:82vw;text-align:center}
-#toast.on{opacity:1;transform:translate(-50%,0)}
+#toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto;cursor:pointer}
 #map .leaflet-tile{filter:saturate(1.02) contrast(1.02)}
 .dark .leaflet-tile{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.9)}
 
@@ -1277,7 +1277,7 @@ body.light .rp-ico { background: rgba(0, 0, 0, 0.06); }
 }
 .rp-act.holding .hold-fg {
   stroke-dashoffset: 0;
-  transition: stroke-dashoffset 0.8s linear;
+  transition: stroke-dashoffset 0.5s linear;
 }
 .rp-act.holding .rp-ico.hold { transform: scale(0.94); }
 
@@ -1810,3 +1810,26 @@ body.light .knot-card { background: rgba(255, 255, 255, 0.72); }
   color: var(--txt); font-size: 13.5px; line-height: 1.65;
 }
 .knot-steps li { margin-bottom: 6px; }
+
+/* v9.0: HyperOS-safe hold-to-pause & collapsed mini quick actions */
+.rp-act.hold-pause, .rp-act.hold-pause * {
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.rp-head-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.rp-mini-acts { display: none; align-items: center; gap: 6px; }
+.rec-panel.collapsed .rp-mini-acts { display: flex; }
+.rp-mini-btn {
+  width: 32px; height: 32px; border-radius: 999px; border: 1px solid var(--glass-hairline);
+  background: rgba(128,128,128,0.16); color: var(--txt); padding: 0; position: relative;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.rp-mini-btn.hold-mini { background: rgba(255, 159, 10, 0.22); color: #ff9f0a; border-color: rgba(255, 159, 10, 0.35); }
+.rec-panel.is-paused .rp-mini-btn.hold-mini { background: rgba(48, 209, 88, 0.22); color: #30d158; border-color: rgba(48, 209, 88, 0.35); }
+.rp-mini-btn .mini-ring { position: absolute; inset: -1px; transform: rotate(-90deg); pointer-events: none; }
+.rp-mini-btn .mini-fg {
+  fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round;
+  stroke-dasharray: 94.25; stroke-dashoffset: 94.25; transition: stroke-dashoffset 0.12s ease;
+}
+.rp-mini-btn.holding .mini-fg { stroke-dashoffset: 0; transition: stroke-dashoffset 0.5s linear; }
+.rp-mini-btn .mini-glyph { display: inline-flex; align-items: center; justify-content: center; pointer-events: none; }

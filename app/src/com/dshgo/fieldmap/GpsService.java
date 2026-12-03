@@ -35,7 +35,8 @@ public class GpsService extends Service implements LocationListener, SensorEvent
 
     final JSONArray points = new JSONArray();
     boolean recording = false, paused = false, probe = false;
-    long startedAt = 0;
+    long startedAt = 0, pauseStartedAt = 0, pausedTotalMs = 0;
+    double totalDistM = 0.0;
     Location last = null;
     long lastGpsAt = 0;
 
@@ -62,7 +63,7 @@ public class GpsService extends Service implements LocationListener, SensorEvent
         else if ("resume".equals(a)) { resume(); }
         else if ("stop".equals(a)) { finishFromNotification(); return START_NOT_STICKY; }
         else if (!recording) probe = true;
-        startForeground(1, buildNotification(recording ? "正在记录轨迹" : "正在定位"));
+        startForeground(1, buildNotification(notifText()));
         if (sm != null && pressureSensor != null) {
             sm.registerListener(this, pressureSensor, SensorManager.SENSOR_DELAY_NORMAL);
         }
@@ -73,6 +74,25 @@ public class GpsService extends Service implements LocationListener, SensorEvent
             stopSelf();
         }
         return START_STICKY;
+    }
+
+    long activeElapsedMs() {
+        if (!recording || startedAt <= 0) return 0;
+        long now = paused && pauseStartedAt > 0 ? pauseStartedAt : System.currentTimeMillis();
+        return Math.max(0, now - startedAt - pausedTotalMs);
+    }
+
+    String fmtElapsed(long ms) {
+        long s = ms / 1000;
+        long h = s / 3600, m = (s % 3600) / 60, sec = s % 60;
+        return String.format(java.util.Locale.US, "%02d:%02d:%02d", h, m, sec);
+    }
+
+    String notifText() {
+        if (!recording) return "正在定位";
+        String km = String.format(java.util.Locale.US, "%.2f 公里", totalDistM / 1000.0);
+        if (paused) return "已暂停 · " + fmtElapsed(activeElapsedMs()) + " · " + km;
+        return "正在记录 · " + km + " · " + points.length() + " 点";
     }
 
     Notification buildNotification(String text) {
@@ -87,13 +107,21 @@ public class GpsService extends Service implements LocationListener, SensorEvent
                 PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, "gps") : new Notification.Builder(this);
-        b.setContentTitle("山脊").setContentText(text)
+        b.setContentTitle(recording ? (paused ? "山脊 · 已暂停" : "山脊 · 轨迹记录中") : "山脊")
+         .setContentText(text)
          .setSmallIcon(android.R.drawable.ic_menu_mylocation)
          .setContentIntent(pi).setOngoing(true);
+        if (recording && !paused) {
+            b.setShowWhen(true).setUsesChronometer(true)
+             .setWhen(System.currentTimeMillis() - activeElapsedMs());
+        } else {
+            b.setUsesChronometer(false).setShowWhen(false);
+        }
         if (recording) {
             int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
             Intent pi2 = new Intent(this, GpsService.class).setAction(paused ? "resume" : "pause");
-            b.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause,
+            b.addAction(new Notification.Action.Builder(
+                    paused ? android.R.drawable.ic_media_play : android.R.drawable.ic_media_pause,
                     paused ? "继续" : "暂停", PendingIntent.getService(this, 1, pi2, flags)).build());
             Intent pi3 = new Intent(this, GpsService.class).setAction("stop");
             b.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_save,
@@ -105,7 +133,7 @@ public class GpsService extends Service implements LocationListener, SensorEvent
     void refreshNotification() {
         try {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            nm.notify(1, buildNotification(recording ? (paused ? "已暂停" : "正在记录轨迹") : "正在定位"));
+            nm.notify(1, buildNotification(notifText()));
         } catch (Throwable ignored) {}
     }
 
@@ -135,11 +163,21 @@ public class GpsService extends Service implements LocationListener, SensorEvent
         probe = false;
         synchronized (points) { while (points.length() > 0) points.remove(points.length() - 1); }
         recording = true; paused = false; startedAt = System.currentTimeMillis();
+        pauseStartedAt = 0; pausedTotalMs = 0; totalDistM = 0.0; last = null;
         notifyState();
     }
 
-    public void pause() { paused = true; notifyState(); }
-    public void resume() { paused = false; notifyState(); }
+    public void pause() {
+        if (!paused) { paused = true; pauseStartedAt = System.currentTimeMillis(); }
+        notifyState();
+    }
+    public void resume() {
+        if (paused) {
+            if (pauseStartedAt > 0) pausedTotalMs += Math.max(0, System.currentTimeMillis() - pauseStartedAt);
+            pauseStartedAt = 0; paused = false; last = null;
+        }
+        notifyState();
+    }
 
     public String finish() {
         recording = false; paused = false;
@@ -188,6 +226,7 @@ public class GpsService extends Service implements LocationListener, SensorEvent
             }
             points.put(p);
         }
+        if (last != null) { float d = last.distanceTo(l); if (d >= 0.5f && d < 500f) totalDistM += d; }
         last = l;
         if (listener != null) listener.onFix(p);
         int n = points.length();

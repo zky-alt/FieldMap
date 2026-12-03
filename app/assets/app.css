@@ -3230,3 +3230,81 @@ body.light .wpt-color-dot { border: 1.5px solid rgba(0, 0, 0, 0.16) !important; 
   background: var(--panel-2); color: var(--txt); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
 }
 body.style-tactical #btnSearch { border-radius: 6px !important; }
+
+/* ==========================================================================
+   v9.5 Visual Polish: Logo Status Glow + Uniform 1px Grid + Chart Padding
+   ========================================================================== */
+@keyframes logoGlowRec {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(48, 209, 88, 0.35), 0 0 12px rgba(48, 209, 88, 0.40); }
+  50%      { box-shadow: 0 0 0 2px rgba(48, 209, 88, 0.72), 0 0 18px rgba(48, 209, 88, 0.70); }
+}
+.brand-mark {
+  transition: color 0.2s ease, border-color 0.2s ease, box-shadow 0.25s ease, opacity 0.2s ease;
+}
+body.is-offline .brand-mark {
+  opacity: 0.48 !important;
+  color: var(--dim) !important;
+  border-color: var(--glass-hairline) !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+body.rec-active .brand-mark {
+  opacity: 1 !important;
+  color: #30d158 !important;
+  border-color: rgba(48, 209, 88, 0.75) !important;
+  background: rgba(48, 209, 88, 0.14) !important;
+  animation: logoGlowRec 1.8s ease-in-out infinite !important;
+}
+body.light.rec-active .brand-mark {
+  color: #15803d !important;
+  border-color: #16a34a !important;
+  background: rgba(22, 163, 74, 0.14) !important;
+}
+body.rec-paused .brand-mark {
+  opacity: 1 !important;
+  color: #ff9f0a !important;
+  border-color: rgba(255, 159, 10, 0.78) !important;
+  background: rgba(255, 159, 10, 0.14) !important;
+  box-shadow: 0 0 10px rgba(255, 159, 10, 0.35) !important;
+  animation: none !important;
+}
+body.light.rec-paused .brand-mark {
+  color: #b45309 !important;
+  border-color: #d97706 !important;
+  background: rgba(217, 119, 6, 0.14) !important;
+}
+
+/* Fix Fig 1: Uniform crisp 1px borders on .rp-pro-grid (remove top/bottom padding exposure) */
+body.style-tactical .rp-pro-grid,
+.rp-pro-grid {
+  padding: 0 !important;
+  gap: 1px !important;
+  background: var(--glass-hairline) !important;
+  border: 1px solid var(--glass-hairline) !important;
+  border-radius: 8px !important;
+  overflow: hidden !important;
+}
+.rp-pro-cell {
+  border-radius: 0 !important;
+  background: var(--panel-2) !important;
+  border: 0 !important;
+}
+body.style-tactical .rp-pro-grid { border-radius: 5px !important; }
+
+/* Fix Fig 2: Generous inner padding & balanced header hierarchy on .rp-chart-wrap */
+.rp-chart-wrap {
+  padding: 10px 14px 12px !important;
+}
+.rp-chart-head {
+  margin-bottom: 8px !important;
+  padding: 0 2px !important;
+}
+.rp-chart-head span {
+  font-weight: 600;
+  color: var(--txt);
+}
+.rp-chart-head em {
+  color: var(--dim) !important;
+  font-weight: 500 !important;
+  font-size: 11px !important;
+}

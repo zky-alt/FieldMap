@@ -799,7 +799,7 @@
     ctx.clearRect(0, 0, w, h);
     var meta = $('rpEleMeta');
     if (!alts || alts.length < 2) {
-      if (meta) meta.textContent = '移动并获取高程后实时绘制';
+      if (meta) meta.textContent = '等待移动采集高程…';
       ctx.strokeStyle = 'rgba(128,128,128,0.28)';
       ctx.setLineDash([4, 4]);
       ctx.beginPath(); ctx.moveTo(6, h * 0.55); ctx.lineTo(w - 6, h * 0.55); ctx.stroke();
@@ -1393,20 +1393,23 @@
   }
 
 
-  /* ---------- 首页地点搜索（三层智能：本地离线路点/坐标直达 + 天地图 POI + OSM Nominatim） ---------- */
+  /* ---------- 首页地点搜索（四层智能：高德联想与POI + 天地图 + OSM + 本地离线与坐标直达） ---------- */
   function renderPlaceSearch() {
     SHEET_RENDER = renderPlaceSearch;
+    var amapKey = (localStorage.getItem('amap_key') || '').trim();
     var tdtTk = (localStorage.getItem('tdt_tk') || '').trim();
+    var engineHint = amapKey
+      ? '已启用高德同款实时联想与国内全量 POI（自动纠偏对齐所有底图）'
+      : (tdtTk ? '已启用天地图国内地名库 + 离线本地搜索' : '免 Key 开源检索 + 离线本地搜索（设置填高德 Key 可享输入联想）');
+
     var h = '<h3>搜索地点</h3>' +
       '<div style="display:flex;gap:8px;margin-bottom:10px">' +
-      '<input class="searchInput" id="psInput" placeholder="输入地名、山峰、或经纬度 (30.04, 121.15)" style="flex:1;margin:0">' +
+      '<input class="searchInput" id="psInput" placeholder="输入地名、山峰、村镇或经纬度…" style="flex:1;margin:0">' +
       '<button class="btn-wide" id="psGo" style="flex:0 0 auto;width:auto;padding:0 16px;margin:0">搜索</button>' +
       '</div>' +
-      '<div class="section" style="margin-top:4px" id="psHint">' +
-      (tdtTk ? '已启用天地图国内地名库 + 离线本地搜索' : '免 Key 开源地名检索 + 离线本地搜索（设置填天地图 Key 更全）') +
-      '</div><div id="psResults"></div>';
+      '<div class="section" style="margin-top:4px" id="psHint">' + engineHint + '</div><div id="psResults"></div>';
     openSheet(h);
-    var inp = $('psInput'), resEl = $('psResults');
+    var inp = $('psInput'), resEl = $('psResults'), acTimer = null;
     if (inp) setTimeout(function () { inp.focus(); }, 180);
 
     function showRows(items) {
@@ -1439,15 +1442,13 @@
       });
     }
 
-    function runSearch() {
-      var q = (inp.value || '').trim();
-      if (!q) return;
+    function localMatches(q) {
       var items = [];
       var cm = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,，\s]+\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(q);
       if (cm) {
         var la = parseFloat(cm[1]), lo = parseFloat(cm[2]);
         if (Math.abs(la) <= 90 && Math.abs(lo) <= 180) {
-          items.push({ name: '坐标定位 ' + la.toFixed(5) + ', ' + lo.toFixed(5), sub: 'WGS-84 坐标直达（离线可用）', la: la, lo: lo });
+          items.push({ name: '坐标定位 ' + la.toFixed(5) + ', ' + lo.toFixed(5), sub: 'WGS-84 坐标直达（离线可用）', la: la, lo: lo, isCoord: true });
         }
       }
       var ql = q.toLowerCase();
@@ -1462,16 +1463,49 @@
           items.push({ name: t.name, sub: '本地轨迹起点 · ' + Geo.fmtKm(t.dist || 0) + ' km', la: p0.la, lo: p0.lo });
         }
       });
+      return items;
+    }
+
+    function parseAmapList(arr, tag) {
+      return (arr || []).map(function (p) {
+        var ll = (p.location || '').split(',');
+        var gLo = parseFloat(ll[0]), gLa = parseFloat(ll[1]);
+        if (isNaN(gLa) || isNaN(gLo)) return null;
+        var wgs = Geo.gcj2wgs(gLa, gLo);
+        var addr = [p.district || '', (typeof p.address === 'string' ? p.address : '')].filter(Boolean).join(' · ');
+        return { name: p.name || '', sub: (addr || tag), la: wgs[0], lo: wgs[1] };
+      }).filter(Boolean);
+    }
+
+    function runSearch(isAutocomplete) {
+      var q = (inp.value || '').trim();
+      if (!q) { resEl.innerHTML = ''; return; }
+      var items = localMatches(q);
       showRows(items);
 
       var isOnline = !(document.body.classList.contains('is-offline'));
-      if (!isOnline || cm) return;
-      resEl.insertAdjacentHTML('beforeend', '<div class="empty" id="psLoading" style="padding:14px 0">正在检索在线地名…</div>');
+      if (!isOnline || (items.length && items[0].isCoord)) return;
 
+      if (!isAutocomplete) {
+        resEl.insertAdjacentHTML('beforeend', '<div class="empty" id="psLoading" style="padding:14px 0">正在检索在线地名…</div>');
+      }
       var doneOnline = function (onlineList) {
         var ld = $('psLoading'); if (ld) ld.remove();
         if (onlineList && onlineList.length) showRows(items.concat(onlineList));
       };
+
+      if (amapKey) {
+        var c = S.map ? S.map.getCenter() : { lat: 30.0, lng: 121.1 };
+        var gC = Geo.wgs2gcj(c.lat, c.lng);
+        var url = isAutocomplete
+          ? ('https://restapi.amap.com/v3/assistant/inputtips?key=' + encodeURIComponent(amapKey) + '&keywords=' + encodeURIComponent(q) + '&location=' + gC[1].toFixed(5) + ',' + gC[0].toFixed(5))
+          : ('https://restapi.amap.com/v3/place/text?key=' + encodeURIComponent(amapKey) + '&keywords=' + encodeURIComponent(q) + '&offset=15&page=1');
+        fetch(url).then(function (r) { return r.json(); }).then(function (d) {
+          doneOnline(parseAmapList(isAutocomplete ? d.tips : d.pois, '高德 POI'));
+        }).catch(function () { doneOnline([]); });
+        return;
+      }
+      if (isAutocomplete) return;
 
       if (tdtTk) {
         var postStr = JSON.stringify({ keyWord: q, level: 12, mapBound: '73,3,136,54', queryType: 1, count: 12, start: 0 });
@@ -1495,8 +1529,14 @@
       }
     }
 
-    if ($('psGo')) $('psGo').onclick = runSearch;
-    if (inp) inp.onkeydown = function (e) { if (e.key === 'Enter') runSearch(); };
+    if ($('psGo')) $('psGo').onclick = function () { runSearch(false); };
+    if (inp) {
+      inp.onkeydown = function (e) { if (e.key === 'Enter') runSearch(false); };
+      inp.oninput = function () {
+        clearTimeout(acTimer);
+        acTimer = setTimeout(function () { runSearch(true); }, 280);
+      };
+    }
   }
 
   function renderSettings() {
@@ -1504,6 +1544,7 @@
     var isLight = document.body.classList.contains('light');
     var demCnt = (NATIVE && typeof N.demCount === 'function') ? N.demCount() : 0;
     var tdtTk = (localStorage.getItem('tdt_tk') || '').trim();
+    var amapKey = (localStorage.getItem('amap_key') || '').trim();
     var wxProv = getWxProvider();
     var qwKey = (localStorage.getItem('qweather_key') || '').trim();
     var qwHost = (localStorage.getItem('qweather_host') || '').trim();
@@ -1554,6 +1595,9 @@
     h += '<div class="row" id="stTdtToken"><div class="grow"><b>天地图 Token</b><small>' +
       (tdtTk ? ('已配置 · ' + tdtTk.slice(0, 6) + '***') : '未配置（免费申请于 tianditu.gov.cn）') +
       '</small></div><span class="chev">›</span></div>';
+    h += '<div class="row" id="stAmapKey"><div class="grow"><b>高德搜索 Key</b><small>' +
+      (amapKey ? ('已配置 · ' + amapKey.slice(0, 6) + '***（支持高德联想与全量 POI）') : '未配置（个人免费 5000 次/月 · lbs.amap.com）') +
+      '</small></div><span class="chev">›</span></div>';
 
     h += '<div class="section">记录与播报</div>';
     h += '<div class="row" id="stVoice"><div class="grow"><b>' +
@@ -1564,7 +1608,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 9.4</div>';
+    h += '<div class="aboutLine">山脊 · 版本 9.5</div>';
 
     openSheet(h, true);
     S.inDetail = null;
@@ -1660,6 +1704,16 @@
           if (val == null) return;
           localStorage.setItem('tdt_tk', val.trim());
           toast(val.trim() ? '天地图 Token 已保存' : '已清除天地图 Token');
+          renderSettings();
+        });
+    });
+    on('stAmapKey', function () {
+      var cur = (localStorage.getItem('amap_key') || '').trim();
+      promptDialog({ title: '设置高德搜索 Key', msg: '在 lbs.amap.com 免费申请个人 Web服务 Key，即可开启高德级输入联想与国内村镇 POI 搜索', value: cur, placeholder: '粘贴高德 Web服务 Key', ok: '保存' })
+        .then(function (val) {
+          if (val == null) return;
+          localStorage.setItem('amap_key', val.trim());
+          toast(val.trim() ? '高德搜索 Key 已保存' : '已清除高德搜索 Key');
           renderSettings();
         });
     });
@@ -2000,10 +2054,10 @@
     h += '<button class="toolCard" id="tlKnots"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17a4 4 0 0 1 0-8h3a4 4 0 0 1 0 8H7z"/><path d="M14 7h3a4 4 0 0 1 0 8h-3a4 4 0 0 1 0-8z"/></svg></span><b>户外绳结手册</b><small>12 种离线图解教程</small></button>';
     h += '<button class="toolCard toolCard-sos" id="tlSos"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span><b>一键 SOS 求助</b><small id="tlSosSub">发送当前坐标短信</small></button>';
     h += '</div>';
-    h += '<details class="tb-fold" id="tbOsmFold"><summary>开源地图检索（OSM · 国内数据较稀疏）</summary><div class="toolGrid tb-fold-grid">';
+    h += '<div class="toolSectionLabel">开源地图检索（国内数据较稀疏）</div><div class="toolGrid">';
     h += '<button class="toolCard" id="tlOsmPois"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 1 1 13 0c0 5.2-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.2"/></svg></span><b>周边户外 POI</b><small>山峰/水源/营地离线保存</small></button>';
     h += '<button class="toolCard" id="tlOsmTrails"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18l5-10 4 6 3-4 6 8H3z"/><circle cx="17.5" cy="6.5" r="2"/></svg></span><b>周边开源步道</b><small>检索视野内 OSM 徒步路线</small></button>';
-    h += '</div></details>';
+    h += '</div>';
     openSheet(h, true, true);
 
     var on = function (id, fn) { var el = $(id); if (el) el.onclick = fn; };
@@ -3146,6 +3200,7 @@
   function collectBackupSettings() {
     return {
       tdt_tk: (localStorage.getItem('tdt_tk') || '').trim(),
+      amap_key: (localStorage.getItem('amap_key') || '').trim(),
       wx_provider: localStorage.getItem('wx_provider') || 'openmeteo',
       qweather_key: (localStorage.getItem('qweather_key') || '').trim(),
       qweather_host: (localStorage.getItem('qweather_host') || '').trim(),

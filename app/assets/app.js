@@ -1444,7 +1444,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 9.3.2</div>';
+    h += '<div class="aboutLine">山脊 · 版本 9.3.3</div>';
 
     openSheet(h, true);
     S.inDetail = null;

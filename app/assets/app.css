@@ -2805,7 +2805,6 @@ body.style-tactical.light #bottomBar {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   pointer-events: none !important;
-  display: flex !important;
   justify-content: center !important;
   align-items: center !important;
 }
@@ -2867,4 +2866,174 @@ body.style-tactical.light #bottomBar {
   background-image: none !important;
   border: 0 !important;
   box-shadow: none !important;
+}
+
+/* ==========================================================================
+   v9.3.3 Comprehensive Full-App Layout Fixes
+   1) Full-height #sheet.page (kill legacy 84dvh !important cap -> ZERO bottom map gap)
+   2) Pixel-aligned .sheet-close X button and sticky page header h3
+   3) Move #coordChip cleanly right below top-left 山脊 header
+   4) Restore 4-state breathing status dot (.island-dot) neatly next to 山脊 title
+   5) Remove legacy dark box on .recRow behind 开始记录 button
+   ========================================================================== */
+
+/* 1. Full-screen pages: 100% height edge-to-edge, zero map gap at bottom */
+#sheet.page {
+  position: fixed !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-height: none !important;
+  border-radius: 0 !important;
+  padding: var(--safeT) 0 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+#sheet.page .sheet-body {
+  flex: 1 1 auto !important;
+  height: auto !important;
+  max-height: none !important;
+  padding: 0 18px calc(var(--safeB) + 32px) !important;
+  overflow-y: auto !important;
+}
+@media (max-width: 390px) {
+  #sheet.page .sheet-body {
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+  }
+}
+
+/* 2. Exact vertical alignment of X close button (center=29px) & page header h3 (height=58px, center=29px) */
+#sheet.page .sheet-close {
+  display: flex !important;
+  top: calc(var(--safeT) + 10px) !important;
+  left: 14px !important;
+  width: 38px !important;
+  height: 38px !important;
+}
+#sheet.page .sheet-body > h3:first-child {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 8 !important;
+  min-height: 58px !important;
+  height: 58px !important;
+  margin: 0 -18px 14px !important;
+  padding: 0 18px 0 64px !important;
+  display: flex !important;
+  align-items: center !important;
+  line-height: 1.2 !important;
+  background: var(--panel) !important;
+  border-bottom: 1px solid var(--glass-hairline) !important;
+}
+@media (max-width: 390px) {
+  #sheet.page .sheet-body > h3:first-child {
+    margin-left: -14px !important;
+    margin-right: -14px !important;
+    padding-left: 60px !important;
+  }
+}
+body.style-forest #sheet.page .sheet-body > h3:first-child,
+body.style-tactical #sheet.page .sheet-body > h3:first-child {
+  background: transparent !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+}
+#sheet.page .dataTabs {
+  top: 58px !important;
+}
+
+/* 3. Move #coordChip directly below top-left 山脊 header */
+#coordChip,
+body.rec-active #coordChip {
+  top: calc(var(--safeT) + 78px) !important;
+  bottom: auto !important;
+  left: 14px !important;
+  right: auto !important;
+  transform: none !important;
+  padding: 5px 10px !important;
+  font-size: 11px !important;
+  line-height: 1.2 !important;
+}
+@media (max-width: 390px) {
+  #coordChip,
+  body.rec-active #coordChip {
+    top: calc(var(--safeT) + 72px) !important;
+    left: 10px !important;
+  }
+}
+/* Place Leaflet scale bar cleanly at bottom-left above bottomNav / recPanel */
+.leaflet-bottom.leaflet-left {
+  bottom: calc(var(--safeB) + 84px) !important;
+  left: 14px !important;
+}
+body.rec-active .leaflet-bottom.leaflet-left {
+  bottom: calc(var(--safeB) + var(--rp-h, 232px) + 14px) !important;
+}
+
+/* 4. Status breathing dot cleanly aligned next to 山脊 title */
+.brand-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.brand-title-row b {
+  display: inline-block !important;
+}
+.brand-title-row .island-dot {
+  position: static !important;
+  display: inline-block !important;
+  width: 8px !important;
+  height: 8px !important;
+  border-radius: 999px !important;
+  flex: 0 0 8px !important;
+  margin: 0 !important;
+  background: #2997ff;
+  box-shadow: 0 0 8px rgba(41, 151, 255, 0.55);
+}
+body.is-offline .brand-title-row .island-dot {
+  background: #8e8e93 !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+body.rec-active .brand-title-row .island-dot {
+  background: #30d158 !important;
+  box-shadow: 0 0 8px rgba(48, 209, 88, 0.65) !important;
+  animation: pulseDot 1.6s infinite !important;
+}
+body.rec-paused .brand-title-row .island-dot {
+  background: #ff9f0a !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+body.style-tactical .brand-title-row .island-dot {
+  border-radius: 2px !important;
+}
+
+/* 5. Kill legacy dark square box on .recRow behind 开始记录 pill */
+.recRow {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+}
+
+/* v9.3.3 final specificity lock for Light FIELD OPS recording */
+body.rec-active #bottomBar,
+body.style-tactical.light.rec-active #bottomBar,
+body.style-forest.light.rec-active #bottomBar,
+body.style-ridge.light.rec-active #bottomBar,
+#bottomBar.hidden {
+  display: none !important;
+}
+body.style-tactical.light #btnRecord {
+  background: #505a42 !important;
+  color: #f0f2ef !important;
 }

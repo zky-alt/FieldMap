@@ -156,19 +156,50 @@
     </button>
   </div>
 
-  <div class="rp-metrics">
-    <div class="rp-stat">
-      <b id="rpPace">--'--''</b>
-      <small>平均配速</small>
+  <div class="rp-pager" id="rpPager">
+    <!-- 第1页：核心主屏（累计爬升 / 里程 / 运动耗时） -->
+    <div class="rp-page">
+      <div class="rp-metrics">
+        <div class="rp-stat">
+          <b id="rpGain">+0</b>
+          <small>累计爬升(m)</small>
+        </div>
+        <div class="rp-stat hero">
+          <b id="rpDist">0.00</b>
+          <small>里程(公里)</small>
+        </div>
+        <div class="rp-stat">
+          <b id="rpTime">00:00:00</b>
+          <small>运动耗时</small>
+        </div>
+      </div>
     </div>
-    <div class="rp-stat hero">
-      <b id="rpDist">0.00</b>
-      <small>里程(公里)</small>
+    <!-- 第2页：专业高程与体能（3x2精密网格） -->
+    <div class="rp-page">
+      <div class="rp-pro-grid">
+        <div class="rp-pro-cell"><b id="rpLoss">-0m</b><small>累计下降</small></div>
+        <div class="rp-pro-cell"><b id="rpMaxAlt">—</b><small>最高海拔</small></div>
+        <div class="rp-pro-cell"><b id="rpPace">--'--''</b><small>平均配速</small></div>
+        <div class="rp-pro-cell"><b id="rpSpd">0.0</b><small>实时速度 km/h</small></div>
+        <div class="rp-pro-cell"><b id="rpVam">—</b><small>爬升率 VAM</small></div>
+        <div class="rp-pro-cell"><b id="rpAcc">—</b><small>GPS 精度</small></div>
+      </div>
     </div>
-    <div class="rp-stat">
-      <b id="rpTime">00:00:00</b>
-      <small>运动耗时</small>
+    <!-- 第3页：实时海拔剖面曲线 -->
+    <div class="rp-page">
+      <div class="rp-chart-wrap">
+        <div class="rp-chart-head">
+          <span>实时海拔剖面</span>
+          <em id="rpEleMeta">等待高程点…</em>
+        </div>
+        <canvas id="rpEleCanvas" class="rp-ele-canvas"></canvas>
+      </div>
     </div>
+  </div>
+  <div class="rp-dots" id="rpDots">
+    <i class="on" data-pg="0"></i>
+    <i data-pg="1"></i>
+    <i data-pg="2"></i>
   </div>
 
   <!-- Action Row: Recording State (Hold-to-Pause prevents accidental taps) -->
@@ -245,6 +276,28 @@
       <span>拖动可微调</span>
       <button id="vwCropOk">确定裁剪</button>
       <button id="vwCropCancel">取消</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- Apple Liquid Glass Finish Hike Summary Modal -->
+<div id="finishModal" class="fin-modal">
+  <div class="fin-card">
+    <div class="fin-head">
+      <b>完成本次徒步</b>
+      <small>核对轨迹数据并命名保存</small>
+    </div>
+    <div class="fin-stats">
+      <div><b id="finDist">0.00</b><small>里程 km</small></div>
+      <div><b id="finTime">00:00:00</b><small>运动耗时</small></div>
+      <div><b id="finGain">+0m</b><small>累计爬升</small></div>
+    </div>
+    <input id="finName" class="fin-input" type="text" placeholder="给这条轨迹起个名字" />
+    <button id="finSave" class="fin-btn-primary">保存轨迹</button>
+    <div class="fin-sub-row">
+      <button id="finCancel" class="fin-btn-sec">继续暂停</button>
+      <button id="finDiscard" class="fin-btn-danger">丢弃记录</button>
     </div>
   </div>
 </div>

@@ -394,7 +394,7 @@
     showRecPanel(false);
     if (!pts.length) { toast('这段记录几乎没有移动，未保存'); return; }
     var t = {
-      id: 't' + Date.now(), name: '轨迹 ' + fmtNow(), created: startedAt,
+      id: 't' + Date.now(), name: (customName && customName.trim()) ? customName.trim() : ('徒步 ' + fmtNow()), created: startedAt,
       ended: d.endedAt || Date.now(), points: pts, dist: Geo.trackDist(pts),
       dur: (d.endedAt || Date.now()) - startedAt
     };
@@ -597,6 +597,86 @@
       if (h > 0) document.body.style.setProperty('--rp-h', h + 'px');
     });
   }
+  function calcLiveStats(pts) {
+    var gain = 0, loss = 0, maxAl = null, minAl = null, lastRef = null;
+    var alts = [];
+    var TH = 3.5; // 3.5m hysteresis filter to eliminate GPS elevation jitter
+    for (var i = 0; i < (pts || []).length; i++) {
+      var p = pts[i];
+      if (!p || p.gap) { lastRef = null; continue; }
+      var a = (p.bal != null && isFinite(p.bal)) ? p.bal : ((p.al != null && isFinite(p.al)) ? p.al : null);
+      if (a == null) continue;
+      alts.push(a);
+      if (maxAl == null || a > maxAl) maxAl = a;
+      if (minAl == null || a < minAl) minAl = a;
+      if (lastRef == null) { lastRef = a; continue; }
+      var diff = a - lastRef;
+      if (diff >= TH) { gain += diff; lastRef = a; }
+      else if (diff <= -TH) { loss += -diff; lastRef = a; }
+    }
+    // Instant speed from last valid segment (within 20s)
+    var curSpd = 0;
+    if (pts && pts.length >= 2) {
+      var p2 = pts[pts.length - 1], p1 = pts[pts.length - 2];
+      if (p1 && p2 && !p1.gap && !p2.gap && p2.t > p1.t && (Date.now() - p2.t) < 25000) {
+        var dt = (p2.t - p1.t) / 1000;
+        if (dt >= 0.8) {
+          var dm = Geo.dist([p1.la, p1.lo], [p2.la, p2.lo]);
+          var kmh = (dm / dt) * 3.6;
+          if (kmh < 45) curSpd = kmh;
+        }
+      }
+    }
+    return { gain: Math.round(gain), loss: Math.round(loss), maxAl: maxAl, minAl: minAl, alts: alts, curSpd: curSpd };
+  }
+
+  function drawLiveEleChart(alts, minAl, maxAl) {
+    var cv = $('rpEleCanvas');
+    if (!cv) return;
+    var dpr = window.devicePixelRatio || 1;
+    var w = cv.clientWidth || 300, h = cv.clientHeight || 62;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    var ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    var meta = $('rpEleMeta');
+    if (!alts || alts.length < 2) {
+      if (meta) meta.textContent = '移动并获取高程后实时绘制';
+      ctx.strokeStyle = 'rgba(128,128,128,0.28)';
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(6, h * 0.55); ctx.lineTo(w - 6, h * 0.55); ctx.stroke();
+      ctx.setLineDash([]);
+      return;
+    }
+    var lo = minAl, hi = maxAl;
+    if (hi - lo < 10) { lo -= 5; hi += 5; }
+    if (meta) meta.textContent = '当前 ' + Math.round(alts[alts.length - 1]) + 'm · 最高 ' + Math.round(maxAl) + 'm';
+    var padX = 6, padY = 8, uw = w - padX * 2, uh = h - padY * 2;
+    ctx.beginPath();
+    for (var i = 0; i < alts.length; i++) {
+      var x = padX + (i / (alts.length - 1)) * uw;
+      var y = padY + (1 - (alts[i] - lo) / (hi - lo)) * uh;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    var isLight = document.body.classList.contains('light');
+    ctx.strokeStyle = isLight ? '#0071e3' : '#30d158';
+    ctx.lineWidth = 2.2;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    ctx.lineTo(padX + uw, h - 2);
+    ctx.lineTo(padX, h - 2);
+    ctx.closePath();
+    var grad = ctx.createLinearGradient(0, padY, 0, h);
+    grad.addColorStop(0, isLight ? 'rgba(0,113,227,0.28)' : 'rgba(48,209,88,0.30)');
+    grad.addColorStop(1, 'rgba(48,209,88,0.0)');
+    ctx.fillStyle = grad;
+    ctx.fill();
+  }
+
   function showRecPanel(show) {
     var rp = $('recPanel'), bb = $('bottomBar');
     if (rp) {
@@ -605,6 +685,7 @@
     }
     if (bb) bb.classList.toggle('hidden', !!show);
     document.body.classList.toggle('rec-active', !!show);
+    if (!show) document.body.classList.remove('rec-paused');
     if (show) {
       syncRecPanelState();
       syncRecPanelHeight();
@@ -617,6 +698,7 @@
     var paused = !!S.rec.paused;
     var rp = $('recPanel');
     if (rp) rp.classList.toggle('is-paused', paused);
+    document.body.classList.toggle('rec-paused', paused);
     if ($('rpStateTxt')) $('rpStateTxt').textContent = paused ? '徒步暂停中' : '徒步记录中';
     if ($('rpActsRec')) $('rpActsRec').classList.toggle('hidden', paused);
     if ($('rpActsPaused')) $('rpActsPaused').classList.toggle('hidden', !paused);
@@ -628,11 +710,25 @@
     var distM = Geo.trackDist(S.rec.points);
     var ms = activeMs();
     var kmTxt = Geo.fmtKm(distM);
+    var st = calcLiveStats(S.rec.points);
     if ($('hudDist')) $('hudDist').textContent = kmTxt;
     if (!S.rec.paused && $('hudTime')) $('hudTime').textContent = Geo.fmtDur(ms);
     if ($('rpDist')) $('rpDist').textContent = kmTxt;
     if ($('rpTime')) $('rpTime').textContent = fmtHms(ms);
+    if ($('rpGain')) $('rpGain').textContent = '+' + st.gain;
+    if ($('rpLoss')) $('rpLoss').textContent = '-' + st.loss + 'm';
+    if ($('rpMaxAlt')) $('rpMaxAlt').textContent = st.maxAl != null ? (Math.round(st.maxAl) + 'm') : '—';
     if ($('rpPace')) $('rpPace').textContent = fmtPace(distM, ms);
+    if ($('rpSpd')) $('rpSpd').textContent = st.curSpd.toFixed(1);
+    var vamEl = $('rpVam');
+    if (vamEl) {
+      var hrs = ms / 3600000;
+      vamEl.textContent = (hrs >= 0.02 && st.gain >= 5) ? (Math.round(st.gain / hrs) + 'm/h') : '—';
+    }
+    var accEl = $('rpAcc');
+    if (accEl) {
+      accEl.textContent = (S.lastFix && S.lastFix.ac != null) ? ('±' + Math.round(S.lastFix.ac) + 'm') : '—';
+    }
     var rawAlt = ($('hudAlt') && $('hudAlt').textContent) ? $('hudAlt').textContent.trim() : '—';
     var altTxt = (!rawAlt || rawAlt === '—') ? '待定位' : rawAlt;
     if ($('rpAltChip')) $('rpAltChip').textContent = '海拔 ' + altTxt;
@@ -645,6 +741,7 @@
         hrChip.classList.add('hidden');
       }
     }
+    drawLiveEleChart(st.alts, st.minAl, st.maxAl);
   }
 
   function setPauseIcon(paused) {
@@ -686,7 +783,7 @@
     if (showPanel === true) renderRecSheet();
   }
 
-  function stopRec(save) {
+  function stopRec(save, customName) {
     stopSync();
     var final = null;
     if (NATIVE) {
@@ -1088,7 +1185,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片缩略图打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 8.0 · Apple Liquid Glass</div>';
+    h += '<div class="aboutLine">山脊 · 版本 8.2 · Apple Liquid Glass</div>';
 
     openSheet(h);
     S.inDetail = null;
@@ -1204,6 +1301,7 @@
     h += '<button class="toolCard" id="tlRoute"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19h5a4 4 0 0 0 0-8h-3a4 4 0 0 1 0-8h5"/></svg></span><b>离线规划</b><small>BRouter 步道算路</small></button>';
     h += '<button class="toolCard ' + (S_CROSSHAIR_ON ? 'on' : '') + '" id="tlCrosshair"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></span><b>准星标定</b><small>' + (S_CROSSHAIR_ON ? '已开启 · 距离与方位' : '已关闭 · 点击开启') + '</small></button>';
     h += '<button class="toolCard ' + (S.hr.on ? 'on' : '') + '" id="tlHR"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg></span><b>蓝牙心率带</b><small>' + (S.hr.on ? ('已连接 · ' + (S.hr.bpm || '—') + ' bpm') : '点击搜索连接') + '</small></button>';
+    h += '<button class="toolCard" id="tlOsmTrails"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18l5-10 4 6 3-4 6 8H3z"/><circle cx="17.5" cy="6.5" r="2"/></svg></span><b>周边开源步道</b><small>检索视野内 OSM 徒步路线</small></button>';
     h += '<button class="toolCard toolCard-sos" id="tlSos"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span><b>一键 SOS 求助</b><small id="tlSosSub">发送当前坐标短信</small></button>';
     h += '</div>';
     openSheet(h);
@@ -1220,7 +1318,8 @@
       renderToolbox();
     });
     on('tlHR', function () { renderHR(); });
-    on('tlSos', function () { sendSOS(); });
+    on('tlOsmTrails', function () { renderOsmTrails(); });
+        on('tlSos', function () { sendSOS(); });
     if (S_WX_CACHE && S_WX_CACHE.data) {
       var ws = $('tlWxSub');
       if (ws) ws.textContent = S_WX_CACHE.data.temp + '°C · ' + S_WX_CACHE.data.desc;
@@ -1231,12 +1330,184 @@
     });
   }
 
+  /* ---------- OpenStreetMap / Overpass 视野内开源步道检索 ---------- */
+  var S_OSM_PREVIEW = null;
+  function clearOsmPreview() {
+    if (S_OSM_PREVIEW && S.map) {
+      S.map.removeLayer(S_OSM_PREVIEW);
+      S_OSM_PREVIEW = null;
+    }
+  }
+  function parseOverpassRoutes(json) {
+    var els = (json && json.elements) || [];
+    var routes = [];
+    var netNames = { iwn: '国际步道', nwn: '国家步道', rwn: '区域步道', lwn: '本地步道' };
+    els.forEach(function (el) {
+      if (el.type !== 'relation' || !el.members) return;
+      var tags = el.tags || {};
+      var name = tags['name:zh'] || tags['name:zh-Hans'] || tags.name || tags.ref || ('OSM 步道 #' + el.id);
+      var pts = [];
+      var segCount = 0;
+      el.members.forEach(function (m) {
+        if (m.type !== 'way' || !m.geometry || m.geometry.length < 2) return;
+        var g = m.geometry;
+        if (pts.length > 0) {
+          var prev = pts[pts.length - 1];
+          var dStart = Geo.dist([prev.la, prev.lo], [g[0].lat, g[0].lon]);
+          var dEnd = Geo.dist([prev.la, prev.lo], [g[g.length - 1].lat, g[g.length - 1].lon]);
+          if (dEnd < dStart && dEnd < 80) {
+            g = g.slice().reverse();
+            dStart = dEnd;
+          }
+          if (dStart > 80) pts.push({ gap: true });
+        }
+        g.forEach(function (pt) {
+          pts.push({ la: pt.lat, lo: pt.lon, al: null, t: Date.now() });
+        });
+        segCount++;
+      });
+      var validPts = pts.filter(function (p) { return !p.gap; });
+      if (validPts.length < 2) return;
+      var dist = 0, prevPt = null;
+      pts.forEach(function (p) {
+        if (p.gap) { prevPt = null; return; }
+        if (prevPt) dist += Geo.dist([prevPt.la, prevPt.lo], [p.la, p.lo]);
+        prevPt = p;
+      });
+      routes.push({
+        id: 'osm_' + el.id,
+        name: name,
+        ref: tags.ref || '',
+        network: netNames[tags.network] || '开源步道',
+        dist: dist,
+        segCount: segCount,
+        points: pts
+      });
+    });
+    routes.sort(function (a, b) { return b.dist - a.dist; });
+    return routes;
+  }
+
+  function queryOverpassViewport(s, w, n, e) {
+    var q = '[out:json][timeout:18];relation["type"="route"]["route"~"^(hiking|foot|walking)$"](' +
+      s.toFixed(4) + ',' + w.toFixed(4) + ',' + n.toFixed(4) + ',' + e.toFixed(4) + ');out body geom;';
+    var endpoints = [
+      'https://overpass-api.de/api/interpreter',
+      'https://overpass.kumi.systems/api/interpreter'
+    ];
+    function tryIdx(idx) {
+      if (idx >= endpoints.length) return Promise.reject(new Error('OVERPASS_FAIL'));
+      return fetch(endpoints[idx], {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body: 'data=' + encodeURIComponent(q)
+      }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).catch(function () {
+        return tryIdx(idx + 1);
+      });
+    }
+    return tryIdx(0);
+  }
+
+  function renderOsmTrails() {
+    var b = S.map.getBounds();
+    var sw = undisp(b.getSouthWest().lat, b.getSouthWest().lng);
+    var ne = undisp(b.getNorthEast().lat, b.getNorthEast().lng);
+    var s = Math.min(sw[0], ne[0]), n = Math.max(sw[0], ne[0]);
+    var w = Math.min(sw[1], ne[1]), e = Math.max(sw[1], ne[1]);
+
+    var h = '<div class="wx-head"><h3>周边开源步道 (OSM)</h3><button class="segBtn" id="osmRef" style="flex:0 0 auto;padding:0 12px;height:30px">重新检索</button></div>';
+    if ((n - s) > 0.65 || (e - w) > 0.65) {
+      h += '<div class="empty">当前地图视野过大（超过约 60 公里）<br>请先放大地图到目标山区，再点「重新检索」获取周边 OpenStreetMap 徒步路线。</div>';
+      openSub(h, renderToolbox);
+      if ($('osmRef')) $('osmRef').onclick = renderOsmTrails;
+      return;
+    }
+
+    h += '<div class="empty" id="osmBody">正在从 OpenStreetMap 检索当前视野内的徒步路线…</div>';
+    openSub(h, renderToolbox);
+    if ($('osmRef')) $('osmRef').onclick = renderOsmTrails;
+
+    queryOverpassViewport(s, w, n, e).then(function (json) {
+      var body = $('osmBody');
+      if (!body) return;
+      var routes = parseOverpassRoutes(json);
+      if (!routes.length) {
+        body.className = 'empty';
+        body.innerHTML = '当前视野内暂未找到已标注的 OSM 徒步路线<br>提示：可尝试缩小一点范围，或直接通过微信/两步路/六只脚「用其他应用打开 → 山脊」一键导入 GPX/KML。';
+        return;
+      }
+      var out = '<div class="osm-tip">找到 <b>' + routes.length + '</b> 条开源步道 · 数据来自 OpenStreetMap</div>';
+      routes.forEach(function (rt, idx) {
+        out += '<div class="row osm-row">' +
+          '<div class="grow"><b>' + Geo.esc(rt.name) + '</b><small>' +
+          Geo.esc(rt.network) + (rt.ref ? (' · ' + Geo.esc(rt.ref)) : '') + ' · ' +
+          Geo.fmtKm(rt.dist) + ' 公里</small></div>' +
+          '<button class="segBtn" data-osm-pre="' + idx + '" style="flex:0 0 auto;padding:0 10px;height:30px">预览</button>' +
+          '<button class="segBtn on" data-osm-save="' + idx + '" style="flex:0 0 auto;padding:0 10px;height:30px">存轨迹</button>' +
+        '</div>';
+      });
+      body.className = '';
+      body.innerHTML = out;
+
+      body.querySelectorAll('[data-osm-pre]').forEach(function (btn) {
+        btn.onclick = function (ev) {
+          ev.stopPropagation();
+          var rt = routes[Number(btn.dataset.osmPre)];
+          if (!rt) return;
+          clearOsmPreview();
+          S_OSM_PREVIEW = polyOf(rt.points, '#2997ff', 5).addTo(S.map);
+          var bb = L.latLngBounds([]);
+          rt.points.forEach(function (p) { if (!p.gap && p.la != null) bb.extend(disp(p.la, p.lo)); });
+          if (bb.isValid()) {
+            S.follow = false;
+            if ($('btnLocate')) $('btnLocate').classList.remove('on');
+            S.map.fitBounds(bb, { padding: [50, 70], maxZoom: 15 });
+          }
+          closeSheet();
+          toast('正在预览：' + rt.name);
+        };
+      });
+      body.querySelectorAll('[data-osm-save]').forEach(function (btn) {
+        btn.onclick = function (ev) {
+          ev.stopPropagation();
+          var rt = routes[Number(btn.dataset.osmSave)];
+          if (!rt) return;
+          clearOsmPreview();
+          var t = {
+            id: 't' + Date.now(),
+            name: rt.name,
+            group: 'OSM开源步道',
+            created: Date.now(),
+            ended: Date.now(),
+            points: rt.points,
+            dist: rt.dist,
+            dur: 0,
+            color: PALETTE[S.tracks.length % PALETTE.length]
+          };
+          S.tracks.unshift(t);
+          DB.putTrack(t);
+          showTrackOnMap(t);
+          closeSheet();
+          toast('已存为本地轨迹：' + rt.name);
+        };
+      });
+    }).catch(function () {
+      var body = $('osmBody');
+      if (body) {
+        body.className = 'empty';
+        body.textContent = 'OpenStreetMap 步道接口连接超时，请稍后重试或放大视野再试';
+      }
+    });
+  }
+
   /* ---------- 我的数据统一入口（轨迹 | 路点 | 照片） ---------- */
   function dataTabBarHtml(active) {
-    return '<div class="dataTabs">' +
+    return '<div class="dataTabs dataTabs-2">' +
       '<button class="dataTab ' + (active === 'tracks' ? 'on' : '') + '" data-dtab="tracks">轨迹 (' + S.tracks.length + ')</button>' +
       '<button class="dataTab ' + (active === 'wpts' ? 'on' : '') + '" data-dtab="wpts">路点 (' + S.wpts.length + ')</button>' +
-      '<button class="dataTab ' + (active === 'photos' ? 'on' : '') + '" data-dtab="photos">照片 (' + S.photos.length + ')</button>' +
       '</div>';
   }
   function bindDataTabs() {
@@ -3028,16 +3299,28 @@
     $('navOff').textContent = '直线前往「' + S_WPT_NAV.name + '」· ' + bearingLabel(brg);
   }
 
+  var S_WPT_ONLY_PHOTO = false;
+  function wptPhotoThumb(w) {
+    if (w && w.thumb) return w.thumb;
+    var found = (S.photos || []).filter(function (ph) { return ph.wptId === w.id; })[0];
+    return found ? found.thumb : null;
+  }
   function renderWptFolders(fromHub) {
     S.dataTab = 'wpts';
     SHEET_RENDER = function () { renderWptFolders(true); };
+    var photoWptCnt = S.wpts.filter(function (w) { return !!wptPhotoThumb(w); }).length;
+    var list = S_WPT_ONLY_PHOTO ? S.wpts.filter(function (w) { return !!wptPhotoThumb(w); }) : S.wpts;
     var groups = {};
-    S.wpts.forEach(function (w) {
+    list.forEach(function (w) {
       var f = w.folder || '默认文件夹';
       (groups[f] = groups[f] || []).push(w);
     });
     var keys = Object.keys(groups);
     var h = '<h3>我的数据</h3>' + dataTabBarHtml('wpts') +
+      '<div class="chips" style="margin-bottom:10px">' +
+      '<button class="chip ' + (!S_WPT_ONLY_PHOTO ? 'on' : '') + '" id="wfAll">全部路点 (' + S.wpts.length + ')</button>' +
+      '<button class="chip ' + (S_WPT_ONLY_PHOTO ? 'on' : '') + '" id="wfPhoto">含照片 (' + photoWptCnt + ')</button>' +
+      '</div>' +
       '<button class="btn-ghost" id="btnAddCenterWpt" style="margin-bottom:12px">+ 在当前地图中心添加路点</button>';
     if (!keys.length) {
       h += '<div class="empty">还没有路点，长按地图任意位置即可添加</div>';
@@ -3050,8 +3333,10 @@
           (hidden ? '显示' : '隐藏') + '</button></div>';
         if (!hidden) {
           groups[f].forEach(function (w) {
-            h += '<div class="row" data-wid="' + w.id + '" style="margin-left:14px"><div class="grow"><b>' +
-              Geo.esc(w.name) + '</b><small>' + w.la.toFixed(5) + ', ' + w.lo.toFixed(5) +
+            var th = wptPhotoThumb(w);
+            h += '<div class="row" data-wid="' + w.id + '" style="margin-left:14px">' +
+              (th ? '<img class="wpt-row-thumb" src="data:image/jpeg;base64,' + th + '">' : '') +
+              '<div class="grow"><b>' + Geo.esc(w.name) + '</b><small>' + w.la.toFixed(5) + ', ' + w.lo.toFixed(5) +
               (w.note ? ' · ' + Geo.esc(w.note) : '') + '</small></div><span class="chev">›</span></div>';
           });
         }
@@ -3059,6 +3344,8 @@
     }
     openSheet(h);
     bindDataTabs();
+    if ($('wfAll')) $('wfAll').onclick = function () { S_WPT_ONLY_PHOTO = false; renderWptFolders(true); };
+    if ($('wfPhoto')) $('wfPhoto').onclick = function () { S_WPT_ONLY_PHOTO = true; renderWptFolders(true); };
     var addBtn = $('btnAddCenterWpt');
     if (addBtn) addBtn.onclick = function () { closeSheet(); addWpt(S.map.getCenter()); };
     document.querySelectorAll('[data-wftog]').forEach(function (btn) {
@@ -3216,7 +3503,12 @@
       var folder = w.folder || '默认文件夹';
       if (S_HIDDEN_WPT_FOLDERS[folder]) return;
       if (w.minZoom && z < w.minZoom) return;
-      var m = L.marker(disp(w.la, w.lo), { icon: wptIcon(w), draggable: true }).addTo(S.wptLayer);
+      var th = wptPhotoThumb(w);
+      var ic = th ? L.divIcon({
+        className: '', iconSize: [38, 38], iconAnchor: [19, 42],
+        html: '<div class="ph"><img src="data:image/jpeg;base64,' + th + '">' + (w.note ? '<div class="ph-foot">·</div>' : '') + '</div>'
+      }) : wptIcon(w);
+      var m = L.marker(disp(w.la, w.lo), { icon: ic, draggable: true }).addTo(S.wptLayer);
       m.on('click', function () { showWptQuickPill(w); });
       m.on('dragend', function (e) {
         var ll = e.target.getLatLng();
@@ -4256,25 +4548,37 @@
   window.onPhoto = function (o) {
     if (!o || !o.thumb) { toast('没拿到照片'); return; }
     pendingPhoto = o;
-    var h = '<h3>这张照片</h3>' +
+    var nowD = new Date(o.t || Date.now());
+    var defName = '随手拍 ' + String(nowD.getHours()).padStart(2, '0') + ':' + String(nowD.getMinutes()).padStart(2, '0');
+    var h = '<h3>保存为带图路点</h3>' +
       '<img class="ph-preview" src="data:image/jpeg;base64,' + o.thumb + '">' +
-      '<textarea id="photoNote" placeholder="写点备注，比如「山顶、有水、路封了」"></textarea>' +
-      '<button class="btn-wide" id="photoSave">保存到这条轨迹</button>' +
+      '<input id="photoWptName" class="searchInput" style="margin-bottom:8px" value="' + defName + '" placeholder="路点名称">' +
+      '<textarea id="photoNote" placeholder="写点备注，比如「山顶、有水、岔路口」"></textarea>' +
+      '<button class="btn-wide" id="photoSave">保存为路点</button>' +
       '<button class="btn-ghost" id="photoDrop">不要这张</button>';
     openSheet(h);
     $('photoSave').onclick = function () {
-      var note = ($('photoNote') && $('photoNote').value) || '';
+      var note = (($('photoNote') && $('photoNote').value) || '').trim();
+      var wName = (($('photoWptName') && $('photoWptName').value) || '').trim() || defName;
+      var c = S.map ? undisp(S.map.getCenter().lat, S.map.getCenter().lng) : [35, 105];
+      var la = o.la != null ? o.la : (S.lastFix ? S.lastFix.la : c[0]);
+      var lo = o.lo != null ? o.lo : (S.lastFix ? S.lastFix.lo : c[1]);
+      var al = (S.lastFix && S.lastFix.al != null) ? S.lastFix.al : null;
+      var wId = 'w' + Date.now();
+      var w = {
+        id: wId, name: wName, note: note, folder: '随手拍', icon: 'camera', color: '#30d158',
+        la: la, lo: lo, al: al, t: o.t || Date.now(), thumb: o.thumb, showName: false
+      };
+      S.wpts.push(w); DB.putWpt(w);
       var ph = {
         id: 'ph' + Date.now(), thumb: o.thumb, file: o.file || null,
-        t: o.t || Date.now(), note: note.trim(),
-        la: o.la != null ? o.la : (S.lastFix ? S.lastFix.la : null),
-        lo: o.lo != null ? o.lo : (S.lastFix ? S.lastFix.lo : null),
-        sessionId: S.sessionId, trackId: null
+        t: o.t || Date.now(), note: note, la: la, lo: lo,
+        sessionId: S.sessionId, trackId: null, wptId: wId
       };
       S.photos.push(ph); DB.putPhoto(ph);
-      addPhotoMarker(ph);
+      drawWpts();
       closeSheet();
-      toast(note ? '照片已保存，带备注' : '照片已保存');
+      toast('已保存为带图路点：' + wName);
     };
     $('photoDrop').onclick = function () { closeSheet(); };
   };
@@ -5129,11 +5433,54 @@
       if (navigator.vibrate) navigator.vibrate(16);
       toast('已继续记录');
     };
-    if ($('rpStop')) $('rpStop').onclick = function () {
+    function openFinishModal() {
       if (!S.rec) return;
-      dialog({ title: '结束本次徒步记录？', msg: '已记录 ' + Geo.fmtKm(Geo.trackDist(S.rec.points)) + ' 公里，点「保存结束」将写入轨迹库', ok: '保存结束', cancel: '继续暂停' })
-        .then(function (yes) { if (yes) stopRec(true); });
+      var m = $('finishModal');
+      if (!m) { stopRec(true); return; }
+      var distM = Geo.trackDist(S.rec.points);
+      var st = calcLiveStats(S.rec.points);
+      if ($('finDist')) $('finDist').textContent = Geo.fmtKm(distM);
+      if ($('finTime')) $('finTime').textContent = fmtHms(activeMs());
+      if ($('finGain')) $('finGain').textContent = '+' + st.gain + 'm';
+      var inp = $('finName');
+      if (inp) inp.value = '徒步 ' + fmtNow();
+      m.classList.add('on');
+    }
+    function closeFinishModal() {
+      var m = $('finishModal');
+      if (m) m.classList.remove('on');
+    }
+    if ($('rpStop')) $('rpStop').onclick = openFinishModal;
+    if ($('finCancel')) $('finCancel').onclick = closeFinishModal;
+    if ($('finSave')) $('finSave').onclick = function () {
+      var nm = $('finName') ? $('finName').value : '';
+      closeFinishModal();
+      stopRec(true, nm);
     };
+    if ($('finDiscard')) $('finDiscard').onclick = function () {
+      closeFinishModal();
+      stopRec(false);
+    };
+    // Sync horizontal swipe pager dot indicators
+    var pager = $('rpPager');
+    if (pager) {
+      pager.addEventListener('scroll', function () {
+        var w = pager.clientWidth || 1;
+        var idx = Math.max(0, Math.min(2, Math.round(pager.scrollLeft / w)));
+        var dots = document.querySelectorAll('#rpDots i');
+        dots.forEach(function (d, i) { d.classList.toggle('on', i === idx); });
+        if (idx === 2 && S.rec) {
+          var st = calcLiveStats(S.rec.points);
+          drawLiveEleChart(st.alts, st.minAl, st.maxAl);
+        }
+      }, { passive: true });
+      document.querySelectorAll('#rpDots i').forEach(function (dot) {
+        dot.onclick = function () {
+          var pg = Number(dot.dataset.pg) || 0;
+          pager.scrollTo({ left: pg * (pager.clientWidth || 300), behavior: 'smooth' });
+        };
+      });
+    }
     var holdBtn = $('rpHoldPause');
     if (holdBtn) {
       var holdTimer = null, holdFired = false;
@@ -5221,7 +5568,22 @@
     DB.allWpts().then(function (list) { S.wpts = list || []; drawWpts(); });
     DB.allPhotos().then(function (list) {
       S.photos = list || [];
-      drawPhotos();
+      var migrated = false;
+      S.photos.forEach(function (ph, idx) {
+        if (ph.wptId || ph.la == null || ph.lo == null) return;
+        var wId = 'w_ph_' + (ph.id || idx);
+        if (!S.wpts.some(function (x) { return x.id === wId; })) {
+          var d = new Date(ph.t || Date.now());
+          var nm = (ph.note && ph.note.slice(0, 12)) || ('随手拍 ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'));
+          var w = { id: wId, name: nm, note: ph.note || '', folder: '随手拍', icon: 'camera', color: '#30d158',
+                    la: ph.la, lo: ph.lo, al: null, t: ph.t || Date.now(), thumb: ph.thumb, showName: false };
+          S.wpts.push(w); DB.putWpt(w);
+        }
+        ph.wptId = wId; DB.putPhoto(ph);
+        migrated = true;
+      });
+      if (S.photoLayer) S.photoLayer.clearLayers();
+      drawWpts();
     });
     DB.allTracks().then(function (list) {
       S.tracks = (list || []).sort(function (a, b) { return b.created - a.created; });

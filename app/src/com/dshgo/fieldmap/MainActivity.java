@@ -150,11 +150,54 @@ public class MainActivity extends Activity implements GpsService.Listener {
                             new java.io.ByteArrayInputStream(data));
                 } catch (Throwable t) { return null; }
             }
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                pageReady = true;
+                if (pendingImportUri != null) {
+                    final Uri u = pendingImportUri;
+                    pendingImportUri = null;
+                    view.postDelayed(new Runnable() {
+                        public void run() { importUriAsync(u); }
+                    }, 550);
+                }
+            }
         });
         web.addJavascriptInterface(new Bridge(), "N");
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
         keepScreenAlive(true);
+        handleIncomingIntent(getIntent());
+    }
+
+    volatile boolean pageReady = false;
+    Uri pendingImportUri = null;
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingIntent(intent);
+    }
+
+    void handleIncomingIntent(Intent intent) {
+        if (intent == null) return;
+        String act = intent.getAction();
+        Uri uri = null;
+        if (Intent.ACTION_VIEW.equals(act)) {
+            uri = intent.getData();
+        } else if (Intent.ACTION_SEND.equals(act)) {
+            uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        }
+        if (uri == null) return;
+        if (pageReady && web != null) {
+            final Uri target = uri;
+            web.postDelayed(new Runnable() {
+                public void run() { importUriAsync(target); }
+            }, 200);
+        } else {
+            pendingImportUri = uri;
+        }
     }
 
     // 日志先写内部目录，再定期复制到 下载/DSH-Go（MediaStore，宿主可直接读）
@@ -299,53 +342,70 @@ public class MainActivity extends Activity implements GpsService.Listener {
         if (res != RESULT_OK || data == null || data.getData() == null) {
             js("window.onFilePicked&&window.onFilePicked(null,null,null)"); return;
         }
-        Uri uri = data.getData();
-        try {
-            String name = "import.bin";
-            android.database.Cursor c = getContentResolver().query(uri, null, null, null, null);
-            if (c != null) {
-                int i = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
-                if (c.moveToFirst() && i >= 0) name = c.getString(i);
-                c.close();
+        importUriAsync(data.getData());
+    }
+
+    void importUriAsync(final Uri uri) {
+        if (uri == null) return;
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    String name = null;
+                    try {
+                        android.database.Cursor c = getContentResolver().query(uri, null, null, null, null);
+                        if (c != null) {
+                            int i = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                            if (c.moveToFirst() && i >= 0) name = c.getString(i);
+                            c.close();
+                        }
+                    } catch (Exception ignored) {}
+                    if (name == null || name.trim().isEmpty()) {
+                        String seg = uri.getLastPathSegment();
+                        if (seg != null && seg.contains("/")) seg = seg.substring(seg.lastIndexOf('/') + 1);
+                        name = (seg != null && !seg.trim().isEmpty()) ? seg : "import.gpx";
+                    }
+                    InputStream in = getContentResolver().openInputStream(uri);
+                    if (in == null) { js("window.onFilePicked&&window.onFilePicked(null,null,'OPEN_FAILED')"); return; }
+                    ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                    byte[] buf = new byte[65536];
+                    int n, total = 0; final int LIMIT = 60 * 1024 * 1024;
+                    while ((n = in.read(buf)) > 0) {
+                        total += n;
+                        if (total > LIMIT) { in.close(); js("window.onFilePicked&&window.onFilePicked(null,null,'TOO_BIG')"); return; }
+                        bo.write(buf, 0, n);
+                    }
+                    in.close();
+                    byte[] raw = bo.toByteArray();
+                    String low = name.toLowerCase();
+                    if (low.endsWith(".hgt")) {
+                        File dst = new File(DemReader.dir(MainActivity.this), name.replaceAll("[^\w.]", "_"));
+                        FileOutputStream fo = new FileOutputStream(dst);
+                        fo.write(raw); fo.close();
+                        toast("已导入本地 DEM 高程文件：" + dst.getName());
+                        js("window.onDemChanged&&window.onDemChanged()");
+                        return;
+                    }
+                    if (low.endsWith(".mbtiles")) {
+                        File dst = new File(Mbtiles.dir(MainActivity.this), name.replaceAll("[^\w\u4e00-\u9fa5.]", "_"));
+                        FileOutputStream fo = new FileOutputStream(dst);
+                        fo.write(raw); fo.close();
+                        js("window.onMbtiles&&window.onMbtiles(" + Mbtiles.list(MainActivity.this).toString() + ")");
+                        js("window.toast&&window.toast('已导入离线包：" + name + "')");
+                        return;
+                    }
+                    if (low.endsWith(".kmz")) {
+                        byte[] kml = unzipFirstKml(raw);
+                        if (kml == null) { js("window.onFilePicked&&window.onFilePicked(null,null,'KMZ_NO_KML')"); return; }
+                        raw = kml;
+                        name = name.substring(0, name.length() - 4) + ".kml";
+                    }
+                    String b64 = Base64.encodeToString(raw, Base64.NO_WRAP);
+                    js("window.onFilePicked&&window.onFilePicked('" + b64 + "'," + JSONObject.quote(name) + ")");
+                } catch (Exception e) {
+                    js("window.onFilePicked&&window.onFilePicked(null,null," + JSONObject.quote(e.toString()) + ")");
+                }
             }
-            InputStream in = getContentResolver().openInputStream(uri);
-            ByteArrayOutputStream bo = new ByteArrayOutputStream();
-            byte[] buf = new byte[65536];
-            int n, total = 0; final int LIMIT = 60 * 1024 * 1024;
-            while ((n = in.read(buf)) > 0) {
-                total += n;
-                if (total > LIMIT) { in.close(); js("window.onFilePicked&&window.onFilePicked(null,null,'TOO_BIG')"); return; }
-                bo.write(buf, 0, n);
-            }
-            in.close();
-            byte[] raw = bo.toByteArray();
-            if (name.toLowerCase().endsWith(".hgt")) {
-                File dst = new File(DemReader.dir(MainActivity.this), name.replaceAll("[^\\w.]", "_"));
-                FileOutputStream fo = new FileOutputStream(dst);
-                fo.write(raw); fo.close();
-                toast("已导入本地 DEM 高程文件：" + dst.getName());
-                js("window.onDemChanged&&window.onDemChanged()");
-                return;
-            }
-            if (name.toLowerCase().endsWith(".mbtiles")) {
-                File dst = new File(Mbtiles.dir(MainActivity.this), name.replaceAll("[^\\w\\u4e00-\\u9fa5.]", "_"));
-                FileOutputStream fo = new FileOutputStream(dst);
-                fo.write(raw); fo.close();
-                js("window.onMbtiles&&window.onMbtiles(" + Mbtiles.list(MainActivity.this).toString() + ")");
-                js("window.toast&&window.toast('已导入离线包：" + name + "')");
-                return;
-            }
-            if (name.toLowerCase().endsWith(".kmz")) {
-                byte[] kml = unzipFirstKml(raw);
-                if (kml == null) { js("window.onFilePicked&&window.onFilePicked(null,null,'KMZ_NO_KML')"); return; }
-                raw = kml;
-                name = name.substring(0, name.length() - 4) + ".kml";
-            }
-            String b64 = Base64.encodeToString(raw, Base64.NO_WRAP);
-            js("window.onFilePicked&&window.onFilePicked('" + b64 + "'," + JSONObject.quote(name) + ")");
-        } catch (Exception e) {
-            js("window.onFilePicked&&window.onFilePicked(null,null," + JSONObject.quote(e.toString()) + ")");
-        }
+        }).start();
     }
 
     // ---- 照片 ----

@@ -817,7 +817,8 @@
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
     var isLight = document.body.classList.contains('light');
-    ctx.strokeStyle = isLight ? '#0071e3' : '#30d158';
+    var chartLine = getComputedStyle(document.body).getPropertyValue('--chart-line').trim() || (isLight ? '#59654a' : '#c3cbc8');
+    ctx.strokeStyle = chartLine;
     ctx.lineWidth = 2.2;
     ctx.lineJoin = 'round';
     ctx.stroke();
@@ -826,8 +827,8 @@
     ctx.lineTo(padX, h - 2);
     ctx.closePath();
     var grad = ctx.createLinearGradient(0, padY, 0, h);
-    grad.addColorStop(0, isLight ? 'rgba(0,113,227,0.28)' : 'rgba(48,209,88,0.30)');
-    grad.addColorStop(1, 'rgba(48,209,88,0.0)');
+    grad.addColorStop(0, isLight ? 'rgba(89,101,74,0.24)' : 'rgba(195,203,200,0.24)');
+    grad.addColorStop(1, 'rgba(195,203,200,0.0)');
     ctx.fillStyle = grad;
     ctx.fill();
   }
@@ -1197,30 +1198,31 @@
   }
 
   function applyAppleTheme() {
-    document.body.classList.remove('style-dji');
-    document.body.classList.add('style-apple');
+    document.body.classList.remove('style-dji', 'style-apple', 'style-forest', 'style-tactical');
+    document.body.classList.add('style-ridge');
     var savedLight = localStorage.getItem('theme_light');
     if (savedLight === null) savedLight = localStorage.getItem('theme_light_apple');
     if (savedLight !== null) {
       toggleTheme(savedLight === '1', true);
     }
     var savedStyle = localStorage.getItem('ui_style');
-    if (savedStyle === 'tactical' || savedStyle === 'forest') toggleUiStyle(savedStyle, true);
+    if (savedStyle === 'tactical' || savedStyle === 'forest' || savedStyle === 'ridge') toggleUiStyle(savedStyle, true);
   }
 
   function getUiStyle() {
     if (document.body.classList.contains('style-tactical')) return 'tactical';
     if (document.body.classList.contains('style-forest')) return 'forest';
-    return 'apple';
+    return 'ridge';
   }
   function toggleUiStyle(mode, silent) {
-    var m = (mode === 'tactical' || mode === 'forest') ? mode : 'apple';
-    document.body.classList.toggle('style-apple', m === 'apple');
+    var m = (mode === 'tactical' || mode === 'forest') ? mode : 'ridge';
+    document.body.classList.toggle('style-apple', false);
+    document.body.classList.toggle('style-ridge', m === 'ridge');
     document.body.classList.toggle('style-forest', m === 'forest');
     document.body.classList.toggle('style-tactical', m === 'tactical');
     localStorage.setItem('ui_style', m);
     if (!silent) {
-      var names = { apple: '极简风格', forest: '深森林绿风格', tactical: 'FIELD OPS 战术风格' };
+      var names = { ridge: '山脊野外仪表风格', forest: '深森林绿风格', tactical: 'FIELD OPS 战术风格' };
       toast('已切换至' + names[m]);
     }
   }
@@ -1337,6 +1339,7 @@
     $('sheet').classList.toggle('page', !!pageMode);
     $('sheet').classList.add('open');
     $('mask').classList.add('on');
+    document.body.classList.add('sheet-open');
   }
   function closeSheet() {
     MERGE.on = false; MERGE.sel = {};
@@ -1345,6 +1348,7 @@
     $('sheet').classList.remove('open');
     $('sheet').classList.remove('page');
     $('mask').classList.remove('on');
+    document.body.classList.remove('sheet-open');
     if (sheetClearT) clearTimeout(sheetClearT);
     sheetClearT = setTimeout(function () { $('sheetBody').innerHTML = ''; sheetClearT = null; }, 320);
   }
@@ -1395,10 +1399,10 @@
       ? '深松绿 #172722 · 雾松白 #F2F3EE · 四明山等高线'
       : (curSt === 'tactical'
         ? '枪灰/狼灰 · 鳄鱼绿/游骑兵绿 · 郊狼棕 · 信号琥珀'
-        : '原生极简圆润风格，适合日常轻徒步');
-    h += '<div class="row stylePickerRow"><div class="grow"><b>界面配色风格</b><small>' + stDesc + '</small>' +
+        : '狼灰仪表面板 · 鳄鱼色强调 · 救援橙状态色（本版方案）');
+    h += '<div class="row stylePickerRow"><div class="grow"><b>界面风格</b><small>' + stDesc + '</small>' +
       '<div class="styleSeg">' +
-      '<button class="segBtn ' + (curSt === 'apple' ? 'on' : '') + '" data-uistyle="apple">极简</button>' +
+      '<button class="segBtn ' + (curSt === 'ridge' ? 'on' : '') + '" data-uistyle="ridge">RIDGE</button>' +
       '<button class="segBtn ' + (curSt === 'forest' ? 'on' : '') + '" data-uistyle="forest">深森林绿</button>' +
       '<button class="segBtn ' + (curSt === 'tactical' ? 'on' : '') + '" data-uistyle="tactical">FIELD OPS</button>' +
       '</div></div></div>';
@@ -1440,7 +1444,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 8.9</div>';
+    h += '<div class="aboutLine">山脊 · 版本 9.3</div>';
 
     openSheet(h, true);
     S.inDetail = null;
@@ -1869,12 +1873,10 @@
     h += '<button class="toolCard" id="tlWeather"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></span><b>气象</b><small id="tlWxSub">风速 · 气压 · 24h预报</small></button>';
     h += '<button class="toolCard" id="tlMeasure"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17L17 3l4 4L7 21H3v-4z"/><path d="M14 6l4 4"/><path d="M10 10l2 2"/><path d="M7 13l2 2"/></svg></span><b>地图测距</b><small>多点量算距离</small></button>';
     h += '<button class="toolCard" id="tlRoute"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19h5a4 4 0 0 0 0-8h-3a4 4 0 0 1 0-8h5"/></svg></span><b>离线规划</b><small>BRouter 步道算路</small></button>';
-    h += '</div><div class="toolSectionLabel">安全与设备</div><div class="toolGrid">';
     h += '<button class="toolCard ' + (S_CROSSHAIR_ON ? 'on' : '') + '" id="tlCrosshair"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></span><b>准星标定</b><small>' + (S_CROSSHAIR_ON ? '已开启 · 距离与方位' : '已关闭 · 点击开启') + '</small></button>';
     h += '<button class="toolCard ' + (S.hr.on ? 'on' : '') + '" id="tlHR"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg></span><b>蓝牙心率带</b><small>' + (S.hr.on ? ('已连接 · ' + (S.hr.bpm || '—') + ' bpm') : '点击搜索连接') + '</small></button>';
     h += '<button class="toolCard toolCard-retreat" id="tlRetreat"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg></span><b>离线撤退规划</b><small>无网规划下撤路线</small></button>';
     h += '<button class="toolCard" id="tlBaro"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><b>气压海拔校准</b><small id="tlBaroSub">' + (S_BARO_OFFSET ? ('已校准 ' + (S_BARO_OFFSET > 0 ? '+' : '') + Math.round(S_BARO_OFFSET) + 'm') : '用已知海拔标定') + '</small></button>';
-    h += '</div><div class="toolSectionLabel">户外参考与安全</div><div class="toolGrid">';
     h += '<button class="toolCard" id="tlKnots"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17a4 4 0 0 1 0-8h3a4 4 0 0 1 0 8H7z"/><path d="M14 7h3a4 4 0 0 1 0 8h-3a4 4 0 0 1 0-8z"/></svg></span><b>户外绳结手册</b><small>12 种离线图解教程</small></button>';
     h += '<button class="toolCard toolCard-sos" id="tlSos"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span><b>一键 SOS 求助</b><small id="tlSosSub">发送当前坐标短信</small></button>';
     h += '</div>';
@@ -2263,10 +2265,9 @@
 
   /* ---------- 我的数据统一入口（轨迹 | 路点 | 照片） ---------- */
   function dataTabBarHtml(active) {
-    return '<div class="dataTabs dataTabs-3">' +
+    return '<div class="dataTabs dataTabs-2">' +
       '<button class="dataTab ' + (active === 'tracks' ? 'on' : '') + '" data-dtab="tracks">轨迹 (' + S.tracks.length + ')</button>' +
       '<button class="dataTab ' + (active === 'wpts' ? 'on' : '') + '" data-dtab="wpts">路点 (' + S.wpts.length + ')</button>' +
-      '<button class="dataTab ' + (active === 'photos' ? 'on' : '') + '" data-dtab="photos">照片 (' + S.photos.length + ')</button>' +
       '</div>';
   }
   function bindDataTabs() {
@@ -3353,7 +3354,7 @@
     ctx.beginPath();
     ctx.moveTo(X(xs[0]), Y(ys[0]));
     for (var j = 1; j < xs.length; j++) ctx.lineTo(X(xs[j]), Y(ys[j]));
-    ctx.strokeStyle = opt.color || '#2ee06a';
+    ctx.strokeStyle = opt.color || getComputedStyle(document.body).getPropertyValue('--chart-line').trim() || '#c3cbc8';
     ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.stroke();
     canvas._map = function (clientX) {
@@ -3796,11 +3797,7 @@
         }).join('') + '</div>';
     }
 
-    h += '<div class="td-primary-actions">' +
-      '<button class="btn-wide" id="tdNav">沿这条轨迹导航</button>' +
-      '<button class="btn-ghost" id="tdView">在地图上查看</button></div>' +
-      '<details class="td-more"><summary>更多轨迹操作与管理</summary><div class="td-more-body">' +
-      '<div class="chartHead"><span>管理</span><em>' +
+    h += '<div class="chartHead" style="margin-top:14px"><span>管理</span><em>' +
       (t.group ? Geo.esc(t.group) : '未分组') + '</em></div>' +
       '<div style="display:flex;gap:8px;margin-bottom:10px">' +
       '<button class="btn-ghost" id="tdRename" style="flex:1;margin:0">重命名</button>' +
@@ -3808,19 +3805,21 @@
 
     var visNow = trackVisible(t);
     h += '<button class="btn-ghost" id="tdVis">' + (visNow ? '在地图上隐藏' : '在地图上显示') + '</button>' +
+      '<button class="btn-wide" id="tdNav">沿这条轨迹导航</button>' +
       '<button class="btn-ghost" id="tdOffline">下载沿线离线地图</button>' +
       '<button class="btn-ghost" id="tdShare">生成分享图</button>' +
       '<button class="btn-ghost" id="tdSticker">Strava 透明贴纸（复制剪贴板）</button>' +
       '<button class="btn-ghost" id="tdTrackback">原路返航（反向偏航导航）</button>' +
       '<button class="btn-ghost" id="tdReverse">反转轨迹方向（反穿）</button>' +
       '<button class="btn-ghost" id="tdSimplify">轨迹抽稀平滑（剔除抖动点）</button>' +
+      '<button class="btn-wide" id="tdView">在地图上查看</button>' +
       '<button class="btn-ghost" id="tdTrim">裁剪轨迹（截取某段里程）</button>' +
       '<button class="btn-ghost" id="tdCut">删除中间一段</button>' +
       '<button class="btn-ghost" id="tdPlay">回放</button>' +
       '<button class="btn-ghost" id="tdRank">同路线排行</button>' +
       '<button class="btn-ghost" id="tdCompare">和另一条对比</button>' +
       '<button class="btn-ghost" id="tdExport">导出 / 分享文件</button>' +
-      '<button class="btn-ghost danger" id="tdDelete">删除这条轨迹</button></div></details>';
+      '<button class="btn-ghost danger" id="tdDelete">删除这条轨迹</button>';
 
     openSheet(h, true);
     S.inDetail = t.id;
@@ -6446,8 +6445,16 @@
     if ($('btnFullMap')) $('btnFullMap').onclick = function () { setFullscreenMap(true); };
     if ($('btnLayers')) $('btnLayers').onclick = renderLayers;
     if ($('btnWeather')) $('btnWeather').onclick = function () { renderWeather(null); };
-    if ($('btnData')) $('btnData').onclick = function () { renderDataHub(S.dataTab || 'tracks'); };
-    if ($('btnTools')) $('btnTools').onclick = renderToolbox;
+    function setPrimaryNav(active) {
+      ['navMap', 'btnTools', 'btnData'].forEach(function (id) {
+        var el = $(id);
+        if (el) el.classList.toggle('active', id === active);
+      });
+    }
+    if ($('navMap')) $('navMap').onclick = function () { setPrimaryNav('navMap'); closeSheet(); };
+    if ($('btnData')) $('btnData').onclick = function () { setPrimaryNav('btnData'); renderDataHub(S.dataTab || 'tracks'); };
+    if ($('btnTools')) $('btnTools').onclick = function () { setPrimaryNav('btnTools'); renderToolbox(); };
+    if ($('sheetClose')) $('sheetClose').onclick = closeSheet;
     if ($('btnTracks')) $('btnTracks').onclick = function () { renderDataHub('tracks'); };
     $('mask').onclick = closeSheet;
     S.map.on('dragstart', function () { S.follow = false; $('btnLocate').classList.remove('on'); });

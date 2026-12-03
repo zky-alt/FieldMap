@@ -1204,6 +1204,19 @@
     if (savedLight !== null) {
       toggleTheme(savedLight === '1', true);
     }
+    var savedStyle = localStorage.getItem('ui_style');
+    if (savedStyle === 'tactical') toggleUiStyle('tactical', true);
+  }
+
+  function getUiStyle() {
+    return document.body.classList.contains('style-tactical') ? 'tactical' : 'apple';
+  }
+  function toggleUiStyle(mode, silent) {
+    var tac = (mode === 'tactical');
+    document.body.classList.toggle('style-tactical', tac);
+    document.body.classList.toggle('style-apple', !tac);
+    localStorage.setItem('ui_style', tac ? 'tactical' : 'apple');
+    if (!silent) toast(tac ? '已切换至战术硬核风格' : '已切换至极简风格');
   }
 
   function toggleTheme(light, skipDb) {
@@ -1369,6 +1382,11 @@
     h += '<div class="row" id="stTheme"><div class="grow"><b>' +
       (isLight ? '日间浅色模式' : '夜间深色模式') + '</b><small>日间浅色与夜间深色主题切换</small></div>' +
       '<span class="chev">' + (isLight ? '切深色' : '切浅色') + '</span></div>';
+    var isTac = getUiStyle() === 'tactical';
+    h += '<div class="row" id="stStyle"><div class="grow"><b>界面风格：' +
+      (isTac ? '战术硬核' : '极简') + '</b><small>' +
+      (isTac ? '哑光炭黑/游骑兵绿 · 狼灰浅色 · 4px工业倒角' : '当前为默认极简风格，点击体验战术硬核风') +
+      '</small></div><span class="chev">' + (isTac ? '切极简' : '切战术') + '</span></div>';
     h += '<div class="row" id="stCoord"><div class="grow"><b>' +
       (COORD_FMT === 0 ? '十进制度 (DD)' : '度分秒 (DMS)') + '</b><small>坐标显示格式</small></div>' +
       '<span class="chev">切换</span></div>';
@@ -1417,6 +1435,11 @@
       var nextLight = !document.body.classList.contains('light');
       toggleTheme(nextLight);
       toast(nextLight ? '已切换至日间浅色模式' : '已切换至夜间深色模式');
+      renderSettings();
+    });
+    on('stStyle', function () {
+      var nextTac = getUiStyle() !== 'tactical';
+      toggleUiStyle(nextTac ? 'tactical' : 'apple', false);
       renderSettings();
     });
     on('stCoord', function () { COORD_FMT = COORD_FMT === 0 ? 1 : 0; updateCoord(); renderSettings(); });
@@ -1833,12 +1856,13 @@
     h += '<button class="toolCard ' + (S.hr.on ? 'on' : '') + '" id="tlHR"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg></span><b>蓝牙心率带</b><small>' + (S.hr.on ? ('已连接 · ' + (S.hr.bpm || '—') + ' bpm') : '点击搜索连接') + '</small></button>';
     h += '<button class="toolCard toolCard-retreat" id="tlRetreat"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg></span><b>离线撤退规划</b><small>无网规划下撤路线</small></button>';
     h += '<button class="toolCard" id="tlBaro"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><b>气压海拔校准</b><small id="tlBaroSub">' + (S_BARO_OFFSET ? ('已校准 ' + (S_BARO_OFFSET > 0 ? '+' : '') + Math.round(S_BARO_OFFSET) + 'm') : '用已知海拔标定') + '</small></button>';
-    h += '<button class="toolCard" id="tlOsmPois"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 1 1 13 0c0 5.2-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.2"/></svg></span><b>周边户外 POI</b><small>山峰/水源/营地离线保存</small></button>';
-    h += '<button class="toolCard" id="tlOsmTrails"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18l5-10 4 6 3-4 6 8H3z"/><circle cx="17.5" cy="6.5" r="2"/></svg></span><b>周边开源步道</b><small>检索视野内 OSM 徒步路线</small></button>';
     h += '<button class="toolCard" id="tlKnots"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17a4 4 0 0 1 0-8h3a4 4 0 0 1 0 8H7z"/><path d="M14 7h3a4 4 0 0 1 0 8h-3a4 4 0 0 1 0-8z"/></svg></span><b>户外绳结手册</b><small>12 种离线图解教程</small></button>';
-    h += '<button class="toolCard" id="tlFullscreen"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></span><b>全屏看图</b><small>隐藏界面纯净看地形</small></button>';
     h += '<button class="toolCard toolCard-sos" id="tlSos"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span><b>一键 SOS 求助</b><small id="tlSosSub">发送当前坐标短信</small></button>';
     h += '</div>';
+    h += '<details class="tb-fold" id="tbOsmFold"><summary>开源地图检索（OSM · 国内数据较稀疏）</summary><div class="toolGrid tb-fold-grid">';
+    h += '<button class="toolCard" id="tlOsmPois"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 1 1 13 0c0 5.2-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.2"/></svg></span><b>周边户外 POI</b><small>山峰/水源/营地离线保存</small></button>';
+    h += '<button class="toolCard" id="tlOsmTrails"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18l5-10 4 6 3-4 6 8H3z"/><circle cx="17.5" cy="6.5" r="2"/></svg></span><b>周边开源步道</b><small>检索视野内 OSM 徒步路线</small></button>';
+    h += '</div></details>';
     openSheet(h);
 
     var on = function (id, fn) { var el = $(id); if (el) el.onclick = fn; };
@@ -5036,6 +5060,7 @@
     '信号': 'Signal', '按信号': 'By signal', '里程(公里)': 'Distance (km)',
     '累计爬升(m) ▾': 'Ascent (m) ▾', '运动耗时 ▾': 'Duration ▾',
     '实时海拔剖面': 'Live Elevation', '继续': 'Resume', '结束': 'Finish',
+    '界面风格：战术硬核': 'Style: Tactical', '界面风格：极简': 'Style: Minimal', '切战术': 'Tactical', '切极简': 'Minimal', '开源地图检索（OSM · 国内数据较稀疏）': 'OSM Discovery (Sparse in CN)',
     '开始记录': 'Record', '记录中': 'Recording', '已暂停': 'Paused', '继续记录': 'Resume',
     '暂停': 'Pause', '结束并保存': 'Save', '丢弃本次记录': 'Discard',
     '我的轨迹': 'My Tracks', '路点': 'Waypoints', '统计': 'Stats', '合并轨迹': 'Merge',
@@ -6386,6 +6411,7 @@
     var tb = $('btnTheme');
     if (tb) tb.onclick = function () { toggleTheme(!document.body.classList.contains('light')); };
     if ($('btnSettings')) $('btnSettings').onclick = renderSettings;
+    if ($('btnFullMap')) $('btnFullMap').onclick = function () { setFullscreenMap(true); };
     if ($('btnLayers')) $('btnLayers').onclick = renderLayers;
     if ($('btnWeather')) $('btnWeather').onclick = function () { renderWeather(null); };
     if ($('btnData')) $('btnData').onclick = function () { renderDataHub(S.dataTab || 'tracks'); };

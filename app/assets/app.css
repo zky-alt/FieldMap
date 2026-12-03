@@ -1833,3 +1833,208 @@ body.light .knot-card { background: rgba(255, 255, 255, 0.72); }
 }
 .rp-mini-btn.holding .mini-fg { stroke-dashoffset: 0; transition: stroke-dashoffset 0.5s linear; }
 .rp-mini-btn .mini-glyph { display: inline-flex; align-items: center; justify-content: center; pointer-events: none; }
+
+/* v9.1: Collapsible OSM Toolbox section */
+.tb-fold {
+  margin-top: 12px; border: 1px solid var(--glass-hairline); border-radius: 14px;
+  background: rgba(128, 128, 128, 0.08); overflow: hidden;
+}
+.tb-fold summary {
+  list-style: none; padding: 11px 14px; font-size: 13px; font-weight: 600;
+  color: var(--dim); cursor: pointer; display: flex; align-items: center; justify-content: space-between;
+  user-select: none; -webkit-user-select: none;
+}
+.tb-fold summary::-webkit-details-marker { display: none; }
+.tb-fold summary::after {
+  content: '▾'; font-size: 13px; color: var(--dim); transition: transform 0.18s ease;
+}
+.tb-fold[open] summary::after { transform: rotate(180deg); }
+.tb-fold-grid { padding: 0 10px 10px; }
+
+/* ==========================================================================
+   v9.1: Tactical Hardcore UI (Arc'teryx LEAF / PRO Inspired)
+   Dark: Matte Black + Ranger Green + Crocodile Khaki + Rescue Orange
+   Light: Wolf Urban Grey + High-Contrast Charcoal + Rescue Orange
+   ========================================================================== */
+body.style-tactical {
+  --bg: #0c0e0d;
+  --card: #161b18;
+  --txt: #e8eae6;
+  --dim: #9b9179;
+  --line: rgba(155, 145, 121, 0.28);
+  --brand: #f25c05;
+  --accent: #f25c05;
+  --glass-bg: rgba(14, 17, 15, 0.94);
+  --glass-hairline: rgba(155, 145, 121, 0.30);
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+body.style-tactical.light {
+  --bg: #cfd3d6;
+  --card: #d9dde0;
+  --txt: #121514;
+  --dim: #4c524f;
+  --line: rgba(34, 42, 38, 0.26);
+  --brand: #d94e00;
+  --accent: #d94e00;
+  --glass-bg: rgba(217, 221, 224, 0.96);
+  --glass-hairline: rgba(34, 42, 38, 0.28);
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+
+/* Sharp industrial 4-6px chamfers & crisp 1px matte borders */
+body.style-tactical .pill,
+body.style-tactical .island,
+body.style-tactical .fused-pill,
+body.style-tactical .wx-pill,
+body.style-tactical .fab,
+body.style-tactical .zoom-badge,
+body.style-tactical .coord-chip,
+body.style-tactical #bottomBar,
+body.style-tactical .rec-panel,
+body.style-tactical #btnRecord,
+body.style-tactical .toolCard,
+body.style-tactical .row,
+body.style-tactical .btn-wide,
+body.style-tactical .btn-ghost,
+body.style-tactical .tb-fold,
+body.style-tactical #toast,
+body.style-tactical .exit-full-btn {
+  border-radius: 5px !important;
+  backdrop-filter: blur(6px) !important;
+  -webkit-backdrop-filter: blur(6px) !important;
+  border: 1px solid var(--glass-hairline) !important;
+  box-shadow: var(--shadow) !important;
+}
+body.style-tactical #sheet {
+  border-radius: 8px 8px 0 0 !important;
+  background: var(--glass-bg) !important;
+  border-top: 1px solid var(--glass-hairline) !important;
+}
+body.style-tactical .rp-ico,
+body.style-tactical .rp-mini-btn,
+body.style-tactical .rp-fold-btn {
+  border-radius: 5px !important;
+}
+body.style-tactical .rp-grab {
+  width: 34px; height: 3px; border-radius: 1px !important; background: var(--dim); opacity: 0.6;
+}
+
+/* Matte Ranger Green secondary surface for cards & active panels in Dark Tactical */
+body.style-tactical:not(.light) .toolCard,
+body.style-tactical:not(.light) .row,
+body.style-tactical:not(.light) .tb-fold {
+  background: rgba(34, 43, 37, 0.86) !important;
+}
+body.style-tactical:not(.light) .fab,
+body.style-tactical:not(.light) .pill,
+body.style-tactical:not(.light) .island,
+body.style-tactical:not(.light) .fused-pill,
+body.style-tactical:not(.light) .coord-chip,
+body.style-tactical:not(.light) .zoom-badge {
+  background: rgba(16, 20, 17, 0.94) !important;
+}
+body.style-tactical.light .toolCard,
+body.style-tactical.light .row,
+body.style-tactical.light .tb-fold {
+  background: rgba(206, 211, 214, 0.92) !important;
+}
+
+/* Rescue Orange primary record button & hero telemetry */
+body.style-tactical #btnRecord {
+  background: #f25c05 !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 160, 100, 0.45) !important;
+  letter-spacing: 0.6px;
+}
+body.style-tactical.light #btnRecord {
+  background: #d94e00 !important;
+  color: #ffffff !important;
+}
+body.style-tactical .rp-stat.hero b {
+  color: #f25c05 !important;
+}
+body.style-tactical.light .rp-stat.hero b {
+  color: #d94e00 !important;
+}
+body.style-tactical .rec-panel.is-paused .rp-stat.hero b {
+  color: #e5a00d !important;
+}
+body.style-tactical .btn-wide {
+  background: #2f3a32 !important;
+  color: #e8eae6 !important;
+  border-color: rgba(155, 145, 121, 0.42) !important;
+}
+body.style-tactical.light .btn-wide {
+  background: #252b27 !important;
+  color: #f1f3f2 !important;
+}
+
+/* Instrument-grade monospace telemetry typography & 1px crosshair grid */
+body.style-tactical .coord-chip,
+body.style-tactical .zoom-badge,
+body.style-tactical .rp-stat b,
+body.style-tactical .rp-pro-cell b,
+body.style-tactical .rp-alt-chip,
+body.style-tactical .st b {
+  font-family: ui-monospace, 'SF Mono', 'Roboto Mono', 'Menlo', monospace !important;
+  font-variant-numeric: tabular-nums !important;
+  letter-spacing: -0.2px;
+}
+body.style-tactical .rp-metrics {
+  gap: 0; border-top: 1px solid var(--glass-hairline);
+  border-bottom: 1px solid var(--glass-hairline);
+  padding: 10px 0;
+}
+body.style-tactical .rp-stat + .rp-stat {
+  border-left: 1px solid var(--glass-hairline);
+}
+body.style-tactical .rp-stat small,
+body.style-tactical .rp-pro-cell small {
+  text-transform: uppercase; letter-spacing: 0.4px; font-size: 10.5px;
+}
+body.style-tactical .rp-pro-grid {
+  gap: 1px; background: var(--glass-hairline); border: 1px solid var(--glass-hairline); border-radius: 4px; overflow: hidden;
+}
+body.style-tactical .rp-pro-cell {
+  border-radius: 0 !important; background: var(--card) !important;
+}
+body.style-tactical .rp-dot {
+  border-radius: 2px !important; box-shadow: none !important;
+}
+
+/* v9.1 visual polish: fix Light Tactical rec-panel/toast contrast & remove neon glow in Tactical */
+body.style-tactical:not(.light) .rec-panel,
+body.style-tactical:not(.light) #bottomBar,
+body.style-tactical:not(.light) #toast {
+  background: rgba(14, 17, 15, 0.96) !important;
+  color: #e8eae6 !important;
+}
+body.style-tactical.light .rec-panel,
+body.style-tactical.light #bottomBar,
+body.style-tactical.light #toast {
+  background: rgba(217, 221, 224, 0.97) !important;
+  color: #121514 !important;
+}
+body.style-tactical.light .rp-alt-chip {
+  background: rgba(34, 42, 38, 0.12) !important;
+  color: #252b27 !important;
+}
+body.style-tactical .rp-ico {
+  box-shadow: none !important;
+  border: 1px solid var(--glass-hairline) !important;
+}
+body.style-tactical:not(.light) .rp-ico.photo,
+body.style-tactical:not(.light) #rpPhoto .rp-ico {
+  background: #2f3a32 !important;
+  color: #e8eae6 !important;
+  box-shadow: none !important;
+}
+body.style-tactical.light .rp-ico.photo,
+body.style-tactical.light #rpPhoto .rp-ico {
+  background: #252b27 !important;
+  color: #f1f3f2 !important;
+  box-shadow: none !important;
+}
+body.style-tactical .coord-chip {
+  border-radius: 4px !important;
+}

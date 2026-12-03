@@ -10,8 +10,8 @@ android {
         applicationId 'com.dshgo.fieldmap'
         minSdk 24
         targetSdk 34
-        versionCode 935
-        versionName '9.3.5'
+        versionCode 94
+        versionName '9.4'
     }
 
     compileOptions {

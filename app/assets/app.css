@@ -3157,3 +3157,76 @@ body.style-tactical .rp-act.hold-pause .rp-ico.hold {
 body.style-tactical .rp-mini-pill {
   border-radius: 6px !important;
 }
+
+/* ==========================================================================
+   v9.4 Full Polish & UX Fixes (All 12 Items)
+   ========================================================================== */
+.brand-mark { position: relative !important; overflow: visible !important; }
+.brand-mark .brand-dot {
+  position: absolute !important; top: -3px !important; right: -3px !important;
+  width: 9px !important; height: 9px !important; border-radius: 999px !important;
+  border: 2px solid var(--panel) !important; background: #2997ff !important;
+  box-shadow: 0 0 6px rgba(41, 151, 255, 0.55) !important;
+}
+body.is-offline .brand-mark .brand-dot { background: #8e8e93 !important; box-shadow: none !important; animation: none !important; }
+body.rec-active .brand-mark .brand-dot { background: #30d158 !important; box-shadow: 0 0 7px rgba(48, 209, 88, 0.65) !important; animation: pulseDot 1.6s infinite !important; }
+body.rec-paused .brand-mark .brand-dot { background: #ff9f0a !important; box-shadow: none !important; animation: none !important; }
+
+.leaflet-control-container .leaflet-bottom.leaflet-left {
+  top: calc(var(--safeT) + 106px) !important; bottom: auto !important;
+  left: 14px !important; right: auto !important; pointer-events: none;
+}
+body.rec-active .leaflet-control-container .leaflet-bottom.leaflet-left {
+  top: calc(var(--safeT) + 106px) !important; bottom: auto !important;
+}
+@media (max-width: 390px) {
+  .leaflet-control-container .leaflet-bottom.leaflet-left { top: calc(var(--safeT) + 100px) !important; left: 10px !important; }
+}
+.leaflet-control-scale { margin: 0 !important; }
+.leaflet-control-scale-line {
+  background: var(--glass-bg) !important; border: 1px solid var(--glass-border) !important;
+  border-bottom: 2px solid var(--accent) !important; border-radius: 8px !important;
+  color: var(--txt) !important; font-family: ui-monospace, 'SF Mono', monospace !important;
+  font-size: 10px !important; font-weight: 600 !important; line-height: 1.2 !important;
+  padding: 3px 8px !important; text-shadow: none !important; box-shadow: var(--glass-shadow) !important;
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+}
+body.style-tactical .leaflet-control-scale-line { border-radius: 4px !important; }
+body.full-map .leaflet-control-scale { opacity: 0 !important; }
+
+.rp-metrics { border-bottom: 0 !important; margin-bottom: 6px !important; padding-bottom: 8px !important; }
+.rp-actions { border-top: 1px solid var(--glass-hairline) !important; padding-top: 14px !important; margin-top: 6px !important; }
+
+body.keep-bottom-nav #bottomNav {
+  opacity: 1 !important; pointer-events: auto !important;
+  transform: translateX(-50%) !important; z-index: 860 !important;
+}
+#sheet.page.with-nav { padding-bottom: calc(var(--safeB) + 80px) !important; }
+#sheet.page.with-nav .sheet-body { padding-bottom: calc(var(--safeB) + 92px) !important; }
+
+body.light .rp-mini-pill.hold-mini {
+  background: rgba(168, 102, 14, 0.14) !important; color: #8f4f00 !important; border-color: rgba(143, 79, 0, 0.36) !important;
+}
+body.light .rp-mini-pill .mini-fill { background: rgba(168, 102, 14, 0.25) !important; }
+body.style-ridge.light .rp-stat.hero b { color: #59654a !important; }
+
+.wpt-pin.pin-sm { transform: scale(0.78); transform-origin: 50% 90%; }
+.wpt-pin.pin-xs { transform: scale(0.56); transform-origin: 50% 90%; }
+
+.wpt-quick-pill { bottom: calc(var(--safeB) + 146px) !important; }
+body.rec-active .wpt-quick-pill { bottom: calc(var(--safeB) + var(--rp-h, 232px) + 16px) !important; }
+
+.wpt-color-dot { border: 1.5px solid rgba(255, 255, 255, 0.24) !important; }
+body.light .wpt-color-dot { border: 1.5px solid rgba(0, 0, 0, 0.16) !important; }
+.wpt-color-dot.sel { border: 2.5px solid var(--txt) !important; }
+.wpt-color-wheel {
+  position: relative; overflow: hidden;
+  background: conic-gradient(#ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff3b30);
+}
+.wpt-color-wheel input[type="color"] { position: absolute; inset: -4px; width: 38px; height: 38px; opacity: 0; cursor: pointer; }
+
+#btnSearch {
+  width: 38px; height: 40px; border: 1px solid var(--glass-border); border-radius: 12px;
+  background: var(--panel-2); color: var(--txt); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+body.style-tactical #btnSearch { border-radius: 6px !important; }

@@ -1334,14 +1334,22 @@
   }
 
   var sheetClearT = null;
-  function openSheet(html, pageMode) {
+  function openSheet(html, pageMode, keepNav) {
     if (sheetClearT) { clearTimeout(sheetClearT); sheetClearT = null; }
     $('sheetBody').innerHTML = html;
     translateNode($('sheetBody'));
     $('sheet').classList.toggle('page', !!pageMode);
+    $('sheet').classList.toggle('with-nav', !!keepNav);
+    document.body.classList.toggle('keep-bottom-nav', !!keepNav);
     $('sheet').classList.add('open');
     $('mask').classList.add('on');
     document.body.classList.add('sheet-open');
+  }
+  function syncNavToMap() {
+    ['navMap', 'btnTools', 'btnData'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.classList.toggle('active', id === 'navMap');
+    });
   }
   function closeSheet() {
     MERGE.on = false; MERGE.sel = {};
@@ -1349,8 +1357,11 @@
     SHEET_RENDER = null;
     $('sheet').classList.remove('open');
     $('sheet').classList.remove('page');
+    $('sheet').classList.remove('with-nav');
     $('mask').classList.remove('on');
     document.body.classList.remove('sheet-open');
+    document.body.classList.remove('keep-bottom-nav');
+    syncNavToMap();
     if (sheetClearT) clearTimeout(sheetClearT);
     sheetClearT = setTimeout(function () { $('sheetBody').innerHTML = ''; sheetClearT = null; }, 320);
   }
@@ -1379,6 +1390,113 @@
     if (p === 'qweather') return '和风天气（国内源）';
     if (p === 'caiyun') return '彩云天气（国内源）';
     return 'Open-Meteo（默认免Key）';
+  }
+
+
+  /* ---------- 首页地点搜索（三层智能：本地离线路点/坐标直达 + 天地图 POI + OSM Nominatim） ---------- */
+  function renderPlaceSearch() {
+    SHEET_RENDER = renderPlaceSearch;
+    var tdtTk = (localStorage.getItem('tdt_tk') || '').trim();
+    var h = '<h3>搜索地点</h3>' +
+      '<div style="display:flex;gap:8px;margin-bottom:10px">' +
+      '<input class="searchInput" id="psInput" placeholder="输入地名、山峰、或经纬度 (30.04, 121.15)" style="flex:1;margin:0">' +
+      '<button class="btn-wide" id="psGo" style="flex:0 0 auto;width:auto;padding:0 16px;margin:0">搜索</button>' +
+      '</div>' +
+      '<div class="section" style="margin-top:4px" id="psHint">' +
+      (tdtTk ? '已启用天地图国内地名库 + 离线本地搜索' : '免 Key 开源地名检索 + 离线本地搜索（设置填天地图 Key 更全）') +
+      '</div><div id="psResults"></div>';
+    openSheet(h);
+    var inp = $('psInput'), resEl = $('psResults');
+    if (inp) setTimeout(function () { inp.focus(); }, 180);
+
+    function showRows(items) {
+      if (!items.length) {
+        resEl.innerHTML = '<div class="empty" style="padding:24px 0">未找到匹配地点，可尝试更简洁地名或直接输入经纬度</div>';
+        return;
+      }
+      resEl.innerHTML = items.map(function (it, idx) {
+        return '<div class="row" data-ps="' + idx + '">' +
+          '<div class="grow"><b>' + Geo.esc(it.name) + '</b><small>' + Geo.esc(it.sub) + '</small></div>' +
+          '<button class="segBtn" data-psave="' + idx + '" style="flex:0 0 auto;padding:0 10px">+ 路点</button>' +
+          '</div>';
+      }).join('');
+      resEl.querySelectorAll('[data-ps]').forEach(function (el) {
+        el.onclick = function () {
+          var it = items[+el.dataset.ps];
+          if (!it) return;
+          closeSheet();
+          S.map.setView(disp(it.la, it.lo), Math.max(S.map.getZoom(), 15), { animate: true });
+          toast('已定位：' + it.name);
+        };
+      });
+      resEl.querySelectorAll('[data-psave]').forEach(function (btn) {
+        btn.onclick = function (e) {
+          e.stopPropagation();
+          var it = items[+btn.dataset.psave];
+          if (!it) return;
+          openWptEditor({ id: 'w' + Date.now(), la: it.la, lo: it.lo, name: it.name, icon: 'peak', color: '#FC4C02', folder: '默认文件夹' }, true);
+        };
+      });
+    }
+
+    function runSearch() {
+      var q = (inp.value || '').trim();
+      if (!q) return;
+      var items = [];
+      var cm = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,，\s]+\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(q);
+      if (cm) {
+        var la = parseFloat(cm[1]), lo = parseFloat(cm[2]);
+        if (Math.abs(la) <= 90 && Math.abs(lo) <= 180) {
+          items.push({ name: '坐标定位 ' + la.toFixed(5) + ', ' + lo.toFixed(5), sub: 'WGS-84 坐标直达（离线可用）', la: la, lo: lo });
+        }
+      }
+      var ql = q.toLowerCase();
+      S.wpts.forEach(function (w) {
+        if ((w.name || '').toLowerCase().indexOf(ql) >= 0 || (w.folder || '').toLowerCase().indexOf(ql) >= 0) {
+          items.push({ name: w.name, sub: '本地路点 · ' + (w.folder || '默认文件夹'), la: w.la, lo: w.lo });
+        }
+      });
+      S.tracks.forEach(function (t) {
+        if ((t.name || '').toLowerCase().indexOf(ql) >= 0 && t.points && t.points.length) {
+          var p0 = t.points[0];
+          items.push({ name: t.name, sub: '本地轨迹起点 · ' + Geo.fmtKm(t.dist || 0) + ' km', la: p0.la, lo: p0.lo });
+        }
+      });
+      showRows(items);
+
+      var isOnline = !(document.body.classList.contains('is-offline'));
+      if (!isOnline || cm) return;
+      resEl.insertAdjacentHTML('beforeend', '<div class="empty" id="psLoading" style="padding:14px 0">正在检索在线地名…</div>');
+
+      var doneOnline = function (onlineList) {
+        var ld = $('psLoading'); if (ld) ld.remove();
+        if (onlineList && onlineList.length) showRows(items.concat(onlineList));
+      };
+
+      if (tdtTk) {
+        var postStr = JSON.stringify({ keyWord: q, level: 12, mapBound: '73,3,136,54', queryType: 1, count: 12, start: 0 });
+        fetch('https://api.tianditu.gov.cn/v2/search?postStr=' + encodeURIComponent(postStr) + '&type=query&tk=' + encodeURIComponent(tdtTk))
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            var pois = (d && d.pois) || [];
+            doneOnline(pois.map(function (p) {
+              var ll = (p.lonlat || '').split(',');
+              return { name: p.name || q, sub: p.address || '天地图 POI', la: parseFloat(ll[1]), lo: parseFloat(ll[0]) };
+            }).filter(function (x) { return !isNaN(x.la) && !isNaN(x.lo); }));
+          }).catch(function () { doneOnline([]); });
+      } else {
+        fetch('https://nominatim.openstreetmap.org/search?format=json&limit=10&accept-language=zh-CN&q=' + encodeURIComponent(q))
+          .then(function (r) { return r.json(); })
+          .then(function (arr) {
+            doneOnline((arr || []).map(function (p) {
+              return { name: (p.display_name || '').split(',')[0] || q, sub: p.display_name || 'OSM 地名', la: parseFloat(p.lat), lo: parseFloat(p.lon) };
+            }).filter(function (x) { return !isNaN(x.la) && !isNaN(x.lo); }));
+          }).catch(function () { doneOnline([]); });
+      }
+    }
+
+    if ($('psGo')) $('psGo').onclick = runSearch;
+    if (inp) inp.onkeydown = function (e) { if (e.key === 'Enter') runSearch(); };
   }
 
   function renderSettings() {
@@ -1446,7 +1564,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 9.3.5</div>';
+    h += '<div class="aboutLine">山脊 · 版本 9.4</div>';
 
     openSheet(h, true);
     S.inDetail = null;
@@ -1886,7 +2004,7 @@
     h += '<button class="toolCard" id="tlOsmPois"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 1 1 13 0c0 5.2-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.2"/></svg></span><b>周边户外 POI</b><small>山峰/水源/营地离线保存</small></button>';
     h += '<button class="toolCard" id="tlOsmTrails"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18l5-10 4 6 3-4 6 8H3z"/><circle cx="17.5" cy="6.5" r="2"/></svg></span><b>周边开源步道</b><small>检索视野内 OSM 徒步路线</small></button>';
     h += '</div></details>';
-    openSheet(h, true);
+    openSheet(h, true, true);
 
     var on = function (id, fn) { var el = $(id); if (el) el.onclick = fn; };
     on('tlWeather', function () { renderWeather(renderToolbox); });
@@ -2936,7 +3054,7 @@
       '<button class="btn-ghost" id="btnMerge" style="flex:1;margin:0">' +
       (MERGE.on ? '合并所选（' + Object.keys(MERGE.sel).filter(function (k) { return MERGE.sel[k]; }).length + '）' : '合并轨迹') +
       '</button></div>';
-    openSheet(h, true);
+    openSheet(h, true, true);
     bindDataTabs();
     var body = $('sheetBody');
     body.querySelectorAll('[data-t]').forEach(function (el) {
@@ -3215,7 +3333,7 @@
             (ph.note ? '<span>' + Geo.esc(ph.note.slice(0, 10)) + '</span>' : '') + '</div>';
         }).join('') + '</div>';
     }
-    if (fromHub) { openSheet(h, true); bindDataTabs(); } else { openSub(h, parent || renderSettings); }
+    if (fromHub) { openSheet(h, true, true); bindDataTabs(); } else { openSub(h, parent || renderSettings); }
     $('sheetBody').querySelectorAll('[data-pid]').forEach(function (el) {
       el.onclick = function () {
         var ph = S.photos.filter(function (x) { return x.id === el.dataset.pid; })[0];
@@ -4023,7 +4141,7 @@
     { id: 'flag',    name: '终点',   svg: '<line x1="6" y1="4" x2="6" y2="20"/><path d="M6 5h11l-2.5 4L17 13H6"/>' }
   ];
 
-  var WPT_COLORS = ['#0071e3', '#0070d5', '#FC4C02', '#30D158', '#FF453A', '#AF52DE', '#FF9F0A', '#2C2C2E'];
+  var WPT_COLORS = ['#0071e3', '#06B6D4', '#FC4C02', '#30D158', '#FF453A', '#AF52DE', '#FF9F0A', '#2C2C2E'];
 
   var S_HIDDEN_WPT_FOLDERS = {};
   try { S_HIDDEN_WPT_FOLDERS = JSON.parse(localStorage.getItem('wpt_hidden_folders') || '{}'); } catch (e) {}
@@ -4040,13 +4158,15 @@
   function wptIcon(w) {
     var meta = getWptIconMeta(w && w.icon);
     var col = (w && w.color) || '#FC4C02';
-    var showName = !w || w.showName !== false;
+    var z = (S && S.map) ? S.map.getZoom() : 15;
+    var scaleCls = z <= 12.5 ? 'pin-xs' : (z < 15 ? 'pin-sm' : '');
+    var showName = (!w || w.showName !== false) && z > 12.5;
     var lbl = (showName && w && w.name) ? '<div class="wpt-label">' + Geo.esc(w.name) + '</div>' : '';
     return L.divIcon({
       className: '',
       iconSize: [34, 42],
       iconAnchor: [17, 38],
-      html: '<div class="wpt-pin"><div class="wpt-pin-head" style="background:' + col + '">' +
+      html: '<div class="wpt-pin ' + scaleCls + '"><div class="wpt-pin-head" style="background:' + col + '">' +
             '<svg viewBox="0 0 24 24">' + meta.svg + '</svg></div>' + lbl + '</div>'
     });
   }
@@ -4066,20 +4186,35 @@
     }, true);
   }
 
+  var S_WPT_CUSTOM_FOLDERS = [];
+  try { S_WPT_CUSTOM_FOLDERS = JSON.parse(localStorage.getItem('wpt_custom_folders') || '[]'); } catch (e) {}
+  function allWptFolderNames() {
+    var list = ['默认文件夹', '水源补给', '露营营地', '山顶垭口', '危险路段'];
+    S_WPT_CUSTOM_FOLDERS.forEach(function (f) { if (f && list.indexOf(f) < 0) list.push(f); });
+    S.wpts.forEach(function (x) { if (x.folder && list.indexOf(x.folder) < 0) list.push(x.folder); });
+    return list;
+  }
+
   function openWptEditor(wpt, isNew) {
     var selIcon = wpt.icon || 'peak';
     var selColor = wpt.color || '#FC4C02';
-    var folders = ['默认文件夹', '水源补给', '露营营地', '山顶垭口', '危险路段'];
-    S.wpts.forEach(function (x) { if (x.folder && folders.indexOf(x.folder) < 0) folders.push(x.folder); });
+    var folders = allWptFolderNames();
+    var isCustomCol = WPT_COLORS.indexOf(selColor) < 0;
 
     var h = '<h3>' + (isNew ? '新建户外路点' : '编辑路点') + '</h3>' +
       '<input class="searchInput" id="weName" placeholder="路点名称（如：小溪取水点）" value="' + Geo.esc(wpt.name || '') + '" style="margin-bottom:8px">' +
-      '<input class="searchInput" id="weFolder" placeholder="所属文件夹（如：水源补给）" value="' + Geo.esc(wpt.folder || '默认文件夹') + '" style="margin-bottom:8px">' +
+      '<input class="searchInput" id="weFolder" placeholder="所属文件夹（点下方快捷选择或输入新名）" value="' + Geo.esc(wpt.folder || '默认文件夹') + '" style="margin-bottom:6px">' +
+      '<div class="chips" style="margin-bottom:8px">' +
+      folders.map(function (fn) {
+        return '<button type="button" class="chip we-fchip ' + ((wpt.folder || '默认文件夹') === fn ? 'on' : '') + '" data-wfchip="' + Geo.esc(fn) + '">' + Geo.esc(fn) + '</button>';
+      }).join('') + '</div>' +
       '<input class="searchInput" id="weNote" placeholder="备注说明（可选）" value="' + Geo.esc(wpt.note || '') + '" style="margin-bottom:10px">' +
       '<div class="section">选择颜色</div><div class="wpt-color-row">' +
       WPT_COLORS.map(function (c) {
         return '<button class="wpt-color-dot ' + (c === selColor ? 'sel' : '') + '" data-wc="' + c + '" style="background:' + c + '"></button>';
-      }).join('') + '</div>' +
+      }).join('') +
+      '<label class="wpt-color-dot wpt-color-wheel ' + (isCustomCol ? 'sel' : '') + '" id="weWheelLbl" title="自定义调色盘" style="' + (isCustomCol ? ('background:' + selColor) : '') + '">' +
+      '<input type="color" id="weColorWheel" value="' + selColor + '"></label></div>' +
       '<div class="section">选择图标（16 种户外矢量）</div><div class="wpt-icon-grid">' +
       WPT_ICONS.map(function (ic) {
         return '<button class="wpt-icon-opt ' + (ic.id === selIcon ? 'sel' : '') + '" data-wi="' + ic.id + '">' +
@@ -4089,7 +4224,22 @@
 
     openSheet(h);
 
-    document.querySelectorAll('.wpt-color-dot').forEach(function (b) {
+    document.querySelectorAll('.we-fchip').forEach(function (fc) {
+      fc.onclick = function () {
+        $('weFolder').value = fc.dataset.wfchip;
+        document.querySelectorAll('.we-fchip').forEach(function (x) { x.classList.toggle('on', x === fc); });
+      };
+    });
+    var wheel = $('weColorWheel'), wheelLbl = $('weWheelLbl');
+    if (wheel && wheelLbl) {
+      wheel.oninput = function () {
+        selColor = wheel.value;
+        document.querySelectorAll('.wpt-color-dot').forEach(function (x) { x.classList.remove('sel'); });
+        wheelLbl.classList.add('sel');
+        wheelLbl.style.background = selColor;
+      };
+    }
+    document.querySelectorAll('.wpt-color-dot[data-wc]').forEach(function (b) {
       b.onclick = function () {
         document.querySelectorAll('.wpt-color-dot').forEach(function (x) { x.classList.remove('sel'); });
         b.classList.add('sel'); selColor = b.dataset.wc;
@@ -4166,23 +4316,39 @@
     var found = (S.photos || []).filter(function (ph) { return ph.wptId === w.id; })[0];
     return found ? found.thumb : null;
   }
+  var S_WPT_Q = '';
   function renderWptFolders(fromHub) {
     S.dataTab = 'wpts';
     SHEET_RENDER = function () { renderWptFolders(true); };
     var photoWptCnt = S.wpts.filter(function (w) { return !!wptPhotoThumb(w); }).length;
     var list = S_WPT_ONLY_PHOTO ? S.wpts.filter(function (w) { return !!wptPhotoThumb(w); }) : S.wpts;
+    var q = (S_WPT_Q || '').trim().toLowerCase();
+    if (q) {
+      list = list.filter(function (w) {
+        return (w.name || '').toLowerCase().indexOf(q) >= 0 ||
+               (w.folder || '').toLowerCase().indexOf(q) >= 0 ||
+               (w.note || '').toLowerCase().indexOf(q) >= 0;
+      });
+    }
     var groups = {};
+    if (!q && !S_WPT_ONLY_PHOTO) {
+      S_WPT_CUSTOM_FOLDERS.forEach(function (cf) { if (cf && !groups[cf]) groups[cf] = []; });
+    }
     list.forEach(function (w) {
       var f = w.folder || '默认文件夹';
       (groups[f] = groups[f] || []).push(w);
     });
     var keys = Object.keys(groups);
     var h = '<h3>我的数据</h3>' + dataTabBarHtml('wpts') +
+      '<input class="searchInput" id="wptSearch" placeholder="搜索路点名、文件夹或备注…" value="' + Geo.esc(S_WPT_Q) + '" style="margin-bottom:8px">' +
       '<div class="chips" style="margin-bottom:10px">' +
       '<button class="chip ' + (!S_WPT_ONLY_PHOTO ? 'on' : '') + '" id="wfAll">全部路点 (' + S.wpts.length + ')</button>' +
       '<button class="chip ' + (S_WPT_ONLY_PHOTO ? 'on' : '') + '" id="wfPhoto">含照片 (' + photoWptCnt + ')</button>' +
       '</div>' +
-      '<button class="btn-ghost" id="btnAddCenterWpt" style="margin-bottom:12px">+ 在当前地图中心添加路点</button>';
+      '<div style="display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:12px">' +
+      '<button class="btn-ghost" id="btnAddCenterWpt" style="width:100%;margin:0;white-space:nowrap">+ 地图中心加路点</button>' +
+      '<button class="btn-ghost" id="btnNewWptFolder" style="width:auto;margin:0;padding:0 14px;white-space:nowrap">+ 新建文件夹</button>' +
+      '</div>';
     if (!keys.length) {
       h += '<div class="empty">还没有路点，长按地图任意位置即可添加</div>';
     } else {
@@ -4203,10 +4369,32 @@
         }
       });
     }
-    openSheet(h, !!fromHub);
+    openSheet(h, !!fromHub, !!fromHub);
     bindDataTabs();
     if ($('wfAll')) $('wfAll').onclick = function () { S_WPT_ONLY_PHOTO = false; renderWptFolders(true); };
     if ($('wfPhoto')) $('wfPhoto').onclick = function () { S_WPT_ONLY_PHOTO = true; renderWptFolders(true); };
+    if ($('wptSearch')) {
+      $('wptSearch').oninput = function () {
+        S_WPT_Q = $('wptSearch').value;
+        var pos = $('wptSearch').selectionStart || S_WPT_Q.length;
+        renderWptFolders(true);
+        var inp = $('wptSearch');
+        if (inp) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch (e) {} }
+      };
+    }
+    if ($('btnNewWptFolder')) $('btnNewWptFolder').onclick = function () {
+      promptDialog({ title: '新建路点文件夹', msg: '输入文件夹名称（如：四明山北线）', value: '', placeholder: '文件夹名称', ok: '创建' })
+        .then(function (nm) {
+          if (!nm || !nm.trim()) return;
+          var clean = nm.trim();
+          if (S_WPT_CUSTOM_FOLDERS.indexOf(clean) < 0) {
+            S_WPT_CUSTOM_FOLDERS.push(clean);
+            localStorage.setItem('wpt_custom_folders', JSON.stringify(S_WPT_CUSTOM_FOLDERS));
+          }
+          toast('已创建文件夹：' + clean);
+          renderWptFolders(true);
+        });
+    };
     var addBtn = $('btnAddCenterWpt');
     if (addBtn) addBtn.onclick = function () { closeSheet(); addWpt(S.map.getCenter()); };
     document.querySelectorAll('[data-wftog]').forEach(function (btn) {
@@ -4369,15 +4557,8 @@
         className: '', iconSize: [38, 38], iconAnchor: [19, 42],
         html: '<div class="ph"><img src="data:image/jpeg;base64,' + th + '">' + (w.note ? '<div class="ph-foot">·</div>' : '') + '</div>'
       }) : wptIcon(w);
-      var m = L.marker(disp(w.la, w.lo), { icon: ic, draggable: true }).addTo(S.wptLayer);
+      var m = L.marker(disp(w.la, w.lo), { icon: ic, draggable: false }).addTo(S.wptLayer);
       m.on('click', function () { showWptQuickPill(w); });
-      m.on('dragend', function (e) {
-        var ll = e.target.getLatLng();
-        var w2 = undisp(ll.lat, ll.lng);
-        w.la = w2[0]; w.lo = w2[1];
-        DB.putWpt(w);
-        toast('路点坐标已更新');
-      });
     });
   }
 
@@ -5420,7 +5601,26 @@
   var pendingPhoto = null;
 
   window.onPhoto = function (o) {
-    if (!o || !o.thumb) { toast('没拿到照片'); return; }
+    if (!o || !o.thumb) { window._pendingWptPhotoId = null; toast('没拿到照片'); return; }
+    if (window._pendingWptPhotoId) {
+      var targetWptId = window._pendingWptPhotoId;
+      window._pendingWptPhotoId = null;
+      var tw = S.wpts.find(function (x) { return x.id === targetWptId; });
+      var ph = {
+        id: 'p' + Date.now(),
+        t: o.t || Date.now(),
+        la: tw ? tw.la : (S.lastFix ? S.lastFix.la : S.map.getCenter().lat),
+        lo: tw ? tw.lo : (S.lastFix ? S.lastFix.lo : S.map.getCenter().lng),
+        thumb: o.thumb,
+        note: tw ? (tw.name || '') : '',
+        wptId: targetWptId
+      };
+      S.photos.push(ph);
+      DB.putPhoto(ph);
+      drawPhotos(); drawWpts();
+      toast('已拍摄并关联到路点');
+      return;
+    }
     pendingPhoto = o;
     var nowD = new Date(o.t || Date.now());
     var defName = '随手拍 ' + String(nowD.getHours()).padStart(2, '0') + ':' + String(nowD.getMinutes()).padStart(2, '0');
@@ -6444,6 +6644,7 @@
     var tb = $('btnTheme');
     if (tb) tb.onclick = function () { toggleTheme(!document.body.classList.contains('light')); };
     if ($('btnSettings')) $('btnSettings').onclick = renderSettings;
+    if ($('btnSearch')) $('btnSearch').onclick = renderPlaceSearch;
     if ($('btnFullMap')) $('btnFullMap').onclick = function () { setFullscreenMap(true); };
     if ($('btnLayers')) $('btnLayers').onclick = renderLayers;
     if ($('btnWeather')) $('btnWeather').onclick = function () { renderWeather(null); };
@@ -6500,7 +6701,7 @@
       if (ROUTE.on) { routeTap(e.latlng); return; }
     });
     S.map.on('moveend', updateCoord);
-    S.map.on('zoomend', function () { drawPhotos(); });
+    S.map.on('zoomend', function () { drawPhotos(); drawWpts(); });
     var chip = $('coordChip'), chipT = null;
     chip.addEventListener('touchstart', function () {
       chipT = setTimeout(function () {
@@ -7058,8 +7259,8 @@
     if (!S_QUICK_WPT) return;
     window._pendingWptPhotoId = S_QUICK_WPT.id;
     hideWptQuickPill();
-    if (NATIVE && typeof N.pickPhoto === 'function') N.pickPhoto();
-    else toast('请在安卓 App 内添加照片附件');
+    if (NATIVE && typeof N.takePhoto === 'function') N.takePhoto();
+    else toast('请在安卓 App 内拍摄现场照片');
   };
 
   // Hook photo creation to link wptId if triggered from a waypoint

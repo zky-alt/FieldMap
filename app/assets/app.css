@@ -1660,3 +1660,29 @@ body.light .sig-summary { background: #ffffff; }
 .sig-legend span { display: inline-flex; align-items: center; gap: 4px; }
 .sig-legend em { width: 7px; height: 7px; border-radius: 999px; display: inline-block; }
 .sig-last { margin-left: auto; font-weight: 600; color: var(--txt); font-size: 11px; }
+
+/* ============================================================================
+   v8.6 Track Corridor Offline Map Downloader Sheet
+   ============================================================================ */
+.corr-sub { font-size: 12.5px; color: var(--dim); margin: 0 0 10px; }
+.corr-sub b { color: var(--txt); }
+.corr-warn {
+  padding: 9px 12px; border-radius: 13px; margin-bottom: 10px;
+  background: rgba(255, 159, 10, 0.14); border: 1px solid rgba(255, 159, 10, 0.35);
+  color: var(--warn); font-size: 12px; line-height: 1.45;
+}
+.corr-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.corr-stat {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+  padding: 12px 8px; border-radius: 16px; margin: 4px 0 12px;
+  background: rgba(128, 128, 128, 0.10); border: 1px solid var(--glass-hairline);
+  text-align: center; font-variant-numeric: tabular-nums;
+}
+body.light .corr-stat { background: #ffffff; }
+.corr-stat b { display: block; font-size: 16px; font-weight: 700; color: var(--txt); }
+.corr-stat small { display: block; font-size: 10.5px; color: var(--dim); margin-top: 2px; }
+.corr-prog { margin-bottom: 12px; }
+.corr-prog.hidden { display: none; }
+.corr-pbar { height: 7px; border-radius: 999px; background: rgba(128, 128, 128, 0.22); overflow: hidden; margin-bottom: 5px; }
+.corr-pbar i { display: block; height: 100%; width: 0%; border-radius: 999px; background: var(--cta-bg); transition: width 0.2s ease; }
+.corr-prog small { font-size: 11.5px; color: var(--dim); }

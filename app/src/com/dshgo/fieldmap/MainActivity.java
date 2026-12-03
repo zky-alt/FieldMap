@@ -154,6 +154,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 pageReady = true;
+                js("window.onNetChanged&&window.onNetChanged(" + queryOnline() + ")");
                 if (!pendingImportUris.isEmpty()) {
                     final java.util.ArrayList<Uri> batch = new java.util.ArrayList<>(pendingImportUris);
                     pendingImportUris.clear();
@@ -167,7 +168,43 @@ public class MainActivity extends Activity implements GpsService.Listener {
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
         keepScreenAlive(true);
+        registerNetMonitor();
         handleIncomingIntent(getIntent());
+    }
+
+    android.net.ConnectivityManager.NetworkCallback netCallback = null;
+
+    boolean queryOnline() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            android.net.Network net = cm.getActiveNetwork();
+            if (net == null) return false;
+            android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(net);
+            return nc != null && nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    void registerNetMonitor() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null || Build.VERSION.SDK_INT < 24) return;
+            netCallback = new android.net.ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(android.net.Network n) {
+                    js("window.onNetChanged&&window.onNetChanged(true)");
+                }
+                @Override public void onLost(android.net.Network n) {
+                    js("window.onNetChanged&&window.onNetChanged(" + queryOnline() + ")");
+                }
+                @Override public void onCapabilitiesChanged(android.net.Network n, android.net.NetworkCapabilities nc) {
+                    boolean ok = nc != null && nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET);
+                    js("window.onNetChanged&&window.onNetChanged(" + ok + ")");
+                }
+            };
+            cm.registerDefaultNetworkCallback(netCallback);
+        } catch (Throwable ignored) {}
     }
 
     volatile boolean pageReady = false;
@@ -316,6 +353,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        if (pageReady) js("window.onNetChanged&&window.onNetChanged(" + queryOnline() + ")");
         GpsService.listener = this;
     }
 
@@ -941,6 +979,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
             }}).start();
         }
         @JavascriptInterface public void downloadTiles(String json) { MainActivity.this.downloadTiles(json); }
+        @JavascriptInterface public boolean isOnline() { return MainActivity.this.queryOnline(); }
         @JavascriptInterface public String tileCacheInfo() {
             long n = 0, bytes = 0;
             File[] fs = tileDir().listFiles();
@@ -1049,6 +1088,13 @@ public class MainActivity extends Activity implements GpsService.Listener {
 
     @Override
     protected void onDestroy() {
+        try {
+            if (netCallback != null) {
+                android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+                if (cm != null) cm.unregisterNetworkCallback(netCallback);
+                netCallback = null;
+            }
+        } catch (Throwable ignored) {}
         try { if (tts != null) { tts.stop(); tts.shutdown(); } } catch (Throwable ignored) {}
         try { if (hr != null) hr.disconnect(); } catch (Throwable ignored) {}
         inst = null;

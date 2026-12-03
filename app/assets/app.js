@@ -163,7 +163,146 @@
       });
   }
 
+
+  /* ---------- 沿轨迹缓冲带离线地图下载（省 70%-85% 瓦片） ---------- */
+  function lon2tileX(lon, z) { return Math.floor((lon + 180) / 360 * Math.pow(2, z)); }
+  function lat2tileY(lat, z) {
+    var rad = lat * Math.PI / 180;
+    return Math.floor((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * Math.pow(2, z));
+  }
+
+  function calcTrackCorridorTiles(t, bufM, maxZ) {
+    var b = BASE[S.src];
+    if (!b) return { error: '当前为本地离线包，无需再次下载', urls: [], z0: 12, z2: 16 };
+    var tk = b.tdt ? (localStorage.getItem('tdt_tk') || '').trim() : '';
+    if (b.tdt && !tk) return { error: '请先在设置中配置天地图 Token', urls: [], z0: 12, z2: 16 };
+
+    var baseTpl = b.tdt ? b.url.replace('{tk}', encodeURIComponent(tk)) : b.url;
+    var lblTpl = null;
+    if (b.tdt) {
+      var lblLayer = (S.src === 'tdt_ter') ? 'cta' : 'cia';
+      lblTpl = 'https://t{s}.tianditu.gov.cn/' + lblLayer + '_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=' +
+        lblLayer + '&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=' + encodeURIComponent(tk);
+    }
+
+    var pts = (t && t.points) ? t.points : [];
+    var samples = [];
+    var stepM = Math.max(180, bufM * 0.55);
+    var prev = null;
+    for (var i = 0; i < pts.length; i++) {
+      var p = pts[i];
+      if (!p || p.gap || p.la == null) { prev = null; continue; }
+      var cur = disp(p.la, p.lo);
+      if (!prev) {
+        samples.push(cur);
+        prev = cur;
+      } else {
+        var dm = Geo.dist([prev[0], prev[1]], [cur[0], cur[1]]);
+        if (dm > stepM) {
+          var steps = Math.min(80, Math.ceil(dm / stepM));
+          for (var s = 1; s <= steps; s++) {
+            var f = s / steps;
+            samples.push([prev[0] + (cur[0] - prev[0]) * f, prev[1] + (cur[1] - prev[1]) * f]);
+          }
+          prev = cur;
+        } else if (dm >= stepM * 0.45) {
+          samples.push(cur);
+          prev = cur;
+        }
+      }
+    }
+    if (!samples.length) return { error: '轨迹没有有效坐标点', urls: [], z0: 12, z2: 16 };
+
+    var z0 = 12, z2 = Math.min(maxZ || 16, b.max || 18);
+    if (z0 > z2) z0 = z2;
+    var urls = [], seen = {};
+    var MAX_TILES = 4500;
+    var capped = false;
+
+    for (var z = z0; z <= z2; z++) {
+      var maxIdx = Math.pow(2, z) - 1;
+      for (var k = 0; k < samples.length; k++) {
+        var la = samples[k][0], lo = samples[k][1];
+        var dLat = bufM / 111320;
+        var dLon = bufM / (111320 * Math.max(0.2, Math.cos(la * Math.PI / 180)));
+        var x0 = Math.max(0, lon2tileX(lo - dLon, z));
+        var x1 = Math.min(maxIdx, lon2tileX(lo + dLon, z));
+        var y0 = Math.max(0, lat2tileY(la + dLat, z));
+        var y1 = Math.min(maxIdx, lat2tileY(la - dLat, z));
+        for (var x = x0; x <= x1; x++) {
+          for (var y = y0; y <= y1; y++) {
+            var key = z + '/' + x + '/' + y;
+            if (seen[key]) continue;
+            seen[key] = 1;
+            urls.push(expandUrl(baseTpl, x, y, z, b.sub || 'abc'));
+            if (lblTpl) urls.push(expandUrl(lblTpl, x, y, z, '01234567'));
+            if (urls.length >= MAX_TILES) { capped = true; break; }
+          }
+          if (capped) break;
+        }
+        if (capped) break;
+      }
+      if (capped) break;
+    }
+    return { urls: urls, z0: z0, z2: z2, capped: capped, baseName: b.name, isStrictSrc: (S.src === 'osm' || S.src === 'topo') };
+  }
+
+  function openTrackOfflineSheet(t) {
+    var bufM = 500, maxZ = 16;
+    function renderBody() {
+      var res = calcTrackCorridorTiles(t, bufM, maxZ);
+      var mb = Math.max(1, Math.round(res.urls.length * 22 / 1024));
+      var h = '<h3>下载沿线离线图</h3>' +
+        '<div class="corr-sub">' + Geo.esc(t.name) + ' · 当前底图：<b>' + Geo.esc(res.baseName || '本地包') + '</b></div>';
+      if (res.isStrictSrc) {
+        h += '<div class="corr-warn">提示：OpenStreetMap / OpenTopoMap 官方源对批量下载限流较严，建议优先切至高德、Esri 或天地图缓存。</div>';
+      }
+      h += '<div class="section">沿线缓冲宽度</div><div class="corr-seg">' +
+        '<button class="segBtn ' + (bufM === 500 ? 'on' : '') + '" id="cb500">左右 500m（推荐）</button>' +
+        '<button class="segBtn ' + (bufM === 1000 ? 'on' : '') + '" id="cb1000">左右 1km</button></div>';
+      h += '<div class="section">缩放清晰度</div><div class="corr-seg">' +
+        '<button class="segBtn ' + (maxZ === 16 ? 'on' : '') + '" id="cz16">12–16 级（清晰省空间）</button>' +
+        '<button class="segBtn ' + (maxZ === 17 ? 'on' : '') + '" id="cz17">12–17 级（超清）</button></div>';
+
+      if (res.error) {
+        h += '<div class="empty">' + Geo.esc(res.error) + '</div>';
+      } else {
+        h += '<div class="corr-stat">' +
+          '<div><b>' + res.urls.length + '</b><small>去重瓦片数' + (res.capped ? '（已限上限）' : '') + '</small></div>' +
+          '<div><b>约 ' + mb + ' MB</b><small>预计占用空间</small></div>' +
+          '<div><b>' + res.z0 + '–' + res.z2 + ' 级</b><small>缩放范围</small></div>' +
+          '</div>' +
+          '<div id="corrProg" class="corr-prog hidden"><div class="corr-pbar"><i id="corrFill"></i></div><small id="corrTxt">准备下载…</small></div>' +
+          '<button class="btn-wide" id="corrStart">开始下载沿线离线图</button>';
+      }
+      openSub(h, function () { renderTrackDetail(t); });
+
+      if ($('cb500')) $('cb500').onclick = function () { bufM = 500; renderBody(); };
+      if ($('cb1000')) $('cb1000').onclick = function () { bufM = 1000; renderBody(); };
+      if ($('cz16')) $('cz16').onclick = function () { maxZ = 16; renderBody(); };
+      if ($('cz17')) $('cz17').onclick = function () { maxZ = 17; renderBody(); };
+      if ($('corrStart')) $('corrStart').onclick = function () {
+        if (!NATIVE) { toast('仅 App 内可用'); return; }
+        if (!res.urls.length) return;
+        var prog = $('corrProg');
+        if (prog) prog.classList.remove('hidden');
+        $('corrStart').disabled = true;
+        $('corrStart').textContent = '后台下载中…';
+        S.pendingArea = {
+          label: t.name + ' (' + (bufM >= 1000 ? '1km' : '500m') + ' · ' + res.z0 + '-' + res.z2 + '级)',
+          urls: res.urls, z0: res.z0, z2: res.z2
+        };
+        N.downloadTiles(JSON.stringify(res.urls));
+        toast('开始缓存 ' + res.urls.length + ' 块沿线瓦片，可继续使用地图');
+      };
+    }
+    renderBody();
+  }
+
   window.onTileProgress = function (done, total) {
+    var cf = $('corrFill'), ct = $('corrTxt');
+    if (cf && total > 0) cf.style.width = Math.min(100, Math.round(done / total * 100)) + '%';
+    if (ct) ct.textContent = '已下载 ' + done + ' / ' + total + ' 块';
     if (done % 40 === 0) {
       toast('已下载 ' + done + ' / ' + total);
       if (NATIVE && N.tileCacheInfo) {
@@ -178,6 +317,9 @@
   };
   window.onTileDone = function (ok, total) {
     toast('离线下载完成：' + ok + ' 块新增（共 ' + total + '）');
+    if ($('corrFill')) $('corrFill').style.width = '100%';
+    if ($('corrTxt')) $('corrTxt').textContent = '下载完成（新增 ' + ok + ' 块）';
+    if ($('corrStart')) { $('corrStart').disabled = false; $('corrStart').textContent = '下载完成'; }
     if (S.pendingArea) {
       S.areas = S.areas || [];
       S.areas.push({
@@ -1230,7 +1372,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 8.5 · Apple Liquid Glass</div>';
+    h += '<div class="aboutLine">山脊 · 版本 8.6 · Apple Liquid Glass</div>';
 
     openSheet(h);
     S.inDetail = null;
@@ -3077,6 +3219,7 @@
     var visNow = trackVisible(t);
     h += '<button class="btn-ghost" id="tdVis">' + (visNow ? '在地图上隐藏' : '在地图上显示') + '</button>' +
       '<button class="btn-wide" id="tdNav">沿这条轨迹导航</button>' +
+      '<button class="btn-ghost" id="tdOffline">下载沿线离线地图</button>' +
       '<button class="btn-ghost" id="tdShare">生成分享图</button>' +
       '<button class="btn-ghost" id="tdSticker">Strava 透明贴纸（复制剪贴板）</button>' +
       '<button class="btn-ghost" id="tdTrackback">原路返航（反向偏航导航）</button>' +
@@ -3225,6 +3368,7 @@
       toast(on ? '已显示在地图上' : '已从地图上隐藏');
     });
     on('tdNav', function () { startNav(t); });
+    on('tdOffline', function () { openTrackOfflineSheet(t); });
     on('tdDelete', function () {
       dialog({ title: '删除轨迹', msg: t.name, ok: '删除', danger: true }).then(function (ok) {
         if (!ok) return;
@@ -5972,11 +6116,17 @@
     startCompass();
     bindViewer();
     setTimeout(updateCoord, 600);
+    window.onNetChanged = function (online) {
+      document.body.classList.toggle('is-offline', !online);
+    };
     function syncNetStatus() {
-      document.body.classList.toggle('is-offline', navigator.onLine === false);
+      if (NATIVE && typeof N.isOnline === 'function') {
+        try { window.onNetChanged(!!N.isOnline()); return; } catch (e) {}
+      }
+      window.onNetChanged(navigator.onLine !== false);
     }
-    window.addEventListener('online', syncNetStatus);
-    window.addEventListener('offline', syncNetStatus);
+    window.addEventListener('online', function () { window.onNetChanged(true); });
+    window.addEventListener('offline', function () { window.onNetChanged(false); });
     syncNetStatus();
     setTimeout(function () { refreshWeatherPill(true); }, 1400);
     S.map.on('moveend', function () { refreshWeatherPill(false); });

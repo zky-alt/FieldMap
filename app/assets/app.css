@@ -3656,3 +3656,111 @@ body.light .toggle-row { background: #ffffff; }
 }
 .toggle-pill.on { background: #30d158; }
 .toggle-pill.on::after { transform: translateX(18px); }
+
+
+/* =========================================================
+   山脊 v9.7.1 — 轨迹点信息卡避让、底部实时着色色卡、成就总结卡
+   ========================================================= */
+
+/* 1. 轨迹点信息卡下移让出经纬度与比例尺 + 按钮放大防误触 */
+.trk-info-card {
+  top: calc(var(--safeT) + 124px) !important;
+  z-index: 670 !important;
+}
+body.nav-banner-on .trk-info-card {
+  top: calc(var(--safeT) + 174px) !important;
+}
+.tic-btns { gap: 8px !important; }
+.tic-btns button {
+  height: 34px !important;
+  min-width: 34px !important;
+  padding: 0 13px !important;
+  font-size: 12.5px !important;
+}
+.tic-btns button#ticClose { padding: 0 !important; width: 34px !important; }
+
+/* 2. 地图底部实时着色切换条 + 动态色卡图例 */
+body.color-bar-on #bottomBar { display: none !important; }
+.color-bar {
+  position: fixed; left: 12px; right: 12px;
+  bottom: calc(var(--safeB) + 74px);
+  z-index: 655;
+  padding: 9px 11px;
+  border-radius: 16px;
+  background: var(--panel, #1b2022);
+  border: 1px solid var(--glass-border, rgba(255,255,255,0.12));
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.color-bar.hidden { display: none !important; }
+body.light .color-bar { background: #ffffff; border-color: rgba(15,23,30,0.12); box-shadow: 0 8px 22px rgba(15,23,30,0.14); }
+.cb-legend {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 11px; color: var(--dim);
+  padding: 2px 2px 4px;
+  border-bottom: 1px solid var(--glass-hairline, rgba(255,255,255,0.08));
+}
+.cb-legend.hidden { display: none !important; }
+.cb-grad {
+  flex: 1; height: 6px; border-radius: 99px;
+}
+.cb-dots {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 8px; width: 100%;
+}
+.cb-dots span { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--txt); }
+.cb-dots i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.cb-row { display: flex; align-items: center; gap: 6px; }
+.cb-pills {
+  flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
+}
+.cb-pills button {
+  height: 32px; border-radius: 10px; border: 1px solid transparent;
+  background: var(--panel-2, #252b2e); color: var(--dim);
+  font-size: 11.5px; font-weight: 600; padding: 0;
+}
+.cb-pills button.on {
+  background: var(--cta-bg, #536246); color: var(--cta-text, #f5f5ef);
+}
+body.light .cb-pills button { background: #f2f4f5; }
+.cb-act {
+  height: 32px; padding: 0 10px; border-radius: 10px; flex-shrink: 0;
+  border: 1px solid var(--glass-hairline); background: transparent;
+  color: var(--accent, #d19a48); font-size: 11.5px; font-weight: 600;
+}
+.cb-close {
+  width: 32px; height: 32px; border-radius: 10px; flex-shrink: 0;
+  border: 1px solid var(--glass-hairline); background: transparent;
+  color: var(--dim); font-size: 12px;
+}
+
+/* 3. 保存轨迹后居中弹出「徒步完成 · 成就总结卡」 */
+.cel-card { padding: 20px 18px 18px !important; }
+.cel-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.cel-brand { display: inline-flex; align-items: center; gap: 6px; color: var(--txt); }
+.cel-logo {
+  width: 30px; height: 30px; border-radius: 9px;
+  background: var(--panel-2, #252b2e); border: 1px solid var(--glass-hairline);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.cel-brand b { font-size: 15px; font-weight: 700; letter-spacing: 0.04em; }
+.cel-brand em { font-style: normal; font-size: 10px; color: var(--dim); letter-spacing: 0.14em; margin-top: 2px; }
+.cel-badge {
+  font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 99px;
+  background: rgba(209, 154, 72, 0.2); color: #e2b05c; border: 1px solid rgba(209, 154, 72, 0.45);
+}
+.cel-badge.hidden { display: none !important; }
+.cel-quote {
+  font-size: 13px; color: var(--dim); margin-bottom: 12px; line-height: 1.45;
+}
+.cel-preview-wrap {
+  width: 100%; height: 112px; border-radius: 14px; overflow: hidden;
+  background: var(--panel-2, #22272a); border: 1px solid var(--glass-hairline);
+  margin-bottom: 12px; display: flex; align-items: center; justify-content: center;
+}
+body.light .cel-preview-wrap { background: #f3f5f4; }
+.cel-preview-wrap canvas { width: 100%; height: 100%; display: block; }
+.cel-hero { text-align: center; margin-bottom: 10px; font-variant-numeric: tabular-nums; }
+.cel-hero b { font-size: 40px; font-weight: 800; color: var(--txt); letter-spacing: -0.02em; }
+.cel-hero span { font-size: 13px; color: var(--dim); margin-left: 5px; }
+.cel-stats { margin-bottom: 14px !important; }

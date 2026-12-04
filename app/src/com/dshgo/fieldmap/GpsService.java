@@ -267,18 +267,20 @@ public class GpsService extends Service implements LocationListener, SensorEvent
             }
             if (isWifi) return 3;
             if (Build.VERSION.SDK_INT >= 28) {
-                android.telephony.TelephonyManager tm = (android.telephony.TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE);
-                if (tm != null) {
-                    android.telephony.SignalStrength ss = tm.getSignalStrength();
-                    if (ss != null) {
-                        int lvl = ss.getLevel(); // 0..4
-                        if (!hasInternet && lvl <= 0) return 0;
-                        if (lvl <= 0) return hasInternet ? 1 : 0;
-                        if (lvl == 1) return 1;
-                        if (lvl == 2) return 2;
-                        return 3; // 3 or 4
+                try {
+                    android.telephony.TelephonyManager tm = (android.telephony.TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE);
+                    if (tm != null) {
+                        android.telephony.SignalStrength ss = tm.getSignalStrength();
+                        if (ss != null) {
+                            int lvl = ss.getLevel(); // 0..4
+                            if (!hasInternet && lvl <= 0) return 0;
+                            if (lvl <= 0) return hasInternet ? 1 : 0;
+                            if (lvl == 1) return 1;
+                            if (lvl == 2) return 2;
+                            return 3; // 3 or 4
+                        }
                     }
-                }
+                } catch (Throwable ignoredTm) {}
             }
             return hasInternet ? 2 : 0;
         } catch (Throwable ignored) {

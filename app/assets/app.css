@@ -4089,3 +4089,52 @@ body.light .share-tabs {
 .share-actions .btn-ghost {
   margin: 0 !important;
 }
+
+
+/* =========================================================
+   山脊 v9.7.4 — 分享图画布拖动缩放条、徒步照片缩略条、三键操作栏
+   ========================================================= */
+.share-preview-box canvas {
+  touch-action: none;
+  cursor: grab;
+}
+.share-zoom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--panel-2, #23292c);
+  border: 1px solid var(--glass-hairline);
+  margin-bottom: 10px;
+}
+body.light .share-zoom-bar {
+  background: #ffffff;
+  border-color: rgba(20, 28, 32, 0.10);
+}
+.sz-grp { display: flex; align-items: center; gap: 6px; }
+.sz-btn {
+  height: 28px; min-width: 28px; padding: 0 9px;
+  border-radius: 8px; border: 1px solid var(--glass-hairline);
+  background: var(--panel, #171b1d); color: var(--txt);
+  font-size: 12px; font-weight: 600;
+}
+body.light .sz-btn { background: #f1f3f2; color: var(--txt); }
+.sz-val {
+  font-size: 12px; font-weight: 600; color: var(--dim);
+  min-width: 40px; text-align: center; font-variant-numeric: tabular-nums;
+}
+.sz-hint { font-size: 11px; color: var(--dim); }
+.share-photo-strip {
+  display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 6px;
+}
+.share-photo-strip::-webkit-scrollbar { display: none; }
+.share-pthumb {
+  width: 54px; height: 54px; border-radius: 10px; flex-shrink: 0;
+  object-fit: cover; border: 2px solid transparent; cursor: pointer;
+}
+.share-pthumb.on { border-color: var(--accent, #30d158); }
+.share-actions.three {
+  grid-template-columns: 1.25fr 0.9fr 0.9fr !important;
+}

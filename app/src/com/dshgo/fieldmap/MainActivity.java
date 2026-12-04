@@ -38,6 +38,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
     static final int REQ_CAMERA = 13;
     static final int REQ_GALLERY = 14;
     static final int REQ_SAVE = 15;
+    static final int REQ_SHARE_PHOTO = 18;
     String pendingSaveB64 = null;
     String pendingSaveName = null;
     String pendingSaveMime = null;
@@ -390,6 +391,37 @@ public class MainActivity extends Activity implements GpsService.Listener {
         }
         if (req == REQ_CAMERA || req == REQ_GALLERY) {
             handlePhotoResult(req, res, data);
+            return;
+        }
+        if (req == REQ_SHARE_PHOTO) {
+            if (res == RESULT_OK && data != null && data.getData() != null) {
+                final Uri u = data.getData();
+                new Thread(new Runnable() { public void run() {
+                    try {
+                        java.io.InputStream is = getContentResolver().openInputStream(u);
+                        android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeStream(is);
+                        if (is != null) is.close();
+                        if (bmp != null) {
+                            int mw = 1600, w = bmp.getWidth(), h = bmp.getHeight();
+                            if (w > mw || h > mw) {
+                                float sc = Math.min((float) mw / w, (float) mw / h);
+                                android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(bmp, Math.round(w * sc), Math.round(h * sc), true);
+                                bmp.recycle();
+                                bmp = scaled;
+                            }
+                            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, bos);
+                            bmp.recycle();
+                            final String b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
+                            runOnUiThread(new Runnable() { public void run() {
+                                if (web != null) web.evaluateJavascript("window.__onSharePhoto && window.__onSharePhoto('data:image/jpeg;base64," + b64 + "')", null);
+                            }});
+                        }
+                    } catch (Exception e) {
+                        toast("读取照片失败");
+                    }
+                }}).start();
+            }
             return;
         }
         if (req != REQ_FILE) return;
@@ -1095,6 +1127,34 @@ public class MainActivity extends Activity implements GpsService.Listener {
                 } catch (Exception e) {
                     toast("打不开相机：" + e);
                     js("window.onPhoto&&window.onPhoto(null)");
+                }
+            }});
+        }
+        @JavascriptInterface public void pickSharePhoto() {
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("image/*");
+                    startActivityForResult(i, REQ_SHARE_PHOTO);
+                } catch (Exception e) {
+                    toast("无法打开相册");
+                }
+            }});
+        }
+        @JavascriptInterface public void copyImageToClipboard(final String name, final String base64) {
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    String uriStr = saveImageToGallery(name, Base64.decode(base64, Base64.DEFAULT));
+                    if (uriStr == null) { toast("复制失败"); return; }
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        android.content.ClipData clip = android.content.ClipData.newUri(getContentResolver(), "山脊贴纸", android.net.Uri.parse(uriStr));
+                        cm.setPrimaryClip(clip);
+                        toast("已复制到剪贴板，可直接粘贴");
+                    }
+                } catch (Exception e) {
+                    toast("复制失败：" + e.getMessage());
                 }
             }});
         }

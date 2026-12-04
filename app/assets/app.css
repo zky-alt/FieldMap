@@ -3308,3 +3308,351 @@ body.style-tactical .rp-pro-grid { border-radius: 5px !important; }
   font-weight: 500 !important;
   font-size: 11px !important;
 }
+
+/* v9.6: Route vs Track badge */
+.kind-tag {
+  display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 6px;
+  border-radius: 5px; margin-right: 6px; vertical-align: 1px;
+  background: rgba(209, 154, 72, 0.20); color: var(--warn); border: 1px solid rgba(209, 154, 72, 0.42);
+}
+
+
+/* =========================================================
+   山脊 v9.7 — UI 统一与体验精修样式
+   ========================================================= */
+
+/* 1. 顶部通用横幅瘦身避让右侧指北针/缩放/图层栏 + 底部细进度线 */
+#navBanner {
+  left: 12px !important;
+  right: 74px !important;
+  top: calc(var(--safeT) + 92px) !important;
+  padding: 9px 12px 11px !important;
+  border-radius: 14px !important;
+  overflow: hidden;
+}
+#navBanner .navInfo b { font-size: 14px !important; line-height: 1.25; }
+#navBanner .navInfo small { font-size: 11px !important; }
+#navBanner #navStop { padding: 6px 12px !important; font-size: 12px !important; flex-shrink: 0; }
+.nav-prog {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 2.5px;
+  background: rgba(255, 255, 255, 0.08); display: none;
+}
+#navBanner.has-prog .nav-prog { display: block; }
+.nav-prog i {
+  display: block; height: 100%; width: 0%;
+  background: linear-gradient(90deg, #30d158, #63e685);
+  transition: width 0.2s ease;
+}
+/* 轨迹点详情卡避让顶部横幅 */
+body.nav-banner-on #trkInfoCard {
+  top: calc(var(--safeT) + 158px) !important;
+}
+
+/* 2. 底部独立回放控制条（零顶部遮挡 + 暂停/倍速/进度） */
+body.play-active #bottomBar, body.play-active #recPanel { display: none !important; }
+.play-bar {
+  position: fixed; left: 12px; right: 12px;
+  bottom: calc(var(--safeB) + 76px);
+  z-index: 660;
+  padding: 11px 13px;
+  border-radius: 18px;
+  background: var(--panel, #1b2022);
+  border: 1px solid var(--glass-border, rgba(255,255,255,0.12));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.play-bar.hidden { display: none !important; }
+body.light .play-bar {
+  background: #ffffff;
+  border-color: rgba(15, 23, 30, 0.12);
+  box-shadow: 0 8px 24px rgba(15, 23, 30, 0.14);
+}
+.pb-top { display: flex; align-items: center; gap: 10px; }
+.pb-meta { font-size: 12px; font-weight: 600; color: var(--txt); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pb-pct { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; min-width: 30px; text-align: right; }
+.pb-track {
+  flex: 1; height: 4px; border-radius: 99px;
+  background: rgba(128, 128, 128, 0.26); overflow: hidden;
+}
+.pb-track i {
+  display: block; height: 100%; width: 0%; border-radius: 99px;
+  background: var(--accent, #c49a52);
+  transition: width 0.12s linear;
+}
+.pb-acts { display: flex; align-items: center; gap: 8px; }
+.pb-btn {
+  flex: 1; height: 36px; border-radius: 12px;
+  border: 1px solid var(--glass-hairline, rgba(255,255,255,0.10));
+  background: var(--panel-2, #252b2e); color: var(--txt);
+  font-size: 13px; font-weight: 600;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+.pb-btn.pb-spd { flex: 0 0 64px; font-variant-numeric: tabular-nums; color: var(--accent, #c49a52); }
+.pb-btn.pb-stop { color: #ff6b60; }
+body.light .pb-btn { background: #f2f4f5; border-color: rgba(15, 23, 30, 0.10); }
+
+/* 3. 天气页 + 轨迹详情页所有透明卡片统一改为实底（不再透出背景等高线） */
+.wx-hero {
+  background: var(--panel-2, #23292c) !important;
+  border: 1px solid var(--glass-border, rgba(255,255,255,0.12)) !important;
+}
+.wx-sun,
+.wx-cell,
+.wx-hr-item,
+.seg,
+.chartBox {
+  background: var(--panel-2, #23292c) !important;
+  border: 1px solid var(--glass-hairline, rgba(255,255,255,0.10)) !important;
+}
+body.light .wx-hero,
+body.light .wx-sun,
+body.light .wx-cell,
+body.light .wx-hr-item,
+body.light .seg,
+body.light .chartBox {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 30, 0.10) !important;
+}
+.seg button.on {
+  background: var(--cta-bg, #536246) !important;
+  color: var(--cta-text, #f5f5ef) !important;
+}
+
+/* 4. 修复 3 处全屏子页 (.wx-head) 顶栏文字与左上角 × 按钮重叠 */
+#sheet.page .sheet-body > .wx-head:first-child {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 8 !important;
+  min-height: 58px !important;
+  height: 58px !important;
+  margin: 0 -18px 14px !important;
+  padding: 0 16px 0 64px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  border-bottom: 1px solid var(--glass-hairline) !important;
+  background: var(--panel, #171b1d) !important;
+  box-sizing: border-box !important;
+}
+#sheet.page .sheet-body > .wx-head:first-child h3 {
+  margin: 0 !important;
+  padding: 0 !important;
+  font-size: 17px !important;
+  font-weight: 700 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 390px) {
+  #sheet.page .sheet-body > .wx-head:first-child {
+    margin-left: -14px !important;
+    margin-right: -14px !important;
+    padding-left: 60px !important;
+  }
+}
+body.style-forest #sheet.page .sheet-body > .wx-head:first-child,
+body.style-tactical #sheet.page .sheet-body > .wx-head:first-child {
+  background: transparent !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+}
+
+/* 5. 「工具」和「我的」底栏上方柔和渐变淡出遮罩 */
+#sheet.page.with-nav::after, #sheet.page.keep-nav::after {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--safeB) + 64px);
+  height: 38px;
+  pointer-events: none;
+  z-index: 12;
+  background: linear-gradient(to bottom, rgba(20, 25, 27, 0), var(--panel, #171b1d) 92%);
+}
+body.light #sheet.page.with-nav::after, #sheet.page.keep-nav::after {
+  background: linear-gradient(to bottom, rgba(244, 246, 245, 0), var(--panel, #f4f6f5) 92%);
+}
+#sheet.page.with-nav .sheet-body, #sheet.page.keep-nav .sheet-body {
+  padding-bottom: calc(var(--safeB) + 104px) !important;
+}
+
+/* 6. 记录主屏「1 大 + 4 小」户外码表布局（不增加面板高度） */
+.rp-metrics.rp-metrics-5 {
+  display: grid !important;
+  grid-template-columns: 1fr 1.18fr 1fr !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 4px 2px !important;
+}
+.rp-metrics-5 .rp-side-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rp-metrics-5 .rp-side-col .rp-stat {
+  padding: 4px 2px !important;
+  border: none !important;
+  background: transparent !important;
+}
+.rp-metrics-5 .rp-side-col .rp-stat b {
+  font-size: clamp(16px, 4.4vw, 20px) !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+}
+.rp-metrics-5 .rp-side-col .rp-stat small {
+  font-size: 11px !important;
+  margin-top: 2px !important;
+  white-space: nowrap !important;
+}
+.rp-metrics-5 .rp-stat.hero {
+  border-left: 1px solid var(--glass-hairline);
+  border-right: 1px solid var(--glass-hairline);
+  padding: 12px 4px !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.rp-metrics-5 .rp-stat.hero b {
+  font-size: clamp(34px, 9.8vw, 44px) !important;
+  line-height: 1.05 !important;
+  letter-spacing: -0.02em;
+  white-space: nowrap !important;
+}
+.rp-metrics-5 .rp-stat.hero small {
+  font-size: 12px !important;
+  margin-top: 6px !important;
+}
+
+/* 7. 轨迹详情页 3×2 弹性数据网格（适配任意长短数字，永不断行） */
+.stats.stats-3x2 {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+}
+.stats.stats-3x2 .st {
+  background: var(--panel-2, #23292c) !important;
+  border: 1px solid var(--glass-hairline, rgba(255,255,255,0.10)) !important;
+  border-radius: 14px !important;
+  padding: 12px 6px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+}
+body.light .stats.stats-3x2 .st { background: #ffffff !important; }
+.stats.stats-3x2 .st b {
+  font-size: clamp(14px, 4.1vw, 19px) !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  font-variant-numeric: tabular-nums;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stats.stats-3x2 .st small {
+  font-size: 11px !important;
+  color: var(--dim) !important;
+  margin-top: 4px !important;
+  white-space: nowrap !important;
+}
+.stats.stats-3x2 .st.big {
+  grid-column: 1 / -1 !important;
+  padding: 16px 12px !important;
+}
+.stats.stats-3x2 .st.big b {
+  font-size: clamp(32px, 9vw, 40px) !important;
+}
+
+/* 8. 全新「分享图工坊」样式（完整无裁切预览 + 背景/开关控件） */
+.share-preview-box {
+  width: 100%;
+  max-height: 44vh;
+  border-radius: 16px;
+  background: repeating-conic-gradient(rgba(128,128,128,0.18) 0% 25%, rgba(128,128,128,0.06) 0% 50%) 50% / 16px 16px;
+  border: 1px solid var(--glass-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  margin-bottom: 12px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.share-preview-box img {
+  max-width: 100%;
+  max-height: calc(44vh - 16px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+.share-sec-lbl {
+  font-size: 12px; color: var(--dim); font-weight: 600;
+  margin: 10px 0 6px;
+}
+.share-chips {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px;
+}
+.share-chips .chip {
+  padding: 6px 11px; font-size: 12px;
+}
+
+/* 9. 全新「离线地图」管理页样式 */
+.om-summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 14px 16px; border-radius: 16px; margin-bottom: 12px;
+  background: var(--panel-2, #23292c); border: 1px solid var(--glass-hairline);
+}
+body.light .om-summary { background: #ffffff; }
+.om-summary b { font-size: 16px; display: block; color: var(--txt); }
+.om-summary small { font-size: 12px; color: var(--dim); }
+.om-clear-btn {
+  padding: 6px 12px; border-radius: 10px; font-size: 12px; font-weight: 600;
+  background: transparent; border: 1px solid rgba(255, 89, 77, 0.4); color: #ff6b60;
+  white-space: nowrap;
+}
+.om-badge {
+  display: inline-block; padding: 2px 7px; border-radius: 6px;
+  font-size: 11px; font-weight: 600; margin-right: 6px; vertical-align: 1px;
+  background: rgba(196, 154, 82, 0.18); color: var(--accent, #d19a48);
+}
+.dl-zoom-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px;
+}
+.dl-zbox {
+  background: var(--panel-2, #23292c); border: 1px solid var(--glass-hairline);
+  border-radius: 14px; padding: 10px 12px;
+}
+body.light .dl-zbox { background: #ffffff; }
+.dl-zbox label { display: block; font-size: 11px; color: var(--dim); margin-bottom: 6px; }
+.dl-zrow { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.dl-zbtn {
+  width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--glass-hairline);
+  background: var(--panel, #171b1d); color: var(--txt); font-size: 16px; font-weight: 700;
+}
+.dl-zval { font-size: 16px; font-weight: 700; color: var(--txt); font-variant-numeric: tabular-nums; }
+.dl-zhint { display: block; font-size: 11px; color: var(--dim); margin-top: 5px; }
+
+/* 可撤回开关胶囊样式 */
+.toggle-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 13px 14px; border-radius: 14px; margin: 8px 0;
+  background: var(--panel-2, #23292c); border: 1px solid var(--glass-hairline);
+  cursor: pointer;
+}
+body.light .toggle-row { background: #ffffff; }
+.toggle-pill {
+  width: 44px; height: 26px; border-radius: 99px; flex-shrink: 0;
+  background: rgba(128,128,128,0.35); position: relative; transition: background 0.2s;
+}
+.toggle-pill::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px;
+  border-radius: 50%; background: #fff; transition: transform 0.2s;
+}
+.toggle-pill.on { background: #30d158; }
+.toggle-pill.on::after { transform: translateX(18px); }

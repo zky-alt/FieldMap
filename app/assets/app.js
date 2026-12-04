@@ -147,36 +147,144 @@
              y0: ty(bounds.getNorth()), y1: ty(bounds.getSouth()) };
   }
 
-  function downloadArea() {
-    if (!NATIVE) { toast('仅 App 内可用'); return; }
-    var b = BASE[S.src];
-    if (!b) { toast('离线包里已经是本地地图了'); return; }
-    var z0 = Math.round(S.map.getZoom());
-    var zs = [z0, z0 + 1, z0 + 2];
-    var bounds = S.map.getBounds();
-    var urls = [], seen = {};
-    zs.forEach(function (z) {
-      if (z > b.max) return;
-      var r = tileRange(bounds, z);
-      for (var x = r.x0; x <= r.x1; x++) {
-        for (var y = r.y0; y <= r.y1; y++) {
-          var u = expandUrl(b.url, x, y, z, b.sub || 'abc');
-          if (!seen[u]) { seen[u] = 1; urls.push(u); }
-        }
-      }
-    });
-    if (!urls.length) { toast('这个缩放级没有可下载的瓦片'); return; }
-    if (urls.length > 2500) urls = urls.slice(0, 2500);
-    dialog({ title: '下载离线地图', ok: '开始', msg: '当前视野 ' + zs[0] + '–' + Math.min(zs[2], b.max) +
-      ' 级，共 ' + urls.length + ' 块瓦片（约 ' + Math.round(urls.length * 22 / 1024) + ' MB）' })
-      .then(function (ok) {
-        if (!ok) return;
-        toast('开始下载 ' + urls.length + ' 块，可以继续用地图');
-        S.pendingArea = { label: startLabel, urls: urls, z0: zs[0], z2: Math.min(zs[2], b.max) };
-        N.downloadTiles(JSON.stringify(urls));
-      });
+  function startTileRectSelect() {
+    closeSheet();
+    RECT.on = true;
+    RECT.mode = 'tiles';
+    RECT.start = null;
+    if (S.map && S.map.dragging) S.map.dragging.disable();
+    $('navBanner').classList.add('on');
+    $('navBanner').classList.remove('has-prog');
+    document.body.classList.add('nav-banner-on');
+    $('navRemain').textContent = '拖框选择离线区域';
+    $('navOff').textContent = '单指拖出矩形，松手后选底图与层级';
+    $('navStop').textContent = '取消';
+    toast('单指拖出一个矩形，圈住要存的地图区域');
   }
 
+  function downloadArea(customBounds) {
+    var selSrc = BASE[S.src] ? S.src : 'sat';
+    var baseBounds = customBounds || S.map.getBounds();
+    var minZ = 12, maxZ = 16;
+    var previewRect = null;
+    var customName = '';
+
+    var Z_HINT = {
+      10: '市级概览', 11: '区县概览', 12: '乡镇概览', 13: '山脉轮廓',
+      14: '道路清晰', 15: '常规徒步', 16: '徒步步道推荐', 17: '高清细节', 18: '超清细节'
+    };
+
+    function clearPreview() {
+      if (previewRect && S.map) { try { S.map.removeLayer(previewRect); } catch (e) {} previewRect = null; }
+      if (RECT.rect && S.map) { try { S.map.removeLayer(RECT.rect); } catch (e) {} RECT.rect = null; }
+      if (S.map && S.map.dragging) S.map.dragging.enable();
+    }
+
+    function buildPlan() {
+      var b = BASE[selSrc];
+      if (!b) return { urls: [], z0: minZ, z2: maxZ, bounds: baseBounds, mb: 0, err: '无效底图' };
+      var tk = b.tdt ? (localStorage.getItem('tdt_tk') || '').trim() : '';
+      if (b.tdt && !tk) return { urls: [], z0: minZ, z2: maxZ, bounds: baseBounds, mb: 0, err: '需先在设置中填写天地图 Token' };
+      var z0 = Math.max(10, Math.min(minZ, b.max || 18));
+      var z2 = Math.max(z0, Math.min(maxZ, b.max || 18));
+      var urls = [];
+      for (var z = z0; z <= z2; z++) {
+        var r = tileRange(baseBounds, z);
+        for (var x = r.x0; x <= r.x1; x++) {
+          for (var y = r.y0; y <= r.y1; y++) {
+            var sub = b.sub ? b.sub[(x + y) % b.sub.length] : '';
+            var u = b.url.replace('{s}', sub).replace('{x}', x).replace('{y}', y).replace('{z}', z);
+            if (b.tdt) u = u.replace('{tk}', encodeURIComponent(tk));
+            urls.push(u);
+            if (urls.length >= 3500) break;
+          }
+          if (urls.length >= 3500) break;
+        }
+        if (urls.length >= 3500) break;
+      }
+      var mb = (urls.length * 22 / 1024);
+      return { urls: urls, z0: z0, z2: z2, bounds: baseBounds, mb: mb, err: null };
+    }
+
+    var srcKeys = Object.keys(BASE).filter(function (k) {
+      if (BASE[k].tdt && !(localStorage.getItem('tdt_tk') || '').trim()) return false;
+      return true;
+    });
+
+    function renderDlSheet() {
+      var b = BASE[selSrc] || BASE.sat;
+      if (maxZ > (b.max || 18)) maxZ = b.max || 18;
+      if (minZ > maxZ) minZ = maxZ;
+      var plan = buildPlan();
+      clearPreview();
+      if (S.map && L.rectangle) {
+        previewRect = L.rectangle(plan.bounds, { color: '#30d158', weight: 2, dashArray: '6 4', fillOpacity: 0.12 }).addTo(S.map);
+      }
+      var mbTxt = plan.mb < 1 ? plan.mb.toFixed(2) : plan.mb.toFixed(1);
+      var h = '<h3>离线地图下载</h3>' +
+        '<div class="section">1. 选择离线底图</div>' +
+        '<div class="chips" style="margin-bottom:10px">' +
+        srcKeys.map(function (k) {
+          return '<button class="chip ' + (selSrc === k ? 'on' : '') + '" data-dlsrc="' + k + '">' + Geo.esc(BASE[k].name) + '</button>';
+        }).join('') + '</div>' +
+        '<div class="section">2. 手动选择清晰度层级（几级到几级）</div>' +
+        '<div class="dl-zoom-grid">' +
+          '<div class="dl-zbox"><label>起始层级（概览）</label><div class="dl-zrow">' +
+            '<button class="dl-zbtn" id="dlMinDec">−</button><span class="dl-zval">' + minZ + ' 级</span><button class="dl-zbtn" id="dlMinInc">+</button>' +
+          '</div><span class="dl-zhint">' + (Z_HINT[minZ] || '区域概览') + '</span></div>' +
+          '<div class="dl-zbox"><label>最高层级（最清）</label><div class="dl-zrow">' +
+            '<button class="dl-zbtn" id="dlMaxDec">−</button><span class="dl-zval">' + maxZ + ' 级</span><button class="dl-zbtn" id="dlMaxInc">+</button>' +
+          '</div><span class="dl-zhint">' + (Z_HINT[maxZ] || '清晰细节') + '</span></div>' +
+        '</div>' +
+        '<div class="chips" style="margin-bottom:10px">' +
+        [[12, 15, '12–15 轻量'], [12, 16, '12–16 徒步推荐'], [13, 17, '13–17 高清']].map(function (it) {
+          var on = (minZ === it[0] && maxZ === it[1]);
+          return '<button class="chip ' + (on ? 'on' : '') + '" data-dlz="' + it[0] + '-' + it[1] + '">' + it[2] + '</button>';
+        }).join('') + '</div>' +
+        '<input class="dlg-input" id="dlNameInp" type="text" style="display:block;width:100%;margin-bottom:10px;box-sizing:border-box" placeholder="区域名称（可选，如：四明山北麓）" value="' + Geo.esc(customName) + '">' +
+        '<div class="row"><div class="grow"><b>预计占用约 ' + mbTxt + ' MB（' + plan.urls.length + ' 块）</b><small>' +
+        Geo.esc(b.name) + ' · ' + plan.z0 + '–' + plan.z2 + ' 级' +
+        (plan.urls.length >= 3500 ? ' · 已达单次上限，建议缩小范围或降低最高级数' : '') + '</small></div></div>' +
+        '<button class="btn-wide" id="dlAreaGo">开始离线下载</button>' +
+        '<button class="btn-ghost" id="dlRebox">重新在地图框选</button>';
+      openSheet(h);
+      var ni = $('dlNameInp');
+      if (ni) ni.oninput = function () { customName = ni.value; };
+      $('sheetBody').querySelectorAll('[data-dlsrc]').forEach(function (btn) {
+        btn.onclick = function () { selSrc = btn.dataset.dlsrc; renderDlSheet(); };
+      });
+      $('sheetBody').querySelectorAll('[data-dlz]').forEach(function (btn) {
+        btn.onclick = function () {
+          var p = btn.dataset.dlz.split('-');
+          minZ = parseInt(p[0], 10); maxZ = parseInt(p[1], 10);
+          renderDlSheet();
+        };
+      });
+      if ($('dlMinDec')) $('dlMinDec').onclick = function () { if (minZ > 10) { minZ--; renderDlSheet(); } };
+      if ($('dlMinInc')) $('dlMinInc').onclick = function () { if (minZ < maxZ) { minZ++; renderDlSheet(); } };
+      if ($('dlMaxDec')) $('dlMaxDec').onclick = function () { if (maxZ > minZ) { maxZ--; renderDlSheet(); } };
+      if ($('dlMaxInc')) $('dlMaxInc').onclick = function () { if (maxZ < (b.max || 18)) { maxZ++; renderDlSheet(); } };
+      if ($('dlRebox')) $('dlRebox').onclick = function () { clearPreview(); startTileRectSelect(); };
+      if ($('dlAreaGo')) $('dlAreaGo').onclick = function () {
+        if (!NATIVE) { toast('仅 App 内可用'); return; }
+        if (plan.err) { toast(plan.err); return; }
+        if (!plan.urls.length) { toast('框选区域过小，请重新框选'); return; }
+        var label = (customName || '').trim() || (b.name + ' · ' + new Date().toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }));
+        var bd = plan.bounds;
+        var boundsArr = [[bd.getSouth(), bd.getWest()], [bd.getNorth(), bd.getEast()]];
+        clearPreview();
+        closeSheet();
+        toast('开始后台下载约 ' + mbTxt + ' MB，可自由浏览地图');
+        S.pendingArea = {
+          label: label, src: selSrc, srcName: b.name,
+          urls: plan.urls, z0: plan.z0, z2: plan.z2,
+          mb: plan.mb, bounds: boundsArr
+        };
+        N.downloadTiles(JSON.stringify(plan.urls));
+      };
+    }
+    renderDlSheet();
+  }
 
   /* ---------- 沿轨迹缓冲带离线地图下载（省 70%-85% 瓦片） ---------- */
   function lon2tileX(lon, z) { return Math.floor((lon + 180) / 360 * Math.pow(2, z)); }
@@ -338,8 +446,13 @@
       S.areas = S.areas || [];
       S.areas.push({
         id: 'a' + Date.now(), label: S.pendingArea.label,
+        src: S.pendingArea.src || S.src,
+        srcName: S.pendingArea.srcName || (BASE[S.src] ? BASE[S.src].name : '地图'),
         urls: S.pendingArea.urls, count: S.pendingArea.urls.length,
-        z0: S.pendingArea.z0, z2: S.pendingArea.z2, ts: Date.now()
+        z0: S.pendingArea.z0, z2: S.pendingArea.z2,
+        mb: S.pendingArea.mb || (S.pendingArea.urls.length * 22 / 1024),
+        bounds: S.pendingArea.bounds || null,
+        ts: Date.now()
       });
       DB.setMeta('areas', S.areas);
       S.pendingArea = null;
@@ -549,7 +662,7 @@
     showRecPanel(false);
     if (!pts.length) { toast('这段记录几乎没有移动，未保存'); return; }
     var t = {
-      id: 't' + Date.now(), name: (customName && customName.trim()) ? customName.trim() : ('徒步 ' + fmtNow()), created: startedAt,
+      id: 't' + Date.now(), kind: 'track', rawPoints: (rawPts || []).slice(0, 6000), name: (customName && customName.trim()) ? customName.trim() : ('徒步 ' + fmtNow()), created: startedAt,
       ended: d.endedAt || Date.now(), points: pts, dist: Geo.trackDist(pts),
       dur: (d.endedAt || Date.now()) - startedAt
     };
@@ -888,13 +1001,19 @@
       hr:   { val: (S.hr && S.hr.on && S.hr.bpm) ? String(S.hr.bpm) : '—', lbl: '实时心率 bpm' },
       acc:  { val: (S.lastFix && S.lastFix.ac != null) ? ('±' + Math.round(S.lastFix.ac) + 'm') : '—', lbl: 'GPS 精度' }
     };
-    var slL = slotVals[S_RP_SLOT_L] || slotVals.gain;
+    var slL = slotVals[S_RP_SLOT_L] || slotVals.pace;
+    var slL2 = slotVals[S_RP_SLOT_L2] || slotVals.gain;
     var slR = slotVals[S_RP_SLOT_R] || slotVals.time;
+    var slR2 = slotVals[S_RP_SLOT_R2] || slotVals.spd;
     if ($('rpDist')) $('rpDist').textContent = kmTxt;
     if ($('rpGain')) $('rpGain').textContent = slL.val;
-    if ($('rpSlotLLbl')) $('rpSlotLLbl').textContent = slL.lbl + ' ▾';
+    if ($('rpSlotLLbl')) $('rpSlotLLbl').textContent = slL.lbl.replace(/\(.*?\)/g, '') + ' ▾';
+    if ($('rpSlotL2Val')) $('rpSlotL2Val').textContent = slL2.val;
+    if ($('rpSlotL2Lbl')) $('rpSlotL2Lbl').textContent = slL2.lbl.replace(/\(.*?\)/g, '') + ' ▾';
     if ($('rpTime')) $('rpTime').textContent = slR.val;
-    if ($('rpSlotRLbl')) $('rpSlotRLbl').textContent = slR.lbl + ' ▾';
+    if ($('rpSlotRLbl')) $('rpSlotRLbl').textContent = slR.lbl.replace(/\(.*?\)/g, '') + ' ▾';
+    if ($('rpSlotR2Val')) $('rpSlotR2Val').textContent = slR2.val;
+    if ($('rpSlotR2Lbl')) $('rpSlotR2Lbl').textContent = slR2.lbl.replace(/\(.*?\)/g, '') + ' ▾';
     if ($('rpLoss')) $('rpLoss').textContent = '-' + st.loss + 'm';
     if ($('rpMaxAlt')) $('rpMaxAlt').textContent = st.maxAl != null ? (Math.round(st.maxAl) + 'm') : '—';
     if ($('rpPace')) $('rpPace').textContent = fmtPace(distM, ms);
@@ -911,7 +1030,20 @@
     var rawAlt = ($('hudAlt') && $('hudAlt').textContent) ? $('hudAlt').textContent.trim() : '—';
     if (S.lastFix && (S.lastFix.bal != null || S.lastFix.al != null)) {
       var baseAl = S.lastFix.bal != null ? S.lastFix.bal : S.lastFix.al;
-      rawAlt = Math.round(baseAl + S_BARO_OFFSET) + 'm';
+      var resolvedAl = Math.round(baseAl + S_BARO_OFFSET);
+      S.lastValidAlt = resolvedAl;
+      rawAlt = resolvedAl + 'm';
+    } else if (S.lastFix && NATIVE && typeof N.demAt === 'function') {
+      try {
+        var demAl = N.demAt(S.lastFix.la, S.lastFix.lo);
+        if (typeof demAl === 'number' && !isNaN(demAl) && demAl > -500 && demAl < 9000) {
+          S.lastValidAlt = Math.round(demAl);
+          rawAlt = S.lastValidAlt + 'm';
+        }
+      } catch (e) {}
+    }
+    if ((!rawAlt || rawAlt === '—') && S.lastValidAlt != null) {
+      rawAlt = S.lastValidAlt + 'm';
     }
     var altTxt = (!rawAlt || rawAlt === '—') ? '待定位' : rawAlt;
     if ($('rpAltChip')) $('rpAltChip').textContent = '海拔 ' + altTxt;
@@ -1584,9 +1716,9 @@
       '</small></div><span class="chev">›</span></div>';
 
     h += '<div class="section">离线与图源</div>';
-    h += '<div class="row" id="stTiles"><div class="grow"><b>离线瓦片</b><small id="stTileInfo">' +
-      (S.tileCount ? '已缓存 ' + S.tileCount + ' 块 · ' + (S.tileBytes / 1048576).toFixed(1) + ' MB'
-                   : '将当前视野地图缓存至本地') +
+    h += '<div class="row" id="stTiles"><div class="grow"><b>离线地图</b><small id="stTileInfo">' +
+      (S.tileCount ? '已缓存 ' + (S.tileBytes / 1048576).toFixed(1) + ' MB（' + S.tileCount + ' 块）'
+                   : '框选区域将地图缓存至手机，无网可用') +
       '</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stSeg"><div class="grow"><b>BRouter 路由数据</b><small>离线路径规划所需区块</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stDem"><div class="grow"><b>本地 DEM 高程 (.hgt)</b><small>' +
@@ -1608,7 +1740,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 9.5</div>';
+    h += '<div class="aboutLine">山脊 · 版本 9.7</div>';
 
     openSheet(h, true);
     S.inDetail = null;
@@ -1811,16 +1943,19 @@
   }
 
   /* ---------- Gaia风格：记录主屏自定义指标槽位 + 一键全屏 + 离线户外绳结手册 ---------- */
-  var S_RP_SLOT_L = localStorage.getItem('rp_slot_l') || 'gain';
+  var S_RP_SLOT_L = localStorage.getItem('rp_slot_l') || 'pace';
+  var S_RP_SLOT_L2 = localStorage.getItem('rp_slot_l2') || 'gain';
   var S_RP_SLOT_R = localStorage.getItem('rp_slot_r') || 'time';
+  var S_RP_SLOT_R2 = localStorage.getItem('rp_slot_r2') || 'spd';
   var RP_METRIC_OPTS = [
     ['gain', '累计爬升(m)'], ['time', '运动耗时'], ['pace', '平均配速'],
     ['loss', '累计下降(m)'], ['spd', '实时速度 km/h'], ['maxAlt', '最高海拔'],
     ['vam', '爬升率 VAM'], ['hr', '实时心率 bpm'], ['acc', 'GPS 精度']
   ];
   function openSlotPicker(side) {
-    var cur = (side === 'L') ? S_RP_SLOT_L : S_RP_SLOT_R;
-    var h = '<h3>选择' + (side === 'L' ? '左侧' : '右侧') + '显示指标</h3><div class="slot-grid">';
+    var cur = side === 'L' ? S_RP_SLOT_L : (side === 'L2' ? S_RP_SLOT_L2 : (side === 'R2' ? S_RP_SLOT_R2 : S_RP_SLOT_R));
+    var names = { L: '左上', L2: '左下', R: '右上', R2: '右下' };
+    var h = '<h3>选择' + (names[side] || '槽位') + '显示指标</h3><div class="slot-grid">';
     RP_METRIC_OPTS.forEach(function (pair) {
       h += '<button class="segBtn ' + (cur === pair[0] ? 'on' : '') + '" data-slot="' + pair[0] + '">' + pair[1] + '</button>';
     });
@@ -1828,8 +1963,11 @@
     openSheet(h);
     $('sheetBody').querySelectorAll('[data-slot]').forEach(function (btn) {
       btn.onclick = function () {
-        if (side === 'L') { S_RP_SLOT_L = btn.dataset.slot; localStorage.setItem('rp_slot_l', S_RP_SLOT_L); }
-        else { S_RP_SLOT_R = btn.dataset.slot; localStorage.setItem('rp_slot_r', S_RP_SLOT_R); }
+        var v = btn.dataset.slot;
+        if (side === 'L') { S_RP_SLOT_L = v; localStorage.setItem('rp_slot_l', v); }
+        else if (side === 'L2') { S_RP_SLOT_L2 = v; localStorage.setItem('rp_slot_l2', v); }
+        else if (side === 'R2') { S_RP_SLOT_R2 = v; localStorage.setItem('rp_slot_r2', v); }
+        else { S_RP_SLOT_R = v; localStorage.setItem('rp_slot_r', v); }
         closeSheet();
         if (S.rec) updateHud();
         toast('已切换指标');
@@ -2853,40 +2991,92 @@
     loadWx(false);
   }
 
+  var S_TILE_FILTER = 'all';
   function renderTiles() {
     SHEET_RENDER = renderTiles;
-    var h = '<h3>离线瓦片</h3>';
-    h += '<div class="row" id="tDl"><div class="grow"><b>下载当前视野</b><small id="tInfo">' +
-      (S.tileCount ? '已缓存 ' + S.tileCount + ' 块 · ' + (S.tileBytes / 1048576).toFixed(1) + ' MB' : '把这一片地图存到手机上') +
-      '</small></div><span class="chev">↓</span></div>';
-    if (S.areas && S.areas.length) {
-      h += '<div class="grpHead"><em>已下载区域</em></div>';
-      S.areas.slice().reverse().forEach(function (a) {
-        h += '<div class="row"><div class="grow"><b>' + (a.label || '区域') + '</b><small>' + a.count +
-          ' 块 · ' + new Date(a.ts).toLocaleDateString('zh-CN') + '</small></div>' +
-          '<button class="act" data-adel="' + a.id + '">✕</button></div>';
+    var areas = S.areas || [];
+    var totalMB = S.tileBytes ? (S.tileBytes / 1048576).toFixed(1) : '0.0';
+    var curBaseName = BASE[S.src] ? BASE[S.src].name : '当前底图';
+    var h = '<h3>离线地图</h3>';
+    h += '<div class="om-summary"><div><b>已缓存 ' + totalMB + ' MB</b><small>' +
+      (areas.length ? ('共 ' + areas.length + ' 个离线区域' + (S.tileCount ? (' · ' + S.tileCount + ' 块') : '')) : (S.tileCount ? ('已缓存 ' + S.tileCount + ' 块') : '尚未缓存离线地图')) +
+      '</small></div>' +
+      (S.tileCount || areas.length ? '<button class="om-clear-btn" id="tClear">清空全部</button>' : '') +
+      '</div>';
+
+    h += '<button class="btn-wide" id="tBoxDl" style="margin-bottom:8px">在地图上框选下载</button>';
+    h += '<div class="row" id="tDl"><div class="grow"><b>直接下载当前视野</b><small>默认底图：' + Geo.esc(curBaseName) + ' · 可在下一步切换底图与层级</small></div><span class="chev">↓</span></div>';
+
+    if (areas.length) {
+      var srcSet = [];
+      areas.forEach(function (a) {
+        var sn = a.srcName || (a.src && BASE[a.src] ? BASE[a.src].name : '地图');
+        if (srcSet.indexOf(sn) < 0) srcSet.push(sn);
+      });
+      h += '<div class="grpHead"><em>已下载的离线地图（' + areas.length + '）</em></div>';
+      if (srcSet.length >= 2) {
+        h += '<div class="chips" style="margin-bottom:8px">' +
+          ['all'].concat(srcSet).map(function (k) {
+            return '<button class="chip ' + (S_TILE_FILTER === k ? 'on' : '') + '" data-tf="' + Geo.esc(k) + '">' + (k === 'all' ? '全部' : Geo.esc(k)) + '</button>';
+          }).join('') + '</div>';
+      } else {
+        S_TILE_FILTER = 'all';
+      }
+      areas.slice().reverse().forEach(function (a) {
+        var sn = a.srcName || (a.src && BASE[a.src] ? BASE[a.src].name : '离线底图');
+        if (S_TILE_FILTER !== 'all' && sn !== S_TILE_FILTER) return;
+        var mb = a.mb != null ? a.mb : (a.count * 22 / 1024);
+        var mbStr = mb < 1 ? mb.toFixed(2) : mb.toFixed(1);
+        var zStr = (a.z0 != null && a.z2 != null) ? (a.z0 + '–' + a.z2 + ' 级 · ') : '';
+        h += '<div class="row" data-aloc="' + a.id + '"><div class="grow"><b><span class="om-badge">' + Geo.esc(sn) + '</span>' + Geo.esc(a.label || '离线区域') + '</b>' +
+          '<small>' + zStr + '约 ' + mbStr + ' MB · ' + new Date(a.ts).toLocaleDateString('zh-CN') + '</small></div>' +
+          '<button class="act" data-adel="' + a.id + '" aria-label="删除">✕</button></div>';
       });
     }
-    h += '<div class="row" id="tClear"><div class="grow"><b>清空离线瓦片</b><small>释放占用空间</small></div><span class="chev">✕</span></div>';
     openSub(h, renderSettings);
-    var el = $('tDl'); if (el) el.onclick = downloadArea;
-    var cl = $('tClear'); if (cl) cl.onclick = function () {
-      dialog({ title: '清空离线瓦片', msg: '已下载的地图会被删除', ok: '清空', danger: true })
-        .then(function (ok) { if (ok) { N.clearTileCache(); S.tileCount = 0; S.tileBytes = 0; renderTiles(); } });
-    };
-    $('sheetBody').querySelectorAll('[data-adel]').forEach(function (b) {
-      b.onclick = function (e) {
-        e.stopPropagation();
-        var a = (S.areas || []).filter(function (x) { return x.id === b.dataset.adel; })[0];
-        if (!a) return;
-        dialog({ title: '删除离线区域', msg: a.label + ' · ' + a.count + ' 块', ok: '删除', danger: true })
-          .then(function (ok) {
-            if (!ok) return;
-            if (NATIVE && N.deleteTiles) N.deleteTiles(JSON.stringify(a.urls || []));
-            S.areas = S.areas.filter(function (x) { return x.id !== a.id; });
-            DB.setMeta('areas', S.areas);
+
+    if ($('tBoxDl')) $('tBoxDl').onclick = startTileRectSelect;
+    if ($('tDl')) $('tDl').onclick = function () { downloadArea(); };
+    if ($('tClear')) $('tClear').onclick = function () {
+      dialog({ title: '清空全部离线地图', msg: '已下载的所有离线地图将被删除并释放空间', ok: '清空', danger: true })
+        .then(function (ok) {
+          if (ok) {
+            if (NATIVE && N.clearTileCache) N.clearTileCache();
+            S.tileCount = 0; S.tileBytes = 0; S.areas = [];
+            DB.setMeta('areas', []);
+            toast('已清空全部离线地图');
             renderTiles();
-          });
+          }
+        });
+    };
+    $('sheetBody').querySelectorAll('[data-tf]').forEach(function (btn) {
+      btn.onclick = function () { S_TILE_FILTER = btn.dataset.tf; renderTiles(); };
+    });
+    $('sheetBody').querySelectorAll('[data-aloc]').forEach(function (row) {
+      row.onclick = function (e) {
+        if (e.target.closest('[data-adel]')) return;
+        var a = (S.areas || []).find(function (x) { return x.id === row.dataset.aloc; });
+        if (!a) return;
+        closeSheet();
+        if (a.src && BASE[a.src] && S.src !== a.src) setBase(a.src);
+        if (a.bounds && S.map) {
+          var lb = L.latLngBounds(a.bounds[0], a.bounds[1]);
+          S.map.fitBounds(lb, { padding: [36, 36] });
+          var flash = L.rectangle(lb, { color: '#30d158', weight: 2.5, dashArray: '6 4', fillOpacity: 0.14 }).addTo(S.map);
+          setTimeout(function () { try { S.map.removeLayer(flash); } catch (er) {} }, 3200);
+          toast('已定位到「' + (a.label || '离线区域') + '」');
+        } else {
+          toast('已切换至 ' + (a.srcName || '对应底图'));
+        }
+      };
+    });
+    $('sheetBody').querySelectorAll('[data-adel]').forEach(function (btn) {
+      btn.onclick = function (e) {
+        e.stopPropagation();
+        var id = btn.dataset.adel;
+        S.areas = (S.areas || []).filter(function (x) { return x.id !== id; });
+        DB.setMeta('areas', S.areas);
+        renderTiles();
       };
     });
   }
@@ -3027,7 +3217,7 @@
     return { map: map, order: order };
   }
 
-  var FILTER = { q: '', range: 'all' };
+  var FILTER = { q: '', range: 'all', kind: 'all' };
 
   function inRange(t) {
     if (FILTER.range === 'all') return true;
@@ -3051,7 +3241,7 @@
     SHEET_RENDER = function () { renderTracks(true); };
     S.inDetail = null;
     var all = S.tracks;
-    var list = all.filter(function (t) { return inRange(t) && matchQ(t); });
+    var list = all.filter(function (t) { return inRange(t) && matchQ(t) && (FILTER.kind === 'all' || (t.kind || 'track') === FILTER.kind); });
     var stat = { n: list.length, dist: 0, dur: 0 };
     list.forEach(function (t) { stat.dist += (t.dist || 0); stat.dur += (t.dur || 0); });
     var gs = groupsOf(list);
@@ -3063,6 +3253,10 @@
     h += '<div class="chips">' +
       [['all', '全部'], ['week', '近 7 天'], ['month', '本月'], ['year', '今年']].map(function (r) {
         return '<button class="chip ' + (FILTER.range === r[0] ? 'on' : '') + '" data-range="' + r[0] + '">' + r[1] + '</button>';
+      }).join('') + '</div>' +
+      '<div class="chips" style="margin-top:6px">' +
+      [['all', '全部类型'], ['track', '实走记录'], ['route', '计划路线']].map(function (k) {
+        return '<button class="chip ' + (FILTER.kind === k[0] ? 'on' : '') + '" data-tkind="' + k[0] + '">' + k[1] + '</button>';
       }).join('') + '</div>';
     h += '<div class="overview">' +
       '<div><b>' + stat.n + '</b><small>条轨迹</small></div>' +
@@ -3089,7 +3283,7 @@
         h += '<div class="row ' + (checked ? 'sel' : '') + '" data-t="' + t.id + '">' +
           (MERGE.on ? '<span class="chk">' + (checked ? '✓' : '') + '</span>' : '') +
           '<span class="colorDot" data-color="' + t.id + '" style="background:' + (t.color || PALETTE[0]) + '"></span>' +
-          '<div class="grow"><b>' + Geo.esc(t.name) + '</b><small>' +
+          '<div class="grow"><b>' + ((t.kind === 'route') ? '<span class="kind-tag">路线</span>' : '') + Geo.esc(t.name) + '</b><small>' +
           Geo.fmtKm(t.dist) + ' 公里 · ' + Geo.fmtDur(t.dur) + ' · ' + t.points.length + ' 点</small></div>' +
           '<button class="act" data-vis="' + t.id + '" style="' + (vis ? 'color:#30d158' : 'color:#6f7b75') + '">' +
           icon(vis ? 'eye' : 'eyeOff', 17) + '</button>' +
@@ -3177,6 +3371,9 @@
         if (q2) { q2.focus(); try { q2.setSelectionRange(pos, pos); } catch (e) {} }
       };
     }
+    body.querySelectorAll('[data-tkind]').forEach(function (el) {
+      el.onclick = function () { FILTER.kind = el.dataset.tkind; renderTracks(true); };
+    });
     body.querySelectorAll('[data-range]').forEach(function (el) {
       el.onclick = function (e) {
         e.stopPropagation();
@@ -3346,7 +3543,7 @@
       months.push({ key: d.getFullYear() + '-' + (d.getMonth() + 1), label: (d.getMonth() + 1) + '月', dist: 0, n: 0 });
     }
     S.tracks.forEach(function (t) {
-      if (!t.created) return;
+      if (!t.created || t.kind === 'route') return;
       var d = new Date(t.created);
       var key = d.getFullYear() + '-' + (d.getMonth() + 1);
       for (var i = 0; i < months.length; i++) {
@@ -3629,100 +3826,287 @@
     var st = trackStats(t);
     var pts = t.points.filter(function (p) { return !p.gap; });
     if (pts.length < 2) { toast('轨迹太短，做不了分享图'); return; }
-    var W = 1080, H = 1350;
-    var cv = document.createElement('canvas');
-    cv.width = W; cv.height = H;
-    var ctx = cv.getContext('2d');
-    var g = ctx.createLinearGradient(0, 0, W, H);
-    g.addColorStop(0, '#0d1a12'); g.addColorStop(.55, '#0b2216'); g.addColorStop(1, '#07130d');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 
-    // 轨迹形状（等比缩放居中）
-    var minLa = 1e9, maxLa = -1e9, minLo = 1e9, maxLo = -1e9;
-    pts.forEach(function (p) {
-      if (p.la < minLa) minLa = p.la; if (p.la > maxLa) maxLa = p.la;
-      if (p.lo < minLo) minLo = p.lo; if (p.lo > maxLo) maxLo = p.lo;
-    });
-    var spanLa = Math.max(maxLa - minLa, 1e-5), spanLo = Math.max(maxLo - minLo, 1e-5);
-    var cosLat = Math.cos((minLa + maxLa) / 2 * Math.PI / 180);
-    var wpx = spanLo * cosLat, hpx = spanLa;
-    var scale = Math.min(820 / wpx, 700 / hpx);
-    var ox = (W - wpx * scale) / 2, oy = 250 + (700 - hpx * scale) / 2;
-    function px(p) {
-      return [ox + (p.lo - minLo) * cosLat * scale, oy + (maxLa - p.la) * scale];
+    var opt = {
+      bg: 'map',
+      mapSrc: BASE[S.src] ? S.src : 'sat',
+      ratio: '3:4',
+      showTitle: true,
+      showStats: true,
+      showEle: true,
+      showBrand: true,
+      ink: 'white'
+    };
+    var lastB64 = '';
+    var renderSeq = 0;
+
+    function getDims() {
+      if (opt.ratio === '1:1') return [1080, 1080];
+      if (opt.ratio === '9:16') return [1080, 1920];
+      return [1080, 1440];
     }
-    ctx.save();
-    ctx.strokeStyle = 'rgba(46,224,106,.16)';
-    ctx.lineWidth = 34; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    ctx.beginPath();
-    pts.forEach(function (p, i) { var q = px(p); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); });
-    ctx.stroke();
-    ctx.strokeStyle = t.color || '#2ee06a';
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    pts.forEach(function (p, i) { var q = px(p); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); });
-    ctx.stroke();
-    var s0 = px(pts[0]), s1 = px(pts[pts.length - 1]);
-    ctx.fillStyle = '#2ee06a'; ctx.beginPath(); ctx.arc(s0[0], s0[1], 13, 0, 7); ctx.fill();
-    ctx.fillStyle = '#ff4d4f'; ctx.beginPath(); ctx.arc(s1[0], s1[1], 13, 0, 7); ctx.fill();
-    ctx.restore();
 
-    // 文字
-    ctx.fillStyle = '#eef2ef';
-    ctx.font = '600 46px system-ui, sans-serif';
-    var name = t.name.length > 14 ? t.name.slice(0, 14) + '…' : t.name;
-    ctx.fillText(name, 80, 130);
-    ctx.fillStyle = '#8b9992';
-    ctx.font = '400 28px system-ui, sans-serif';
-    ctx.fillText(new Date(t.created || pts[0].t).toLocaleString('zh-CN'), 80, 178);
+    function loadImg(src) {
+      return new Promise(function (resolve) {
+        if (!src) { resolve(null); return; }
+        var im = new Image();
+        im.crossOrigin = 'anonymous';
+        im.onload = function () { resolve(im); };
+        im.onerror = function () { resolve(null); };
+        im.src = src;
+      });
+    }
 
-    ctx.fillStyle = '#eef2ef';
-    ctx.font = '700 118px system-ui, sans-serif';
-    var numText = (st.dist / 1000).toFixed(2);
-    ctx.font = '700 118px system-ui, sans-serif';
-    ctx.fillText(numText, 80, 1100);
-    var numW = ctx.measureText(numText).width;
-    ctx.fillStyle = '#8b9992';
-    ctx.font = '400 38px system-ui, sans-serif';
-    ctx.fillText('公里', 80 + numW + 22, 1092);
+    function renderCanvas() {
+      var seq = ++renderSeq;
+      var dims = getDims(), W = dims[0], H = dims[1];
+      var cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      var ctx = cv.getContext('2d');
 
-    var stats = [
-      ['用时', Geo.fmtDur(st.dur)],
-      ['平均配速', fmtPace(st.dist, st.dur)],
-      ['累计爬升', st.gain > 0 ? Math.round(st.gain) + ' 米' : '—'],
-      ['最高海拔', st.hi != null ? Math.round(st.hi) + ' 米' : '—']
-    ];
-    stats.forEach(function (s, i) {
-      var x = 80 + (i % 2) * 480, y = 1180 + Math.floor(i / 2) * 80;
-      ctx.fillStyle = '#8b9992'; ctx.font = '400 26px system-ui, sans-serif';
-      ctx.fillText(s[0], x, y);
-      ctx.fillStyle = '#eef2ef'; ctx.font = '600 36px system-ui, sans-serif';
-      ctx.fillText(s[1], x + 130, y);
-    });
-    ctx.fillStyle = 'rgba(255,255,255,.25)';
-    ctx.font = '400 24px system-ui, sans-serif';
-    ctx.fillText('山脊', W - 220, H - 48);
+      var minLa = 1e9, maxLa = -1e9, minLo = 1e9, maxLo = -1e9;
+      pts.forEach(function (p) {
+        if (p.la < minLa) minLa = p.la; if (p.la > maxLa) maxLa = p.la;
+        if (p.lo < minLo) minLo = p.lo; if (p.lo > maxLo) maxLo = p.lo;
+      });
+      var padLa = Math.max((maxLa - minLa) * 0.25, 0.002);
+      var padLo = Math.max((maxLo - minLo) * 0.25, 0.002);
 
-    var b64 = cv.toDataURL('image/png').split(',')[1];
-    showSharePreview(b64, t);
-  }
+      var bObj = BASE[opt.mapSrc] || BASE.sat;
+      var useGcj = opt.bg === 'map' && !!bObj.gcj;
+      function toProjPt(la, lo) {
+        if (useGcj) { var g = Geo.wgs2gcj(la, lo); la = g[0]; lo = g[1]; }
+        var x = (lo + 180) / 360;
+        var rad = la * Math.PI / 180;
+        var y = (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2;
+        return [x, y];
+      }
 
-  function showSharePreview(b64, t) {
-    var h = '<h3>分享图</h3>' +
-      '<img class="ph-preview" id="shareImg" src="data:image/png;base64,' + b64 + '">' +
-      '<button class="btn-wide" id="shareSend">分享到微信 / 抖音…</button>' +
-      '<button class="btn-ghost" id="shareSave">保存到相册</button>' +
-      '<button class="btn-ghost" id="shareBack">重新生成</button>';
-    openSheet(h);
-    $('shareSend').onclick = function () {
-      if (NATIVE && N.shareImage) N.shareImage(safeName(t) + '-分享-' + stamp() + '.png', b64);
-      else toast('仅 App 内可用');
-    };
-    $('shareSave').onclick = function () {
-      if (NATIVE && N.saveImage) N.saveImage(safeName(t) + '-分享-' + stamp() + '.png', b64);
-      else toast('仅 App 内可用');
-    };
-    $('shareBack').onclick = function () { renderTrackDetail(t); };
+      var pTL = toProjPt(maxLa + padLa, minLo - padLo);
+      var pBR = toProjPt(minLa - padLa, maxLo + padLo);
+      var spanX = Math.max(pBR[0] - pTL[0], 1e-6);
+      var spanY = Math.max(pBR[1] - pTL[1], 1e-6);
+
+      var mapTop = opt.showTitle ? 170 : 70;
+      var mapBot = H - (opt.showStats ? 330 : 90) - (opt.showEle ? 140 : 0);
+      var mapH = Math.max(360, mapBot - mapTop);
+      var mapW = W - 120;
+
+      var z = 14;
+      for (var tz = 16; tz >= 9; tz--) {
+        var n = Math.pow(2, tz);
+        var pxW = spanX * n * 256, pxH = spanY * n * 256;
+        if (pxW <= W * 1.15 && pxH <= H * 1.15) { z = tz; break; }
+      }
+      var worldPx = Math.pow(2, z) * 256;
+      var cx = (pTL[0] + pBR[0]) / 2 * worldPx;
+      var cy = (pTL[1] + pBR[1]) / 2 * worldPx;
+
+      function projToCanvas(la, lo) {
+        var mp = toProjPt(la, lo);
+        if (opt.bg === 'map') {
+          return [W / 2 + (mp[0] * worldPx - cx), (mapTop + mapH / 2) + (mp[1] * worldPx - cy)];
+        }
+        var sc = Math.min(mapW / spanX, mapH / spanY);
+        var ox = (W - spanX * sc) / 2;
+        var oy = mapTop + (mapH - spanY * sc) / 2;
+        return [ox + (mp[0] - pTL[0]) * sc, oy + (mp[1] - pTL[1]) * sc];
+      }
+
+      function drawOverlays() {
+        if (seq !== renderSeq) return;
+        if (opt.bg === 'map') {
+          var tg = ctx.createLinearGradient(0, 0, 0, 260);
+          tg.addColorStop(0, 'rgba(14,18,20,0.82)'); tg.addColorStop(1, 'rgba(14,18,20,0)');
+          ctx.fillStyle = tg; ctx.fillRect(0, 0, W, 260);
+          var bgG = ctx.createLinearGradient(0, H - 520, 0, H);
+          bgG.addColorStop(0, 'rgba(14,18,20,0)'); bgG.addColorStop(0.45, 'rgba(14,18,20,0.78)'); bgG.addColorStop(1, 'rgba(14,18,20,0.94)');
+          ctx.fillStyle = bgG; ctx.fillRect(0, H - 520, W, 520);
+        }
+
+        var isLight = (opt.bg === 'light') || (opt.bg === 'transparent' && opt.ink === 'black');
+        var fg = opt.ink === 'orange' ? '#ff8b3d' : (isLight ? '#181d1f' : '#f4f6f5');
+        var dim = isLight ? 'rgba(24,29,31,0.62)' : 'rgba(244,246,245,0.66)';
+        var lineCol = opt.ink === 'orange' ? '#ff7a2e' : (opt.bg === 'light' ? '#2c7a4b' : '#30d158');
+
+        ctx.save();
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        if (opt.bg !== 'transparent') {
+          ctx.strokeStyle = isLight ? 'rgba(44,122,75,0.18)' : 'rgba(48,209,88,0.28)';
+          ctx.lineWidth = 22;
+          ctx.beginPath();
+          pts.forEach(function (p, i) { var xy = projToCanvas(p.la, p.lo); if (i === 0) ctx.moveTo(xy[0], xy[1]); else ctx.lineTo(xy[0], xy[1]); });
+          ctx.stroke();
+        }
+        ctx.strokeStyle = lineCol; ctx.lineWidth = 9;
+        ctx.beginPath();
+        pts.forEach(function (p, i) { var xy = projToCanvas(p.la, p.lo); if (i === 0) ctx.moveTo(xy[0], xy[1]); else ctx.lineTo(xy[0], xy[1]); });
+        ctx.stroke();
+        var s0 = projToCanvas(pts[0].la, pts[0].lo), e0 = projToCanvas(pts[pts.length - 1].la, pts[pts.length - 1].lo);
+        ctx.fillStyle = '#30d158'; ctx.beginPath(); ctx.arc(s0[0], s0[1], 13, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ff594d'; ctx.beginPath(); ctx.arc(e0[0], e0[1], 13, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
+        if (opt.showTitle) {
+          ctx.fillStyle = fg; ctx.font = '700 48px system-ui, sans-serif';
+          ctx.fillText((t.name || '山脊轨迹').slice(0, 18), 64, 108);
+          var dtStr = pts[0] && pts[0].t ? new Date(pts[0].t).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+          if (dtStr) {
+            ctx.fillStyle = dim; ctx.font = '500 26px system-ui, sans-serif';
+            ctx.fillText(dtStr, 64, 150);
+          }
+        }
+
+        if (opt.showEle) {
+          var als = pts.filter(function (p) { return p.al != null; }).map(function (p) { return p.al; });
+          if (als.length >= 2) {
+            var eTop = H - (opt.showStats ? 410 : 190), eH = 95, eL = 64, eW = W - 128;
+            var loA = Math.min.apply(null, als), hiA = Math.max.apply(null, als), spA = Math.max(hiA - loA, 10);
+            ctx.save();
+            ctx.beginPath();
+            als.forEach(function (a, i) {
+              var ex = eL + (i / (als.length - 1)) * eW;
+              var ey = eTop + eH - ((a - loA) / spA) * eH;
+              if (i === 0) ctx.moveTo(ex, ey); else ctx.lineTo(ex, ey);
+            });
+            ctx.strokeStyle = lineCol; ctx.lineWidth = 4; ctx.stroke();
+            ctx.lineTo(eL + eW, eTop + eH); ctx.lineTo(eL, eTop + eH); ctx.closePath();
+            ctx.fillStyle = isLight ? 'rgba(44,122,75,0.12)' : 'rgba(48,209,88,0.16)';
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+
+        if (opt.showStats) {
+          var sy = H - 255;
+          ctx.fillStyle = fg; ctx.font = '700 92px system-ui, sans-serif';
+          ctx.fillText(Geo.fmtKm(st.dist), 64, sy);
+          var kw = ctx.measureText(Geo.fmtKm(st.dist)).width;
+          ctx.fillStyle = dim; ctx.font = '500 32px system-ui, sans-serif';
+          ctx.fillText('km', 64 + kw + 14, sy - 6);
+
+          var pace = st.dist > 10 && st.dur > 0 ? fmtPace((st.dur / 1000) / (st.dist / 1000)) : '—';
+          var items = [
+            ['用时', Geo.fmtDur(st.dur)],
+            ['配速', pace],
+            ['爬升', st.gain > 0 ? ('+' + Math.round(st.gain) + 'm') : '—'],
+            ['最高海拔', st.hi != null ? (Math.round(st.hi) + 'm') : '—']
+          ];
+          items.forEach(function (it, idx) {
+            var ix = 64 + idx * 242;
+            ctx.fillStyle = fg; ctx.font = '700 38px system-ui, sans-serif';
+            ctx.fillText(it[1], ix, sy + 92);
+            ctx.fillStyle = dim; ctx.font = '500 24px system-ui, sans-serif';
+            ctx.fillText(it[0], ix, sy + 128);
+          });
+        }
+
+        if (opt.showBrand) {
+          ctx.fillStyle = dim; ctx.font = '600 24px system-ui, sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText('山脊 RIDGE', W - 64, H - 46);
+          ctx.textAlign = 'left';
+        }
+
+        lastB64 = cv.toDataURL('image/png').split(',')[1];
+        var imgEl = $('sharePreviewImg');
+        if (imgEl) imgEl.src = 'data:image/png;base64,' + lastB64;
+      }
+
+      if (opt.bg === 'transparent') {
+        ctx.clearRect(0, 0, W, H);
+        drawOverlays();
+      } else if (opt.bg === 'light') {
+        ctx.fillStyle = '#f5f6f3'; ctx.fillRect(0, 0, W, H);
+        drawOverlays();
+      } else if (opt.bg === 'dark') {
+        var g = ctx.createLinearGradient(0, 0, W, H);
+        g.addColorStop(0, '#14191b'); g.addColorStop(0.6, '#1a2224'); g.addColorStop(1, '#111618');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = 'rgba(255,255,255,0.04)'; ctx.lineWidth = 2;
+        for (var r = 180; r < W * 1.4; r += 110) {
+          ctx.beginPath(); ctx.ellipse(W * 0.65, H * 0.42, r, r * 0.65, -0.35, 0, Math.PI * 2); ctx.stroke();
+        }
+        drawOverlays();
+      } else {
+        ctx.fillStyle = '#151a1c'; ctx.fillRect(0, 0, W, H);
+        var xMin = Math.floor((cx - W / 2) / 256), xMax = Math.floor((cx + W / 2) / 256);
+        var yMin = Math.floor((cy - (mapTop + mapH / 2)) / 256), yMax = Math.floor((cy + (H - (mapTop + mapH / 2))) / 256);
+        var tasks = [];
+        for (var tx = xMin; tx <= xMax; tx++) {
+          for (var ty = yMin; ty <= yMax; ty++) {
+            var sub = bObj.sub ? bObj.sub[Math.abs(tx + ty) % bObj.sub.length] : '';
+            var u = bObj.url.replace('{s}', sub).replace('{x}', tx).replace('{y}', ty).replace('{z}', z);
+            if (bObj.tdt) u = u.replace('{tk}', encodeURIComponent(localStorage.getItem('tdt_tk') || ''));
+            (function (gx, gy, url) {
+              var src = (NATIVE && typeof N.fetchTileDataUri === 'function') ? N.fetchTileDataUri(url) : '';
+              tasks.push(loadImg(src).then(function (im) {
+                if (im) {
+                  var dx = Math.round(W / 2 + gx * 256 - cx);
+                  var dy = Math.round((mapTop + mapH / 2) + gy * 256 - cy);
+                  ctx.drawImage(im, dx, dy, 256, 256);
+                }
+              }));
+            })(tx, ty, u);
+          }
+        }
+        Promise.all(tasks).then(drawOverlays);
+      }
+    }
+
+    function renderStudioUI() {
+      var h = '<h3>分享图工坊</h3>' +
+        '<div class="share-preview-box"><img id="sharePreviewImg" alt="分享图预览"></div>' +
+        '<div class="share-sec-lbl">背景风格</div>' +
+        '<div class="share-chips">' +
+        [['map', '真实地图'], ['dark', '战术暗黑'], ['light', '极简浅色'], ['transparent', '透明贴纸']].map(function (it) {
+          return '<button class="chip ' + (opt.bg === it[0] ? 'on' : '') + '" data-sbg="' + it[0] + '">' + it[1] + '</button>';
+        }).join('') + '</div>';
+      if (opt.bg === 'map') {
+        h += '<div class="share-sec-lbl">地图底图</div><div class="share-chips">' +
+          ['sat', 'road', 'topo', 'esri'].filter(function (k) { return BASE[k]; }).map(function (k) {
+            return '<button class="chip ' + (opt.mapSrc === k ? 'on' : '') + '" data-sms="' + k + '">' + BASE[k].name + '</button>';
+          }).join('') + '</div>';
+      }
+      if (opt.bg === 'transparent') {
+        h += '<div class="share-sec-lbl">贴纸配色</div><div class="share-chips">' +
+          [['white', '白色'], ['black', '深黑'], ['orange', '山脊橙']].map(function (it) {
+            return '<button class="chip ' + (opt.ink === it[0] ? 'on' : '') + '" data-sink="' + it[0] + '">' + it[1] + '</button>';
+          }).join('') + '</div>';
+      }
+      h += '<div class="share-sec-lbl">画幅与显示内容</div><div class="share-chips">' +
+        [['3:4', '3:4 海报'], ['1:1', '1:1 方图'], ['9:16', '9:16 竖屏']].map(function (it) {
+          return '<button class="chip ' + (opt.ratio === it[0] ? 'on' : '') + '" data-srat="' + it[0] + '">' + it[1] + '</button>';
+        }).join('') +
+        '<button class="chip ' + (opt.showTitle ? 'on' : '') + '" data-stog="showTitle">标题</button>' +
+        '<button class="chip ' + (opt.showStats ? 'on' : '') + '" data-stog="showStats">核心数据</button>' +
+        '<button class="chip ' + (opt.showEle ? 'on' : '') + '" data-stog="showEle">海拔曲线</button>' +
+        '<button class="chip ' + (opt.showBrand ? 'on' : '') + '" data-stog="showBrand">水印</button>' +
+        '</div>' +
+        '<button class="btn-wide" id="shareSend" style="margin-top:10px">分享到微信 / 抖音…</button>' +
+        '<button class="btn-ghost" id="shareSave">保存到相册</button>';
+      openSheet(h);
+      var body = $('sheetBody');
+      body.querySelectorAll('[data-sbg]').forEach(function (b) { b.onclick = function () { opt.bg = b.dataset.sbg; renderStudioUI(); }; });
+      body.querySelectorAll('[data-sms]').forEach(function (b) { b.onclick = function () { opt.mapSrc = b.dataset.sms; renderStudioUI(); }; });
+      body.querySelectorAll('[data-sink]').forEach(function (b) { b.onclick = function () { opt.ink = b.dataset.sink; renderStudioUI(); }; });
+      body.querySelectorAll('[data-srat]').forEach(function (b) { b.onclick = function () { opt.ratio = b.dataset.srat; renderStudioUI(); }; });
+      body.querySelectorAll('[data-stog]').forEach(function (b) { b.onclick = function () { opt[b.dataset.stog] = !opt[b.dataset.stog]; renderStudioUI(); }; });
+      $('shareSend').onclick = function () {
+        if (!lastB64) return;
+        var suf = opt.bg === 'transparent' ? '-贴纸-' : '-分享-';
+        if (NATIVE && N.shareImage) N.shareImage(safeName(t) + suf + stamp() + '.png', lastB64);
+        else toast('仅 App 内可用');
+      };
+      $('shareSave').onclick = function () {
+        if (!lastB64) return;
+        var suf = opt.bg === 'transparent' ? '-贴纸-' : '-分享-';
+        if (NATIVE && N.saveImage) N.saveImage(safeName(t) + suf + stamp() + '.png', lastB64);
+        else toast('仅 App 内可用');
+      };
+      renderCanvas();
+    }
+    renderStudioUI();
   }
 
   function stamp() {
@@ -3911,8 +4295,7 @@
     var color = t.color || PALETTE[0];
 
     function cell(label, value, unit) {
-      return '<div class="st"><b>' + value + (unit ? '<i>' + unit + '</i>' : '') +
-        '</b><small>' + label + '</small></div>';
+      return '<div class="st"><b>' + value + '</b><small>' + label + (unit ? ' ' + unit : '') + '</small></div>';
     }
 
     var h = '<div class="backRow" id="tdBack">‹ <b>轨迹列表</b></div>' +
@@ -3921,17 +4304,16 @@
       '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
       Geo.esc(t.name) + '</span></h3>';
 
-    h += '<div class="stats">' +
+    h += '<div class="stats stats-3x2">' +
       '<div class="st big"><b>' + Geo.fmtKm(dist) + '<i>公里</i></b><small>' +
-      (start ? start.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') +
-      '</small></div>' +
+      (start ? start.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '导入的轨迹') +
+      ' · ' + pts.length + ' 点</small></div>' +
       cell('用时', Geo.fmtDur(dur), '') +
-      cell('平均配速', fmtPace(avgPace), '/公里') +
-      cell('平均速度', avgSpeed > 0 ? avgSpeed.toFixed(1) : '—', '公里/时') +
-      cell('累计爬升', st.hi != null ? Math.round(st.gain) : '—', '米') +
-      cell('累计下降', st.hi != null ? Math.round(st.loss) : '—', '米') +
-      cell('最高海拔', st.hi != null ? Math.round(st.hi) : '—', '米') +
-      cell('点数', pts.length, '') +
+      cell('平均配速', fmtPace(avgPace), '/km') +
+      cell('平均速度', avgSpeed > 0 ? avgSpeed.toFixed(1) : '—', 'km/h') +
+      cell('累计爬升', st.hi != null ? Math.round(st.gain) : '—', 'm') +
+      cell('累计下降', st.hi != null ? Math.round(st.loss) : '—', 'm') +
+      cell('最高海拔', st.hi != null ? Math.round(st.hi) : '—', 'm') +
       '</div>';
 
     var sigPts = pts.filter(function (p) { return p && !p.gap && p.sig != null && p.sig >= 0; });
@@ -3982,11 +4364,13 @@
     h += '<button class="btn-ghost" id="tdVis">' + (visNow ? '在地图上隐藏' : '在地图上显示') + '</button>' +
       '<button class="btn-wide" id="tdNav">沿这条轨迹导航</button>' +
       '<button class="btn-ghost" id="tdOffline">下载沿线离线地图</button>' +
-      '<button class="btn-ghost" id="tdShare">生成分享图</button>' +
-      '<button class="btn-ghost" id="tdSticker">Strava 透明贴纸（复制剪贴板）</button>' +
+      '<button class="btn-ghost" id="tdShare">分享图工坊（含透明贴纸）</button>' +
       '<button class="btn-ghost" id="tdTrackback">原路返航（反向偏航导航）</button>' +
       '<button class="btn-ghost" id="tdReverse">反转轨迹方向（反穿）</button>' +
-      '<button class="btn-ghost" id="tdSimplify">轨迹抽稀平滑（剔除抖动点）</button>' +
+      '<div class="toggle-row" id="tdSimplify"><div class="grow"><b>轨迹抽稀平滑</b><small>' +
+        (t.simplified ? ('已开启 · ' + (t.origPoints ? t.origPoints.length + ' → ' : '') + t.points.length + ' 点（关闭可无损还原）')
+                      : '剔除 GPS 抖动毛刺，随时可撤回') +
+      '</small></div><span class="toggle-pill ' + (t.simplified ? 'on' : '') + '"></span></div>' +
       '<button class="btn-wide" id="tdView">在地图上查看</button>' +
       '<button class="btn-ghost" id="tdTrim">裁剪轨迹（截取某段里程）</button>' +
       '<button class="btn-ghost" id="tdCut">删除中间一段</button>' +
@@ -4099,7 +4483,6 @@
     on('tdRank', function () { rankTrack(t); });
     on('tdCompare', function () { compareTrack(t); });
     on('tdExport', function () { exportTrack(t); });
-    $('tdSticker').onclick = function () { openStickerStudio(t); };
     $('tdTrackback').onclick = function () {
       var revPts = t.points.slice().reverse();
       var revTrack = Object.assign({}, t, { name: t.name + '（返航）', points: revPts });
@@ -4114,13 +4497,28 @@
       toast('轨迹方向已反转');
     };
     $('tdSimplify').onclick = function () {
+      if (t.simplified) {
+        if (t.origPoints && t.origPoints.length) {
+          t.points = t.origPoints.slice();
+        }
+        t.simplified = false;
+        var stR = trackStats(t); t.dist = stR.dist; t.gain = stR.gain; t.loss = stR.loss;
+        DB.putTrack(t);
+        if (S.trackLayers[t.id]) { S.map.removeLayer(S.trackLayers[t.id]); showTrackOnMap(t); }
+        renderTrackDetail(t);
+        toast('已无损还原原始轨迹（' + t.points.length + ' 点）');
+        return;
+      }
       var before = t.points.length;
       if (before < 10) { toast('点数较少，无需抽稀'); return; }
-      t.points = simplifyPointsDP(t.points, 6.0);
+      if (!t.origPoints || !t.origPoints.length) t.origPoints = t.points.slice();
+      t.points = simplifyPointsDP(t.origPoints, 6.0);
+      t.simplified = true;
+      var stS = trackStats(t); t.dist = stS.dist; t.gain = stS.gain; t.loss = stS.loss;
       DB.putTrack(t);
       if (S.trackLayers[t.id]) { S.map.removeLayer(S.trackLayers[t.id]); showTrackOnMap(t); }
       renderTrackDetail(t);
-      toast('抽稀完成：' + before + ' 点 → ' + t.points.length + ' 点');
+      toast('已开启抽稀平滑：' + before + ' 点 → ' + t.points.length + ' 点');
     };
     on('tdShare', function () { shareCard(t); });
     on('tdVis', function () {
@@ -4704,6 +5102,17 @@
   /* ---------- 轨迹回放 ---------- */
   var PLAY = null;
 
+  var PLAY_SPEEDS = [1, 2, 4, 8];
+  function syncPlayBarUI() {
+    if (!PLAY) return;
+    var pct = PLAY.total > 0 ? Math.min(100, Math.round(PLAY.pos / PLAY.total * 100)) : 0;
+    if ($('pbMeta')) $('pbMeta').textContent = Geo.fmtKm(PLAY.pos) + ' / ' + Geo.fmtKm(PLAY.total) + ' km';
+    if ($('pbFill')) $('pbFill').style.width = pct + '%';
+    if ($('pbPct')) $('pbPct').textContent = pct + '%';
+    if ($('pbSpeed')) $('pbSpeed').textContent = PLAY.speed + '×';
+    if ($('pbToggleTxt')) $('pbToggleTxt').textContent = PLAY.playing ? '暂停' : '继续';
+  }
+
   function startPlayback(t) {
     stopPlayback();
     var cum = cumDist(t);
@@ -4713,17 +5122,27 @@
       radius: 8, color: '#fff', weight: 3, fillColor: '#ff9f2e', fillOpacity: 1
     }).addTo(S.map);
     PLAY = { t: t, cum: cum, pos: 0, total: cum[cum.length - 1], mk: mk,
-             playing: true, last: Date.now(), timer: null };
+             playing: true, speed: 1, last: Date.now(), timer: null };
     var b = L.latLngBounds(pts.filter(function (p) { return !p.gap; })
       .map(function (p) { return disp(p.la, p.lo); }));
-    if (b.isValid()) S.map.fitBounds(b, { padding: [50, 60], maxZoom: 16 });
-    $('navBanner').classList.add('on');
-    $('navBanner').classList.remove('warn');
-    $('navStop').textContent = '结束';
-    $('navRemain').textContent = '回放中';
-    $('navOff').textContent = '';
-    if ($('navHint')) { $('navHint').textContent = '点这条横幅暂停'; $('navHint').style.display = 'block'; }
+    if (b.isValid && b.isValid()) S.map.fitBounds(b, { padding: [50, 80], maxZoom: 16 });
     closeSheet();
+    document.body.classList.add('play-active');
+    if ($('playBar')) $('playBar').classList.remove('hidden');
+    syncPlayBarUI();
+    if ($('pbToggle')) $('pbToggle').onclick = function () {
+      if (!PLAY) return;
+      PLAY.playing = !PLAY.playing;
+      PLAY.last = Date.now();
+      syncPlayBarUI();
+    };
+    if ($('pbSpeed')) $('pbSpeed').onclick = function () {
+      if (!PLAY) return;
+      var i = PLAY_SPEEDS.indexOf(PLAY.speed);
+      PLAY.speed = PLAY_SPEEDS[(i + 1) % PLAY_SPEEDS.length];
+      syncPlayBarUI();
+    };
+    if ($('pbStop')) $('pbStop').onclick = function () { stopPlayback(); };
     PLAY.timer = setInterval(tickPlay, 50);
   }
 
@@ -4732,8 +5151,14 @@
     var now = Date.now(), dt = (now - PLAY.last) / 1000;
     PLAY.last = now;
     if (!PLAY.playing) return;
-    PLAY.pos += dt * 25;                     // 25 倍速
-    if (PLAY.pos >= PLAY.total) { PLAY.pos = PLAY.total; stopPlayback(); return; }
+    var baseRate = Math.max(12, PLAY.total / 45);
+    PLAY.pos += dt * baseRate * (PLAY.speed || 1);
+    if (PLAY.pos >= PLAY.total) {
+      PLAY.pos = PLAY.total;
+      PLAY.playing = false;
+      syncPlayBarUI();
+      return;
+    }
     var idx = 0;
     for (var i = 0; i < PLAY.cum.length; i++) { if (PLAY.cum[i] >= PLAY.pos) { idx = i; break; } }
     var p = PLAY.t.points[idx];
@@ -4742,36 +5167,21 @@
     var lat = p.la, lon = p.lo;
     if (prev && !p.gap && PLAY.cum[idx] > PLAY.cum[idx - 1]) {
       var f = (PLAY.pos - PLAY.cum[idx - 1]) / (PLAY.cum[idx] - PLAY.cum[idx - 1]);
-      f = Math.max(0, Math.min(1, f));
       lat = prev.la + (p.la - prev.la) * f;
       lon = prev.lo + (p.lo - prev.lo) * f;
     }
     PLAY.mk.setLatLng(disp(lat, lon));
-    if (S.follow) S.map.panTo(disp(p.la, p.lo), { animate: false });
-    var km = (PLAY.pos / 1000).toFixed(2);
-    var extra = [];
-    if (p.hr) extra.push('❤ ' + p.hr);
-    var el = (p.bal != null ? p.bal : p.al);
-    if (el != null) extra.push(Math.round(el) + ' 米');
-    var sp = '';
-    if (idx > 0 && p.t && PLAY.t.points[idx - 1].t) {
-      var dt2 = (p.t - PLAY.t.points[idx - 1].t) / 1000;
-      var d2 = PLAY.cum[idx] - PLAY.cum[idx - 1];
-      if (dt2 > 0) sp = (d2 / dt2 * 3.6).toFixed(1) + ' km/h';
-    }
-    $('navRemain').textContent = '第 ' + km + ' 公里 · ' + (sp || '—');
-    $('navOff').textContent = extra.join(' · ');
+    syncPlayBarUI();
   }
 
   function stopPlayback() {
     if (PLAY) {
       clearInterval(PLAY.timer);
-      if (PLAY.mk) S.map.removeLayer(PLAY.mk);
+      if (PLAY.mk && S.map) { try { S.map.removeLayer(PLAY.mk); } catch (e) {} }
       PLAY = null;
     }
-    $('navBanner').classList.remove('on');
-    $('navStop').textContent = '结束';
-    if ($('navHint')) $('navHint').style.display = 'none';
+    document.body.classList.remove('play-active');
+    if ($('playBar')) $('playBar').classList.add('hidden');
   }
 
   /* ---------- 沿轨迹导航 ---------- */
@@ -4958,9 +5368,45 @@
   }
 
   function requestRoute() {
+    var amapKey = (localStorage.getItem('amap_key') || '').trim();
+    var isOnline = !(document.body.classList.contains('is-offline'));
+    if (amapKey && isOnline) {
+      $('navRemain').textContent = '正在算路线…';
+      $('navOff').textContent = '高德步行规划 · 断网自动切回离线引擎';
+      var gA = Geo.wgs2gcj(ROUTE.a.la, ROUTE.a.lo);
+      var gB = Geo.wgs2gcj(ROUTE.b.la, ROUTE.b.lo);
+      var url = 'https://restapi.amap.com/v3/direction/walking?origin=' +
+        gA[1].toFixed(6) + ',' + gA[0].toFixed(6) + '&destination=' +
+        gB[1].toFixed(6) + ',' + gB[0].toFixed(6) + '&key=' + encodeURIComponent(amapKey);
+      fetch(url).then(function (r) { return r.json(); }).then(function (d) {
+        var path = d && d.route && d.route.paths && d.route.paths[0];
+        if (!path || !path.steps || !path.steps.length) throw new Error('NO_AMAP_PATH');
+        var pts = [];
+        path.steps.forEach(function (st) {
+          (st.polyline || '').split(';').forEach(function (pair) {
+            var p = pair.split(',');
+            var lo = parseFloat(p[0]), la = parseFloat(p[1]);
+            if (!isNaN(la) && !isNaN(lo)) {
+              var w = Geo.gcj2wgs(la, lo);
+              pts.push({ la: w[0], lo: w[1] });
+            }
+          });
+        });
+        if (pts.length < 2) throw new Error('EMPTY_PTS');
+        window.onRoute({ ok: true, points: pts, dist: parseFloat(path.distance) || Geo.trackDist(pts), source: '高德步行' });
+      }).catch(function () {
+        if (NATIVE && N.calcRoute) {
+          $('navOff').textContent = '已切回 BRouter 离线引擎…';
+          N.calcRoute(ROUTE.a.la, ROUTE.a.lo, ROUTE.b.la, ROUTE.b.lo, ROUTE.profile);
+        } else {
+          toast('高德算路失败，离线引擎仅 App 内可用');
+        }
+      });
+      return;
+    }
     if (!NATIVE || !N.calcRoute) { toast('仅 App 内可用'); return; }
     $('navRemain').textContent = '正在算路线…';
-    $('navOff').textContent = '离线引擎，通常 1 秒内';
+    $('navOff').textContent = 'BRouter 离线引擎，通常 1 秒内';
     N.calcRoute(ROUTE.a.la, ROUTE.a.lo, ROUTE.b.la, ROUTE.b.lo, ROUTE.profile);
   }
 
@@ -5090,21 +5536,27 @@
 
   function startRectSelect() {
     closeSheet();
-    RECT.on = true; RECT.start = null;
-    S.map.dragging.disable();
+    RECT.on = true; RECT.mode = 'seg'; RECT.start = null;
+    if (S.map && S.map.dragging) S.map.dragging.disable();
     $('navBanner').classList.add('on');
+    $('navBanner').classList.remove('has-prog');
+    document.body.classList.add('nav-banner-on');
     $('navRemain').textContent = '在地图上拖出矩形';
     $('navOff').textContent = '松手后列出覆盖的区块';
     $('navStop').textContent = '取消';
-    toast('拖出一个矩形，圈住要下载的区域');
+    toast('单指拖出一个矩形，圈住要下载的区域');
   }
 
   function endRectSelect(keepRect) {
     RECT.on = false;
-    S.map.dragging.enable();
+    RECT.start = null;
+    if (S.map && S.map.dragging) S.map.dragging.enable();
     if (!keepRect) {
-      if (RECT.rect) { S.map.removeLayer(RECT.rect); RECT.rect = null; }
-      if (!S.measure) $('navBanner').classList.remove('on');
+      if (RECT.rect && S.map) { try { S.map.removeLayer(RECT.rect); } catch (e) {} RECT.rect = null; }
+      if (!S.measure && !SEG_ACTIVE) {
+        $('navBanner').classList.remove('on', 'has-prog');
+        document.body.classList.remove('nav-banner-on');
+      }
       $('navStop').textContent = '结束';
     }
   }
@@ -5222,6 +5674,10 @@
 
   window.onSegProgress = function (got, total, pct) {
     lastSegProgress = { got: got, total: total, pct: pct };
+    if (S.map && S.map.dragging && !RECT.on) S.map.dragging.enable();
+    $('navBanner').classList.add('on', 'has-prog');
+    document.body.classList.add('nav-banner-on');
+    if ($('navProgFill')) $('navProgFill').style.width = (total > 0 ? Math.min(100, pct) : 15) + '%';
     var txt = total > 0 ? (pct + '%') : Math.round(got / 1048576) + 'MB';
     $('navRemain').textContent = '下载中 ' + txt;
     $('navOff').textContent = (got / 1048576).toFixed(1) + ' / ' +
@@ -6107,50 +6563,50 @@
 
   function exportTrack(t) {
     if (!t) return;
-    var h = '<h3>导出轨迹</h3>' +
-      '<div class="row" data-fmt="gpx"><div class="grow"><b>GPX</b><small>最通用，几乎所有运动软件都认</small></div><span class="chev">›</span></div>' +
-      '<div class="row" data-fmt="kml"><div class="grow"><b>KML</b><small>Google Earth / 奥维</small></div><span class="chev">›</span></div>' +
-      '<div class="row" data-fmt="geojson"><div class="grow"><b>GeoJSON</b><small>GIS 工具与网页地图</small></div><span class="chev">›</span></div>' +
-      '<div class="row" data-fmt="csv"><div class="grow"><b>CSV</b><small>丢进 Excel 算，每行一个点</small></div><span class="chev">›</span></div>' +
-      '<div class="aboutLine" style="margin-top:10px">保存时会弹出系统文件选择器，可以自选文件夹</div>';
-    openSheet(h);
-    $('sheetBody').querySelectorAll('[data-fmt]').forEach(function (el) {
-      el.onclick = function () {
-        var fmt = el.dataset.fmt, body, mime;
-        var base = safeName(t);
-        if (fmt === 'gpx') {
-          body = Geo.toGPX(t, S.wpts.concat(photosOfTrack(t).map(function (p) {
-            return { la: p.la, lo: p.lo, name: (p.note || '照片'), note: p.note, t: p.t };
-          })));
-          mime = 'application/gpx+xml'; base += '.gpx';
-        }
-        else if (fmt === 'kml') { body = toKML(t); mime = 'application/vnd.google-earth.kml+xml'; base += '.kml'; }
-        else if (fmt === 'csv') { body = toCSV(t); mime = 'text/csv'; base += '.csv'; }
-        else { body = toGeoJSON(t); mime = 'application/geo+json'; base += '.geojson'; }
-        if (NATIVE && N.saveAs) N.saveAs(base, mime, b64(body));
-        else if (NATIVE) N.saveFile(base, mime, b64(body));
-        else toast('导出需要安装 App');
-      };
-    });
-  }
-
-  function toCSV(t) {
-    var cum = cumDist(t), rows = ['序号,时间,纬度,经度,海拔,累计距离(米),速度(m/s)'];
-    for (var i = 0; i < t.points.length; i++) {
-      var p = t.points[i];
-      if (p.gap) continue;
-      var sp = '';
-      if (i > 0 && p.t && t.points[i - 1].t && t.points[i - 1].t < p.t) {
-        var dt = (p.t - t.points[i - 1].t) / 1000;
-        if (dt > 0) sp = ((cum[i] - cum[i - 1]) / dt).toFixed(2);
-      }
-      rows.push([i + 1,
-        p.t ? new Date(p.t).toISOString() : '',
-        p.la.toFixed(7), p.lo.toFixed(7),
-        p.al != null ? p.al.toFixed(1) : '',
-        Math.round(cum[i]), sp].join(','));
+    var mode = 'share';
+    function renderExp() {
+      var h = '<h3>导出轨迹</h3>' +
+        '<div class="seg" style="margin-bottom:10px">' +
+          '<button class="' + (mode === 'share' ? 'on' : '') + '" id="expModeShare">直接发微信 / QQ 等</button>' +
+          '<button class="' + (mode === 'save' ? 'on' : '') + '" id="expModeSave">保存到本地文件夹</button>' +
+        '</div>' +
+        '<div class="row" data-fmt="gpx"><div class="grow"><b>GPX</b><small>最通用，几乎所有户外与运动软件都认</small></div><span class="chev">›</span></div>' +
+        '<div class="row" data-fmt="kml"><div class="grow"><b>KML</b><small>Google Earth / 奥维互动地图</small></div><span class="chev">›</span></div>' +
+        '<div class="row" data-fmt="geojson"><div class="grow"><b>GeoJSON</b><small>GIS 工具与网页地图</small></div><span class="chev">›</span></div>' +
+        '<div class="row" data-fmt="csv"><div class="grow"><b>CSV</b><small>丢进 Excel 算，每行一个点</small></div><span class="chev">›</span></div>' +
+        '<div class="aboutLine" style="margin-top:10px">' +
+          (mode === 'share' ? '点击格式后直接弹出系统分享面板，可一键发给微信 / QQ 好友' : '点击格式后弹出系统文件选择器，可自选文件夹保存') +
+        '</div>';
+      openSheet(h);
+      if ($('expModeShare')) $('expModeShare').onclick = function () { mode = 'share'; renderExp(); };
+      if ($('expModeSave')) $('expModeSave').onclick = function () { mode = 'save'; renderExp(); };
+      $('sheetBody').querySelectorAll('[data-fmt]').forEach(function (el) {
+        el.onclick = function () {
+          var fmt = el.dataset.fmt, body, mime;
+          var base = safeName(t);
+          if (fmt === 'gpx') {
+            body = Geo.toGPX(t, S.wpts.concat(photosOfTrack(t).map(function (p) {
+              return { la: p.la, lo: p.lo, name: (p.note || '照片'), note: p.note, t: p.t };
+            })));
+            mime = 'application/gpx+xml'; base += '.gpx';
+          }
+          else if (fmt === 'kml') { body = toKML(t); mime = 'application/vnd.google-earth.kml+xml'; base += '.kml'; }
+          else if (fmt === 'geojson') { body = toGeoJSON(t); mime = 'application/geo+json'; base += '.geojson'; }
+          else { body = toCSV(t); mime = 'text/csv'; base += '.csv'; }
+          closeSheet();
+          if (mode === 'share' && NATIVE && typeof N.shareTextFile === 'function') {
+            N.shareTextFile(base, mime, body);
+          } else if (NATIVE && N.exportFile) {
+            N.exportFile(base, mime, body);
+          } else {
+            var a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([body], { type: mime }));
+            a.download = base; a.click();
+          }
+        };
+      });
     }
-    return rows.join('\n');
+    renderExp();
   }
 
   function toKML(t) {
@@ -6691,7 +7147,7 @@
     var nm = (xmlName || '').trim() || (fileName || '导入轨迹').replace(/\.[^.]+$/, '');
     var dur = 0, t0 = pts[0].t, t1 = pts[pts.length - 1].t;
     if (t0 && t1 && t1 > t0) dur = t1 - t0;
-    return { name: nm, points: pts, dur: dur, created: t0 || Date.now() };
+    return { name: nm, kind: 'route', points: pts, dur: dur, created: t0 || Date.now() };
   }
 
   /* ---------- 事件 ---------- */
@@ -6736,12 +7192,17 @@
       if (!RECT.on || !RECT.start) return;
       var b = L.latLngBounds(RECT.start, e.latlng);
       RECT.start = null;
+      if (RECT.mode === 'tiles') {
+        endRectSelect(false);
+        downloadArea(b);
+        return;
+      }
       var names = rectSegments(b);
       $('navRemain').textContent = '选中 ' + names.length + ' 个区块';
       $('navOff').textContent = '点确认开始下载';
       dialog({ title: '框选结果', msg: '覆盖 ' + names.length + ' 个区块：' + names.join('、'),
         ok: '下载这些', cancel: '重画' }).then(function (ok) {
-        if (ok) { queueSegments(names); endRectSelect(false); }
+        if (ok) { endRectSelect(false); queueSegments(names); }
         else { endRectSelect(false); startRectSelect(); }
       });
     });
@@ -6829,7 +7290,9 @@
     if ($('rpFoldBtn')) $('rpFoldBtn').onclick = rpFoldToggle;
     if ($('rpAltChip')) $('rpAltChip').onclick = function () { openBaroCalib(); };
     if ($('rpSlotL')) $('rpSlotL').onclick = function () { openSlotPicker('L'); };
+    if ($('rpSlotL2')) $('rpSlotL2').onclick = function () { openSlotPicker('L2'); };
     if ($('rpSlotR')) $('rpSlotR').onclick = function () { openSlotPicker('R'); };
+    if ($('rpSlotR2')) $('rpSlotR2').onclick = function () { openSlotPicker('R2'); };
     if ($('btnExitFull')) $('btnExitFull').onclick = function () { setFullscreenMap(false); };
     if ($('rpWpt')) $('rpWpt').onclick = function () {
       var pos = S.pos ? S.pos.getLatLng() : S.map.getCenter();
@@ -6942,7 +7405,7 @@
     }
     bindHoldPause($('rpHoldPause'), false);
     bindHoldPause($('rpMiniPause'), true);
-    if ($('rpMiniPhoto')) $('rpMiniPhoto').onclick = function (e) { e.stopPropagation(); takePhoto(); };
+    if ($('rpMiniPhoto')) $('rpMiniPhoto').onclick = function (e) { e.stopPropagation(); if (NATIVE && N.takePhoto) N.takePhoto(); else toast('仅 App 内可用'); };
     // 侧滑返回：面板上向右滑
     var sx = 0, sy = 0, swiping = false;
     $('sheet').addEventListener('touchstart', function (e) {

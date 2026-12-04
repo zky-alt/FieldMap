@@ -118,6 +118,7 @@
     <small id="navHint" style="display:none"></small>
   </div>
   <button id="navStop">结束</button>
+  <div id="navProg" class="nav-prog"><i id="navProgFill"></i></div>
 </div>
 
 <!-- Legacy HUD kept hidden when recPanel is active for compatibility -->
@@ -173,18 +174,30 @@
     </div>
     <!-- 中页 (1 · 默认主屏)：累计爬升 / 里程 / 运动耗时 -->
     <div class="rp-page">
-      <div class="rp-metrics">
-        <div class="rp-stat rp-tappable" id="rpSlotL" title="点击切换指标">
-          <b id="rpGain">+0</b>
-          <small id="rpSlotLLbl">累计爬升(m) ▾</small>
+      <div class="rp-metrics rp-metrics-5">
+        <div class="rp-side-col">
+          <div class="rp-stat rp-tappable" id="rpSlotL" title="点击切换指标">
+            <b id="rpGain">--'--''</b>
+            <small id="rpSlotLLbl">平均配速 ▾</small>
+          </div>
+          <div class="rp-stat rp-tappable" id="rpSlotL2" title="点击切换指标">
+            <b id="rpSlotL2Val">+0m</b>
+            <small id="rpSlotL2Lbl">累计爬升 ▾</small>
+          </div>
         </div>
         <div class="rp-stat hero">
           <b id="rpDist">0.00</b>
           <small>里程(公里)</small>
         </div>
-        <div class="rp-stat rp-tappable" id="rpSlotR" title="点击切换指标">
-          <b id="rpTime">00:00:00</b>
-          <small id="rpSlotRLbl">运动耗时 ▾</small>
+        <div class="rp-side-col">
+          <div class="rp-stat rp-tappable" id="rpSlotR" title="点击切换指标">
+            <b id="rpTime">00:00:00</b>
+            <small id="rpSlotRLbl">运动耗时 ▾</small>
+          </div>
+          <div class="rp-stat rp-tappable" id="rpSlotR2" title="点击切换指标">
+            <b id="rpSlotR2Val">0.0</b>
+            <small id="rpSlotR2Lbl">实时速度 ▾</small>
+          </div>
         </div>
       </div>
     </div>
@@ -272,6 +285,26 @@
 </div>
 <div id="mask"></div>
 <div id="toast"></div>
+<!-- Dedicated Bottom Playback Control Bar (Zero Top/Right Occlusion) -->
+<div id="playBar" class="play-bar hidden">
+  <div class="pb-top">
+    <span class="pb-meta" id="pbMeta">0.00 / 0.00 km</span>
+    <div class="pb-track"><i id="pbFill"></i></div>
+    <span class="pb-pct" id="pbPct">0%</span>
+  </div>
+  <div class="pb-acts">
+    <button class="pb-btn" id="pbToggle">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><rect x="6.5" y="5" width="3.8" height="14" rx="1.2"/><rect x="13.7" y="5" width="3.8" height="14" rx="1.2"/></svg>
+      <span id="pbToggleTxt">暂停</span>
+    </button>
+    <button class="pb-btn pb-spd" id="pbSpeed">1×</button>
+    <button class="pb-btn pb-stop" id="pbStop">
+      <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>
+      <span>结束</span>
+    </button>
+  </div>
+</div>
+
 <nav id="bottomNav" class="bottom-nav" aria-label="主导航">
   <button id="navMap" class="nav-item active" aria-label="地图">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15m6-12v15"/></svg><span>地图</span>

@@ -937,6 +937,62 @@ public class MainActivity extends Activity implements GpsService.Listener {
             } catch (Exception e) { toast("保存失败：" + e); return false; }
         }
 
+        @JavascriptInterface public void shareTextFile(final String name, final String mime, final String content) {
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    byte[] data = content.getBytes("UTF-8");
+                    android.net.Uri uri = null;
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        ContentValues v = new ContentValues();
+                        v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                        v.put(MediaStore.MediaColumns.MIME_TYPE, mime != null && !mime.isEmpty() ? mime : "application/octet-stream");
+                        v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/山脊");
+                        uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                        if (uri != null) {
+                            try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+                                if (os != null) os.write(data);
+                            }
+                        }
+                    }
+                    if (uri == null) { toast("生成分享文件失败"); return; }
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType(mime != null && !mime.isEmpty() ? mime : "*/*");
+                    send.putExtra(Intent.EXTRA_STREAM, uri);
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(send, "发送轨迹文件到…"));
+                } catch (Exception e) {
+                    toast("分享失败：" + e.getMessage());
+                }
+            }});
+        }
+
+        @JavascriptInterface public String fetchTileDataUri(final String url) {
+            try {
+                java.io.InputStream is = null;
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                c.setConnectTimeout(5000);
+                c.setReadTimeout(6000);
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 RidgeMap/9.7");
+                if (c.getResponseCode() == 200) {
+                    is = c.getInputStream();
+                    java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+                    is.close();
+                    c.disconnect();
+                    byte[] bytes = bos.toByteArray();
+                    if (bytes.length > 0) {
+                        String ct = (bytes.length > 3 && bytes[0] == (byte)0xFF && bytes[1] == (byte)0xD8) ? "image/jpeg" : "image/png";
+                        return "data:" + ct + ";base64," + Base64.encodeToString(bytes, Base64.NO_WRAP);
+                    }
+                } else {
+                    c.disconnect();
+                }
+            } catch (Exception ignored) {}
+            return "";
+        }
+
         @JavascriptInterface public void shareImage(final String name, final String base64) {
             runOnUiThread(new Runnable() { public void run() {
                 try {

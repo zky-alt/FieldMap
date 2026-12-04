@@ -159,7 +159,7 @@
     $('navRemain').textContent = '拖框选择离线区域';
     $('navOff').textContent = '单指拖出矩形，松手后选底图与层级';
     $('navStop').textContent = '取消';
-    toast('单指拖出一个矩形，圈住要存的地图区域');
+
   }
 
   function downloadArea(customBounds) {
@@ -1386,6 +1386,15 @@
     }
     var b = document.getElementById('btnTheme');
     if (b) b.textContent = isLight ? '☀' : '☾';
+    if (NATIVE && typeof N.setStatusBarLight === 'function') {
+      try { N.setStatusBarLight(isLight); } catch (e) {}
+    }
+  }
+  if (NATIVE && typeof N.getStatusBarHeightDp === 'function') {
+    try {
+      var sbDp = N.getStatusBarHeightDp();
+      if (sbDp > 0) document.documentElement.style.setProperty('--safeT', sbDp + 'px');
+    } catch (e) {}
   }
   applyAppleTheme();
 
@@ -1502,14 +1511,17 @@
     SHEET_STACK = [];
     SHEET_RENDER = null;
     $('sheet').classList.remove('open');
-    $('sheet').classList.remove('page');
-    $('sheet').classList.remove('with-nav');
     $('mask').classList.remove('on');
     document.body.classList.remove('sheet-open');
     document.body.classList.remove('keep-bottom-nav');
     syncNavToMap();
     if (sheetClearT) clearTimeout(sheetClearT);
-    sheetClearT = setTimeout(function () { $('sheetBody').innerHTML = ''; sheetClearT = null; }, 320);
+    sheetClearT = setTimeout(function () {
+      $('sheet').classList.remove('page');
+      $('sheet').classList.remove('with-nav');
+      $('sheetBody').innerHTML = '';
+      sheetClearT = null;
+    }, 280);
   }
   window.onAndroidBack = function () {
     if (MERGE.on) { MERGE.on = false; MERGE.sel = {}; renderTracks(); return; }
@@ -1754,7 +1766,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 9.7.5</div>';
+    h += '<div class="aboutLine">山脊 · 版本 9.7.6</div>';
 
     openSheet(h, true);
     S.inDetail = null;
@@ -4054,7 +4066,8 @@
     var opt = {
       tab: 'bg',           // bg (1.底图) | layout (2.版式) | content (3.内容)
       tpl: 'classic',      // classic | magazine | frame | card | receipt | pills | stack | sidebar | ticket
-      bg: 'map',           // map | photo | dark | light | transparent
+      bg: 'map',           // map | contour | photo | dark | light | transparent
+      contourTheme: 'cDark', // cDark | cPaper | cForest
       mapSrc: BASE[S.src] ? S.src : 'sat',
       ratio: '3:4',        // 3:4 | 1:1 | 9:16
       showTrack: true,
@@ -4094,11 +4107,20 @@
       ctx.save();
       var ox = centered ? (x - 108 * sc) : x;
       ctx.translate(ox, y);
-      ctx.strokeStyle = fg; ctx.lineWidth = 4.2 * sc; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.save();
+      ctx.translate(-4 * sc, -4 * sc);
+      ctx.scale(0.112 * sc, 0.112 * sc);
+      ctx.fillStyle = fg;
       ctx.beginPath();
-      ctx.moveTo(0, 32 * sc); ctx.lineTo(14 * sc, 10 * sc); ctx.lineTo(21 * sc, 20 * sc);
-      ctx.lineTo(27 * sc, 13 * sc); ctx.lineTo(42 * sc, 32 * sc); ctx.closePath();
+      ctx.moveTo(232, 96); ctx.lineTo(286, 204); ctx.lineTo(304, 200);
+      ctx.lineTo(374, 316); ctx.lineTo(408, 396); ctx.lineTo(106, 396); ctx.closePath();
+      ctx.fill();
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 24; ctx.lineCap = 'round'; ctx.lineJoin = 'miter';
+      ctx.beginPath();
+      ctx.moveTo(178, 402); ctx.lineTo(362, 318); ctx.lineTo(164, 258); ctx.lineTo(312, 186);
       ctx.stroke();
+      ctx.restore();
       ctx.fillStyle = fg; ctx.font = '700 ' + Math.round(32 * sc) + 'px system-ui, sans-serif';
       ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
       ctx.fillText('山脊', 54 * sc, 30 * sc);
@@ -4141,7 +4163,7 @@
       var isFrame = (tpl === 'frame');
       var isMag = (tpl === 'magazine');
       var isCard = (tpl === 'card');
-      var isLightBg = (opt.bg === 'light') || (opt.bg === 'transparent' && opt.ink === 'black');
+      var isLightBg = (opt.bg === 'light') || (opt.bg === 'contour' && opt.contourTheme === 'cPaper') || (opt.bg === 'transparent' && opt.ink === 'black');
       var fg = opt.ink === 'white' ? '#ffffff' : opt.ink === 'black' ? '#181d1f' : opt.ink === 'orange' ? '#ff6b2b' : (isLightBg ? '#181d1f' : '#ffffff');
       var dim = opt.ink === 'black' || (opt.ink === 'auto' && isLightBg) ? 'rgba(24,29,31,0.58)' : 'rgba(255,255,255,0.72)';
       var lineCol = opt.lineStyle === 'orange' ? '#f97316' : opt.lineStyle === 'blue' ? '#38bdf8' : opt.lineStyle === 'white' ? '#ffffff' : '#4ade80';
@@ -4594,6 +4616,105 @@
         fillArea(function () { ctx.fillStyle = '#f2f4f1'; ctx.fillRect(0, 0, W, H); });
         drawForeground(); return Promise.resolve();
       }
+      if (opt.bg === 'contour') {
+        var cPal = opt.contourTheme === 'cPaper'
+          ? { bg: '#f3efe6', minor: 'rgba(116,96,72,0.22)', major: 'rgba(92,72,48,0.46)', lbl: 'rgba(92,72,48,0.68)' }
+          : opt.contourTheme === 'cForest'
+          ? { bg: '#15251e', minor: 'rgba(164,218,184,0.16)', major: 'rgba(186,236,204,0.36)', lbl: 'rgba(186,236,204,0.58)' }
+          : { bg: '#13181a', minor: 'rgba(210,224,220,0.14)', major: 'rgba(226,240,234,0.34)', lbl: 'rgba(226,240,234,0.54)' };
+        fillArea(function () {
+          ctx.fillStyle = cPal.bg; ctx.fillRect(0, 0, W, H);
+          function invMerc(px, py) {
+            var mx = (px - trkCx + mCx) / worldPx;
+            var my = (py - trkCy + mCy) / worldPx;
+            var lo = mx * 360 - 180;
+            var la = Math.atan(Math.sinh(Math.PI * (1 - 2 * my))) * 180 / Math.PI;
+            return [la, lo];
+          }
+          var tl = invMerc(0, 0), br = invMerc(W, H);
+          var gMaxLa = Math.max(tl[0], br[0]), gMinLa = Math.min(tl[0], br[0]);
+          var gMinLo = Math.min(tl[1], br[1]), gMaxLo = Math.max(tl[1], br[1]);
+          var rows = 44, cols = 54, grid = null, usedRealDem = false;
+          if (NATIVE && typeof N.demGrid === 'function') {
+            try {
+              var raw = N.demGrid(gMinLa, gMinLo, gMaxLa, gMaxLo, rows, cols);
+              if (raw && raw.length > 20) {
+                var arr = raw.split(',').map(function (s) { return s === '' ? NaN : parseFloat(s); });
+                if (arr.length === rows * cols) { grid = arr; usedRealDem = true; }
+              }
+            } catch (e) {}
+          }
+          if (!grid) {
+            var samp = [];
+            var stepS = Math.max(1, Math.floor(pts.length / 45));
+            for (var si = 0; si < pts.length; si += stepS) { if (pts[si].al != null) samp.push(pts[si]); }
+            var baseAl = st.lo != null ? st.lo : 200, spanAl = Math.max(80, (st.hi != null ? st.hi : 500) - baseAl);
+            grid = new Array(rows * cols);
+            var dLa = Math.max(1e-5, gMaxLa - gMinLa), dLo = Math.max(1e-5, gMaxLo - gMinLo);
+            for (var r = 0; r < rows; r++) {
+              var la = gMaxLa - dLa * (r / (rows - 1));
+              for (var c = 0; c < cols; c++) {
+                var lo = gMinLo + dLo * (c / (cols - 1));
+                var num = 0, den = 0;
+                for (var k = 0; k < samp.length; k++) {
+                  var d2 = Math.pow((la - samp[k].la) / dLa, 2) + Math.pow((lo - samp[k].lo) / dLo, 2) + 0.008;
+                  var w0 = 1 / (d2 * d2);
+                  num += samp[k].al * w0; den += w0;
+                }
+                var v = den > 0 ? (num / den) : (baseAl + spanAl * 0.5);
+                v += Math.sin((la - gMinLa) / dLa * 5.2 + (lo - gMinLo) / dLo * 3.1) * (spanAl * 0.09);
+                grid[r * cols + c] = v;
+              }
+            }
+          }
+          opt._usedRealDem = usedRealDem;
+          var mn = Infinity, mx = -Infinity;
+          for (var gi = 0; gi < grid.length; gi++) {
+            if (!isNaN(grid[gi])) { if (grid[gi] < mn) mn = grid[gi]; if (grid[gi] > mx) mx = grid[gi]; }
+          }
+          if (!isFinite(mn) || mx <= mn) return;
+          var range = mx - mn;
+          var minorStep = range > 900 ? 50 : (range > 350 ? 25 : (range > 120 ? 15 : 10));
+          var majorStep = minorStep * 4;
+          var cw = W / (cols - 1), ch = H / (rows - 1);
+          function interpEdge(v1, v2, lv) { return (lv - v1) / ((v2 - v1) || 1e-6); }
+          var firstLv = Math.ceil(mn / minorStep) * minorStep;
+          ctx.lineCap = 'round';
+          for (var lv = firstLv; lv < mx; lv += minorStep) {
+            var isMaj = (Math.round(lv) % majorStep === 0);
+            ctx.beginPath();
+            var lblPt = null;
+            for (var r = 0; r < rows - 1; r++) {
+              for (var c = 0; c < cols - 1; c++) {
+                var v0 = grid[r * cols + c], v1 = grid[r * cols + c + 1], v2 = grid[(r + 1) * cols + c + 1], v3 = grid[(r + 1) * cols + c];
+                if (isNaN(v0) || isNaN(v1) || isNaN(v2) || isNaN(v3)) continue;
+                var segs = [];
+                var x0 = c * cw, y0 = r * ch;
+                if ((v0 < lv) !== (v1 < lv)) segs.push([x0 + interpEdge(v0, v1, lv) * cw, y0]);
+                if ((v1 < lv) !== (v2 < lv)) segs.push([x0 + cw, y0 + interpEdge(v1, v2, lv) * ch]);
+                if ((v3 < lv) !== (v2 < lv)) segs.push([x0 + interpEdge(v3, v2, lv) * cw, y0 + ch]);
+                if ((v0 < lv) !== (v3 < lv)) segs.push([x0, y0 + interpEdge(v0, v3, lv) * ch]);
+                if (segs.length >= 2) {
+                  ctx.moveTo(segs[0][0], segs[0][1]); ctx.lineTo(segs[1][0], segs[1][1]);
+                  if (isMaj && !lblPt && c > 6 && c < cols - 10 && r > 6 && r < rows - 10) lblPt = segs[0];
+                  if (segs.length === 4) { ctx.moveTo(segs[2][0], segs[2][1]); ctx.lineTo(segs[3][0], segs[3][1]); }
+                }
+              }
+            }
+            ctx.strokeStyle = isMaj ? cPal.major : cPal.minor;
+            ctx.lineWidth = (isMaj ? 2.6 : 1.35) * u;
+            ctx.stroke();
+            if (isMaj && lblPt) {
+              ctx.save();
+              ctx.fillStyle = cPal.lbl;
+              ctx.font = '600 ' + Math.round(17 * u) + 'px ui-monospace, monospace';
+              ctx.fillText(Math.round(lv) + 'm', lblPt[0] + 4 * u, lblPt[1] - 4 * u);
+              ctx.restore();
+            }
+          }
+        });
+        drawForeground(); return Promise.resolve();
+      }
       if (opt.bg === 'dark') {
         fillArea(function () {
           var g = ctx.createLinearGradient(0, 0, W, H);
@@ -4632,7 +4753,7 @@
           var wx = ((tx % nTiles) + nTiles) % nTiles;
           var uStr = (bObj.url || '').replace('{z}', tileZ).replace('{x}', wx).replace('{y}', ty).replace('{s}', bObj.sub ? bObj.sub[0] : '1');
           (function (gx, gy, uStr) {
-            tasks.push(fetchTileImageAsync(uStr).then(function (im) {
+            tasks.push(Promise.race([fetchTileImageAsync(uStr), new Promise(function (res) { setTimeout(function () { res(null); }, 2500); })]).then(function (im) {
               if (im && seq === renderSeq) {
                 fillArea(function () {
                   ctx.drawImage(im, trkCx + gx * tileDrawPx - mCx, trkCy + gy * tileDrawPx - mCy, tileDrawPx + 0.8, tileDrawPx + 0.8);
@@ -4677,16 +4798,15 @@
     }
 
     function exportHD(mode) {
-      toast(mode === 'copy' ? '正在生成透明贴纸…' : '正在生成高清图…');
+      toast('正在生成高清图…');
       var hd = document.createElement('canvas');
       renderToCanvas(hd, 1.0).then(function () {
-        var dataUri = hd.toDataURL('image/png');
-        var suf = opt.bg === 'transparent' ? '-贴纸-' : '-海报-';
-        var fn = (t.name || '山脊').replace(/[^\w\u4e00-\u9fa5]/g, '_') + suf + stamp() + '.png';
-        if (mode === 'copy') {
-          if (NATIVE && typeof N.copyImageToClipboard === 'function') N.copyImageToClipboard(dataUri);
-          else toast('请长按或保存到相册后粘贴');
-        } else if (mode === 'share') sharePng(dataUri, fn);
+        var isAlpha = (opt.bg === 'transparent');
+        var dataUri = isAlpha ? hd.toDataURL('image/png') : hd.toDataURL('image/jpeg', 0.92);
+        var suf = isAlpha ? '-贴纸-' : '-海报-';
+        var ext = isAlpha ? '.png' : '.jpg';
+        var fn = (t.name || '山脊').replace(/[^\w\u4e00-\u9fa5]/g, '_') + suf + stamp() + ext;
+        if (mode === 'share') sharePng(dataUri, fn);
         else savePng(dataUri, fn);
       });
     }
@@ -4720,13 +4840,18 @@
             return '<button class="chip ' + (opt.ratio === it[0] ? 'on' : '') + '" data-srat="' + it[0] + '">' + it[1] + '</button>';
           }).join('') + '</div>';
         html += '<div class="share-sec">底图类型</div><div class="chips">' +
-          [['map', '真实地图'], ['photo', '相册照片'], ['dark', '战术暗黑'], ['light', '极简浅色'], ['transparent', '透明底']].map(function (it) {
+          [['map', '真实地图'], ['contour', '等高线'], ['photo', '相册照片'], ['dark', '战术暗黑'], ['light', '极简浅色'], ['transparent', '透明底']].map(function (it) {
             return '<button class="chip ' + (opt.bg === it[0] ? 'on' : '') + '" data-sbg="' + it[0] + '">' + it[1] + '</button>';
           }).join('') + '</div>';
         if (opt.bg === 'map') {
           html += '<div class="share-sec">地图图源</div><div class="chips">' +
             ['sat', 'road', 'topo', 'esri'].filter(function (k) { return BASE[k]; }).map(function (k) {
-              return '<button class="chip ' + (opt.mapSrc === k ? 'on' : '') + '" data-sms="' + k + '">' + BASE[k].n + '</button>';
+              return '<button class="chip ' + (opt.mapSrc === k ? 'on' : '') + '" data-sms="' + k + '">' + BASE[k].name + '</button>';
+            }).join('') + '</div>';
+        } else if (opt.bg === 'contour') {
+          html += '<div class="share-sec">等高线配色</div><div class="chips">' +
+            [['cDark', '暗夜黑底'], ['cPaper', '米白纸感'], ['cForest', '深森林绿']].map(function (it) {
+              return '<button class="chip ' + (opt.contourTheme === it[0] ? 'on' : '') + '" data-sct="' + it[0] + '">' + it[1] + '</button>';
             }).join('') + '</div>';
         } else if (opt.bg === 'photo') {
           html += '<div class="share-sec">我的照片（点缩略图快速对比）</div><div class="share-photo-strip">' +
@@ -4800,6 +4925,7 @@
         };
       });
       panel.querySelectorAll('[data-sms]').forEach(function (b) { b.onclick = function () { opt.mapSrc = b.dataset.sms; bindPanel(); refreshPreview(); }; });
+      panel.querySelectorAll('[data-sct]').forEach(function (b) { b.onclick = function () { opt.contourTheme = b.dataset.sct; bindPanel(); refreshPreview(); }; });
       panel.querySelectorAll('[data-stog]').forEach(function (b) {
         b.onclick = function () {
           var k = b.dataset.stog;
@@ -4853,10 +4979,9 @@
       '</div>' +
       '<div class="share-panel" id="sharePanel"></div>' +
       '<input id="sharePhotoFile" type="file" accept="image/*" multiple style="display:none"/>' +
-      '<div class="share-actions three">' +
+      '<div class="share-actions two">' +
         '<button class="btn-wide" id="shareSend">分享…</button>' +
         '<button class="btn-ghost" id="shareSave">保存相册</button>' +
-        '<button class="btn-ghost" id="shareCopy">复制贴纸</button>' +
       '</div>'
     );
 
@@ -4941,7 +5066,6 @@
     });
     $('shareSend').onclick = function () { exportHD('share'); };
     $('shareSave').onclick = function () { exportHD('save'); };
-    $('shareCopy').onclick = function () { exportHD('copy'); };
     bindPanel();
     refreshPreview();
   }
@@ -5509,8 +5633,17 @@
       WPT_COLORS.map(function (c) {
         return '<button class="wpt-color-dot ' + (c === selColor ? 'sel' : '') + '" data-wc="' + c + '" style="background:' + c + '"></button>';
       }).join('') +
-      '<label class="wpt-color-dot wpt-color-wheel ' + (isCustomCol ? 'sel' : '') + '" id="weWheelLbl" title="自定义调色盘" style="' + (isCustomCol ? ('background:' + selColor) : '') + '">' +
-      '<input type="color" id="weColorWheel" value="' + selColor + '"></label></div>' +
+      '<button type="button" class="wpt-color-dot wpt-color-wheel ' + (isCustomCol ? 'sel' : '') + '" id="weWheelLbl" title="自定义调色盘" style="--wheel-cur:' + selColor + '"></button></div>' +
+      '<div class="wpt-cp-panel hidden" id="weCpPanel">' +
+        '<div class="wpt-cp-head"><span>自定义颜色</span><span class="wpt-cp-preview"><i class="wpt-cp-swatch" id="weCpSwatch" style="background:' + selColor + '"></i><em id="weCpHex" style="font-style:normal">' + selColor.toUpperCase() + '</em></span></div>' +
+        '<input type="range" class="wpt-cp-slider hue" id="weCpHue" min="0" max="360" value="18"/>' +
+        '<input type="range" class="wpt-cp-slider lit" id="weCpLit" min="22" max="78" value="52"/>' +
+        '<div class="wpt-cp-presets" id="weCpPresets">' +
+          ['#ef4444','#f97316','#f59e0b','#84cc16','#22c55e','#14b8a6','#06b6d4','#3b82f6','#6366f1','#a855f7','#ec4899','#ffffff'].map(function (c) {
+            return '<button type="button" data-cp="' + c + '" style="background:' + c + '"></button>';
+          }).join('') +
+        '</div>' +
+      '</div>' +
       '<div class="section">选择图标（16 种户外矢量）</div><div class="wpt-icon-grid">' +
       WPT_ICONS.map(function (ic) {
         return '<button class="wpt-icon-opt ' + (ic.id === selIcon ? 'sel' : '') + '" data-wi="' + ic.id + '">' +
@@ -5526,14 +5659,34 @@
         document.querySelectorAll('.we-fchip').forEach(function (x) { x.classList.toggle('on', x === fc); });
       };
     });
-    var wheel = $('weColorWheel'), wheelLbl = $('weWheelLbl');
-    if (wheel && wheelLbl) {
-      wheel.oninput = function () {
-        selColor = wheel.value;
-        document.querySelectorAll('.wpt-color-dot').forEach(function (x) { x.classList.remove('sel'); });
-        wheelLbl.classList.add('sel');
-        wheelLbl.style.background = selColor;
-      };
+    var wheelLbl = $('weWheelLbl'), cpPanel = $('weCpPanel');
+    function hslToHex(h, s, l) {
+      s /= 100; l /= 100;
+      var k = function (n) { return (n + h / 30) % 12; };
+      var a = s * Math.min(l, 1 - l);
+      var f = function (n) { return Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))))); };
+      return '#' + [f(0), f(8), f(4)].map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join('');
+    }
+    function applyCustomColor(hex) {
+      selColor = hex;
+      document.querySelectorAll('.wpt-color-dot').forEach(function (x) { x.classList.remove('sel'); });
+      if (wheelLbl) { wheelLbl.classList.add('sel'); wheelLbl.style.setProperty('--wheel-cur', hex); }
+      if ($('weCpSwatch')) $('weCpSwatch').style.background = hex;
+      if ($('weCpHex')) $('weCpHex').textContent = hex.toUpperCase();
+    }
+    if (wheelLbl && cpPanel) {
+      wheelLbl.onclick = function () { cpPanel.classList.toggle('hidden'); };
+      var hueInp = $('weCpHue'), litInp = $('weCpLit');
+      function updateHsl() {
+        var h = Number(hueInp.value), l = Number(litInp.value);
+        if (litInp) litInp.style.setProperty('--cp-mid', hslToHex(h, 88, 52));
+        applyCustomColor(hslToHex(h, 88, l));
+      }
+      if (hueInp) hueInp.oninput = updateHsl;
+      if (litInp) litInp.oninput = updateHsl;
+      cpPanel.querySelectorAll('[data-cp]').forEach(function (b) {
+        b.onclick = function () { applyCustomColor(b.dataset.cp); };
+      });
     }
     document.querySelectorAll('.wpt-color-dot[data-wc]').forEach(function (b) {
       b.onclick = function () {
@@ -5648,13 +5801,20 @@
     if (!keys.length) {
       h += '<div class="empty">还没有路点，长按地图任意位置即可添加</div>';
     } else {
+      var collapsedMap = {};
+      try { collapsedMap = JSON.parse(localStorage.getItem('wpt_collapsed_folders') || '{}') || {}; } catch (e) {}
       keys.forEach(function (f) {
         var hidden = !!S_HIDDEN_WPT_FOLDERS[f];
-        h += '<div class="row" data-wf="' + Geo.esc(f) + '"><div class="grow"><b>' + Geo.esc(f) + '</b><small>' +
+        var collapsed = !!collapsedMap[f];
+        var canDelEmpty = (groups[f].length === 0 && f !== '默认文件夹');
+        h += '<div class="row wf-head" data-wf="' + Geo.esc(f) + '"><div class="grow"><b><span class="wf-caret">' + (collapsed ? '▸' : '▾') + '</span>' + Geo.esc(f) + '</b><small>' +
           groups[f].length + ' 个路点 · ' + (hidden ? '已隐藏' : '地图显示中') + '</small></div>' +
-          '<button class="segBtn ' + (hidden ? '' : 'on') + '" data-wftog="' + Geo.esc(f) + '" style="flex:0 0 auto;padding:0 12px">' +
-          (hidden ? '显示' : '隐藏') + '</button></div>';
-        if (!hidden) {
+          '<div class="wf-acts">' +
+          '<button class="wf-mini-btn" data-wfren="' + Geo.esc(f) + '">改名</button>' +
+          (canDelEmpty ? '<button class="wf-mini-btn" data-wfdel="' + Geo.esc(f) + '">删</button>' : '') +
+          '<button class="segBtn ' + (hidden ? '' : 'on') + '" data-wftog="' + Geo.esc(f) + '" style="flex:0 0 auto;padding:0 11px;height:28px;font-size:11.5px">' +
+          (hidden ? '显示' : '隐藏') + '</button></div></div>';
+        if (!collapsed) {
           groups[f].forEach(function (w) {
             var th = wptPhotoThumb(w);
             h += '<div class="row" data-wid="' + w.id + '" style="margin-left:14px">' +
@@ -5700,7 +5860,55 @@
         S_HIDDEN_WPT_FOLDERS[f] = !S_HIDDEN_WPT_FOLDERS[f];
         try { localStorage.setItem('wpt_hidden_folders', JSON.stringify(S_HIDDEN_WPT_FOLDERS)); } catch (er) {}
         drawWpts();
-        renderWptFolders();
+        renderWptFolders(fromHub);
+      };
+    });
+    document.querySelectorAll('.wf-head[data-wf]').forEach(function (row) {
+      row.onclick = function () {
+        var f = row.dataset.wf, cm = {};
+        try { cm = JSON.parse(localStorage.getItem('wpt_collapsed_folders') || '{}') || {}; } catch (e) {}
+        cm[f] = !cm[f];
+        try { localStorage.setItem('wpt_collapsed_folders', JSON.stringify(cm)); } catch (e) {}
+        renderWptFolders(fromHub);
+      };
+    });
+    document.querySelectorAll('[data-wfren]').forEach(function (btn) {
+      btn.onclick = function (e) {
+        e.stopPropagation();
+        var oldName = btn.dataset.wfren;
+        dialog({ title: '重命名文件夹', msg: '修改「' + oldName + '」的名称', input: oldName, ok: '保存', cancel: '取消' }).then(function (nv) {
+          if (!nv || typeof nv !== 'string') return;
+          nv = nv.trim();
+          if (!nv || nv === oldName) return;
+          S.wpts.forEach(function (w) {
+            if ((w.folder || '默认文件夹') === oldName) {
+              w.folder = nv;
+              if (typeof DB !== 'undefined' && DB.putWpt) DB.putWpt(w);
+            }
+          });
+          if (typeof S_CUSTOM_WPT_FOLDERS !== 'undefined' && Array.isArray(S_CUSTOM_WPT_FOLDERS)) {
+            var idx = S_CUSTOM_WPT_FOLDERS.indexOf(oldName);
+            if (idx >= 0) S_CUSTOM_WPT_FOLDERS[idx] = nv;
+            else if (S_CUSTOM_WPT_FOLDERS.indexOf(nv) < 0) S_CUSTOM_WPT_FOLDERS.push(nv);
+            try { localStorage.setItem('wpt_folders', JSON.stringify(S_CUSTOM_WPT_FOLDERS)); } catch (err) {}
+          }
+          if (S_HIDDEN_WPT_FOLDERS[oldName]) {
+            S_HIDDEN_WPT_FOLDERS[nv] = true; delete S_HIDDEN_WPT_FOLDERS[oldName];
+            try { localStorage.setItem('wpt_hidden_folders', JSON.stringify(S_HIDDEN_WPT_FOLDERS)); } catch (er) {}
+          }
+          drawWpts(); toast('已改名为 ' + nv); renderWptFolders(fromHub);
+        });
+      };
+    });
+    document.querySelectorAll('[data-wfdel]').forEach(function (btn) {
+      btn.onclick = function (e) {
+        e.stopPropagation();
+        var f = btn.dataset.wfdel;
+        if (typeof S_CUSTOM_WPT_FOLDERS !== 'undefined' && Array.isArray(S_CUSTOM_WPT_FOLDERS)) {
+          S_CUSTOM_WPT_FOLDERS = S_CUSTOM_WPT_FOLDERS.filter(function (x) { return x !== f; });
+          try { localStorage.setItem('wpt_folders', JSON.stringify(S_CUSTOM_WPT_FOLDERS)); } catch (err) {}
+        }
+        toast('已删除空文件夹'); renderWptFolders(fromHub);
       };
     });
     document.querySelectorAll('[data-wid]').forEach(function (el) {
@@ -5711,44 +5919,50 @@
     });
   }
 
+  function buildPhotoStackHtml(thumbs, count, hasNote) {
+    if (!thumbs || !thumbs.length) return '';
+    if (count <= 1) {
+      return '<div class="ph"><img src="data:image/jpeg;base64,' + thumbs[0] + '">' +
+        (hasNote ? '<div class="ph-foot">·</div>' : '') + '</div>';
+    }
+    var t0 = thumbs[0], t1 = thumbs[1] || t0, t2 = thumbs[2] || t1;
+    return '<div class="ph-stack">' +
+      (count >= 3 ? '<div class="ph-card b2"><img src="data:image/jpeg;base64,' + t2 + '"></div>' : '') +
+      '<div class="ph-card b1"><img src="data:image/jpeg;base64,' + t1 + '"></div>' +
+      '<div class="ph-card top"><img src="data:image/jpeg;base64,' + t0 + '"></div>' +
+      '<span class="ph-badge">' + count + '</span>' +
+      '</div>';
+  }
+
   function drawPhotos() {
     if (!S.photoLayer) S.photoLayer = L.layerGroup().addTo(S.map);
     S.photoLayer.clearLayers();
-    var z = S.map.getZoom();
-    if (z >= 15 || S.photos.length < 12) {
-      S.photos.forEach(function (ph) {
-        if (ph.la == null) return;
-        var icon = L.divIcon({
-          className: '', iconSize: [34, 34], iconAnchor: [17, 40],
-          html: '<div class="ph"><img src="data:image/jpeg;base64,' + ph.thumb + '">' +
-                (ph.note ? '<div class="ph-foot">·</div>' : '') + '</div>'
-        });
-        L.marker(disp(ph.la, ph.lo), { icon: icon, zIndexOffset: -200 }).addTo(S.photoLayer)
-          .on('click', function () { showPhotoSheet(ph); });
-      });
-      return;
-    }
-    // 聚合：按 0.02° 网格分组
+    var z = S.map ? S.map.getZoom() : 14;
+    var step = z >= 16 ? 0.00022 : (z >= 14 ? 0.0009 : 0.018);
     var cells = {};
-    S.photos.forEach(function (ph) {
+    (S.photos || []).forEach(function (ph) {
       if (ph.la == null) return;
-      var k = Math.round(ph.la / 0.02) + ',' + Math.round(ph.lo / 0.02);
-      (cells[k] = cells[k] || { lat: 0, lng: 0, n: 0 }).lat += ph.la;
-      cells[k].lng += ph.lo; cells[k].n++;
+      var k = Math.round(ph.la / step) + ',' + Math.round(ph.lo / step);
+      var c = cells[k] || (cells[k] = { lat: 0, lng: 0, items: [] });
+      c.lat += ph.la; c.lng += ph.lo; c.items.push(ph);
     });
     Object.keys(cells).forEach(function (k) {
-      var c = cells[k];
-      var la = c.lat / c.n, lo = c.lng / c.n;
+      var c = cells[k], n = c.items.length;
+      var la = c.lat / n, lo = c.lng / n;
+      var thumbs = c.items.slice(0, 3).map(function (p) { return p.thumb; }).filter(Boolean);
+      var html = buildPhotoStackHtml(thumbs, n, n === 1 && !!c.items[0].note);
       var icon = L.divIcon({
-        className: '', iconSize: [40, 40], iconAnchor: [20, 20],
-        html: '<div class="phCluster">' + c.n + '</div>'
+        className: '', iconSize: n > 1 ? [40, 40] : [34, 34], iconAnchor: n > 1 ? [20, 44] : [17, 40],
+        html: html
       });
-      L.marker(disp(la, lo), { icon: icon }).addTo(S.photoLayer)
-        .on('click', function () { S.map.setView(disp(la, lo), 16); });
+      L.marker(disp(la, lo), { icon: icon, zIndexOffset: -180 }).addTo(S.photoLayer)
+        .on('click', function () {
+          if (n === 1) showPhotoSheet(c.items[0]);
+          else if (z < 17) S.map.setView(disp(la, lo), Math.min(18, z + 2));
+          else showPhotoSheet(c.items[0]);
+        });
     });
   }
-
-  var S_QUICK_WPT = null;
 
   function hideWptQuickPill() {
     S_QUICK_WPT = null;
@@ -5848,10 +6062,11 @@
       var folder = w.folder || '默认文件夹';
       if (S_HIDDEN_WPT_FOLDERS[folder]) return;
       if (w.minZoom && z < w.minZoom) return;
-      var th = wptPhotoThumb(w);
-      var ic = th ? L.divIcon({
-        className: '', iconSize: [38, 38], iconAnchor: [19, 42],
-        html: '<div class="ph"><img src="data:image/jpeg;base64,' + th + '">' + (w.note ? '<div class="ph-foot">·</div>' : '') + '</div>'
+      var wPhs = (S.photos || []).filter(function (ph) { return ph.wptId === w.id && ph.thumb; }).map(function (ph) { return ph.thumb; });
+      if (w.thumb && wPhs.indexOf(w.thumb) < 0) wPhs.unshift(w.thumb);
+      var ic = wPhs.length ? L.divIcon({
+        className: '', iconSize: wPhs.length > 1 ? [40, 40] : [38, 38], iconAnchor: wPhs.length > 1 ? [20, 44] : [19, 42],
+        html: buildPhotoStackHtml(wPhs, wPhs.length, wPhs.length === 1 && !!w.note)
       }) : wptIcon(w);
       var m = L.marker(disp(w.la, w.lo), { icon: ic, draggable: false }).addTo(S.wptLayer);
       m.on('click', function () { showWptQuickPill(w); });
@@ -8031,9 +8246,7 @@
         RECT.rect.setBounds(b);
       }
     });
-    S.map.on('mouseup', function (e) {
-      if (!RECT.on || !RECT.start) return;
-      var b = L.latLngBounds(RECT.start, e.latlng);
+    function finishRectBounds(b) {
       RECT.start = null;
       if (RECT.mode === 'tiles') {
         endRectSelect(false);
@@ -8048,7 +8261,58 @@
         if (ok) { endRectSelect(false); queueSegments(names); }
         else { endRectSelect(false); startRectSelect(); }
       });
+    }
+    S.map.on('mouseup', function (e) {
+      if (!RECT.on || !RECT.start) return;
+      var b = L.latLngBounds(RECT.start, e.latlng);
+      finishRectBounds(b);
     });
+    (function () {
+      var mc = S.map && S.map.getContainer ? S.map.getContainer() : $('map');
+      if (!mc) return;
+      var tPt0 = null, tLast = null;
+      function touchToLL(t) {
+        if (S.map.mouseEventToLatLng) return S.map.mouseEventToLatLng(t);
+        var rc = mc.getBoundingClientRect();
+        return S.map.containerPointToLatLng([t.clientX - rc.left, t.clientY - rc.top]);
+      }
+      mc.addEventListener('touchstart', function (e) {
+        if (!RECT.on) return;
+        if (e.touches.length !== 1) { tPt0 = null; RECT.start = null; return; }
+        var t0 = e.touches[0];
+        tPt0 = { x: t0.clientX, y: t0.clientY };
+        tLast = tPt0;
+        RECT.start = touchToLL(t0);
+        if (RECT.rect) { S.map.removeLayer(RECT.rect); RECT.rect = null; }
+        if (S.map.dragging) S.map.dragging.disable();
+      }, { passive: true });
+      mc.addEventListener('touchmove', function (e) {
+        if (!RECT.on || !RECT.start || e.touches.length !== 1) return;
+        e.preventDefault();
+        var t0 = e.touches[0];
+        tLast = { x: t0.clientX, y: t0.clientY };
+        var b = L.latLngBounds(RECT.start, touchToLL(t0));
+        if (!RECT.rect) {
+          RECT.rect = L.rectangle(b, { color: '#2ee06a', weight: 2.5, fillOpacity: 0.16 }).addTo(S.map);
+        } else {
+          RECT.rect.setBounds(b);
+        }
+      }, { passive: false });
+      mc.addEventListener('touchend', function (e) {
+        if (!RECT.on || !RECT.start || !tPt0) return;
+        var dx = (tLast ? tLast.x : tPt0.x) - tPt0.x;
+        var dy = (tLast ? tLast.y : tPt0.y) - tPt0.y;
+        if (Math.hypot(dx, dy) < 12) {
+          RECT.start = null; tPt0 = null;
+          if (RECT.rect) { S.map.removeLayer(RECT.rect); RECT.rect = null; }
+          return;
+        }
+        var endT = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0] : { clientX: tLast.x, clientY: tLast.y };
+        var b = L.latLngBounds(RECT.start, touchToLL(endT));
+        tPt0 = null; tLast = null;
+        finishRectBounds(b);
+      }, { passive: true });
+    })();
 
     S.map.on('click', function (e) {
       if (S_RETREAT_PICK) {
@@ -8145,6 +8409,7 @@
     if ($('rpPhoto')) $('rpPhoto').onclick = rpTakePhoto;
     if ($('rpPhoto2')) $('rpPhoto2').onclick = rpTakePhoto;
     if ($('rpTools')) $('rpTools').onclick = renderToolbox;
+    if ($('rpMineBtn')) $('rpMineBtn').onclick = function (e) { e.stopPropagation(); renderDataHub('tracks'); };
     if ($('rpSet')) $('rpSet').onclick = renderSettings;
     if ($('rpResume')) $('rpResume').onclick = function () {
       if (!S.rec) return;
@@ -8326,7 +8591,7 @@
       S.tracks = (list || []).sort(function (a, b) { return b.created - a.created; });
       S.tracks.forEach(function (t) {
         if (t.hidden || S.trackLayers[t.id]) return;
-        S.trackLayers[t.id] = polyOf(t.points, t.color || '#4ea1ff', 4.5).addTo(S.map);
+        showTrackOnMap(t, true);
       });
     });
     startWatch();

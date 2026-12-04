@@ -32,8 +32,9 @@
 <header id="topbar">
   <div class="brand-lockup">
     <span class="brand-mark" aria-hidden="true">
-      <svg viewBox="0 0 40 40" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M4 29 15.5 11l5.2 8 3.7-5.8L36 29H4Z"/><path d="m10.5 29 5-7.5 3.2 4.5 3-4.3 7.8 7.3"/><path d="M4 33h32" opacity=".5"/>
+      <svg viewBox="0 0 512 512" width="24" height="24" aria-hidden="true">
+        <defs><mask id="ridgeBrandMask"><rect width="512" height="512" fill="#fff"/><polyline points="178,402 362,318 164,258 312,186" fill="none" stroke="#000" stroke-width="26" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="6"/></mask></defs>
+        <polygon points="232,96 286,204 304,200 374,316 408,396 106,396" fill="currentColor" mask="url(#ridgeBrandMask)"/>
       </svg>
     </span>
     <div class="brand-copy"><b id="tTitle">山脊</b><span id="tSub">高德卫星</span></div>
@@ -156,9 +157,12 @@
       <span class="rp-alt-chip" id="rpAltChip">海拔 —</span>
       <span class="rp-hr-chip hidden" id="rpHrChip">— bpm</span>
     </div>
-    <button class="rp-fold-btn" id="rpFoldBtn" aria-label="收起或展开">
+    <div class="rp-head-right">
+      <button class="rp-mine-btn" id="rpMineBtn" aria-label="我的轨迹与路点">我的</button>
+      <button class="rp-fold-btn" id="rpFoldBtn" aria-label="收起或展开">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-    </button>
+      </button>
+    </div>
   </div>
 
   <div class="rp-pager" id="rpPager">

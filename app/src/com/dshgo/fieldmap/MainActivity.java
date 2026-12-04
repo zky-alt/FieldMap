@@ -75,6 +75,8 @@ public class MainActivity extends Activity implements GpsService.Listener {
             }
         });
         if (Build.VERSION.SDK_INT >= 21) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
             getWindow().setStatusBarColor(Color.TRANSPARENT);
             getWindow().setNavigationBarColor(Color.TRANSPARENT);
             getWindow().getDecorView().setSystemUiVisibility(
@@ -82,6 +84,25 @@ public class MainActivity extends Activity implements GpsService.Listener {
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
             );
+        }
+        if (Build.VERSION.SDK_INT >= 23) {
+            try {
+                android.view.Display disp = getWindowManager().getDefaultDisplay();
+                android.view.Display.Mode cur = disp.getMode();
+                android.view.Display.Mode best = cur;
+                for (android.view.Display.Mode m : disp.getSupportedModes()) {
+                    if (m.getPhysicalWidth() == cur.getPhysicalWidth()
+                            && m.getPhysicalHeight() == cur.getPhysicalHeight()
+                            && m.getRefreshRate() > best.getRefreshRate()) {
+                        best = m;
+                    }
+                }
+                if (best.getModeId() != cur.getModeId()) {
+                    WindowManager.LayoutParams lp = getWindow().getAttributes();
+                    lp.preferredDisplayModeId = best.getModeId();
+                    getWindow().setAttributes(lp);
+                }
+            } catch (Throwable ignored) {}
         }
         if (Build.VERSION.SDK_INT >= 28) {
             getWindow().getAttributes().layoutInDisplayCutoutMode =
@@ -938,9 +959,10 @@ public class MainActivity extends Activity implements GpsService.Listener {
         }
         String saveImageToGallery(String name, byte[] data) {
             try {
+                boolean isJpg = name != null && (name.toLowerCase(java.util.Locale.US).endsWith(".jpg") || name.toLowerCase(java.util.Locale.US).endsWith(".jpeg"));
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-                v.put(MediaStore.MediaColumns.MIME_TYPE, "image/png");
+                v.put(MediaStore.MediaColumns.MIME_TYPE, isJpg ? "image/jpeg" : "image/png");
                 if (Build.VERSION.SDK_INT >= 29)
                     v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/山脊");
                 android.net.Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
@@ -972,13 +994,15 @@ public class MainActivity extends Activity implements GpsService.Listener {
                 return false;
             }
         }
-        @JavascriptInterface public boolean saveImage(String name, String base64) {
-            try {
-                String uri = saveImageToGallery(name, Base64.decode(base64, Base64.DEFAULT));
-                if (uri == null) { toast("保存失败"); return false; }
-                toast("已保存到相册/山脊");
-                return true;
-            } catch (Exception e) { toast("保存失败：" + e); return false; }
+        @JavascriptInterface public boolean saveImage(final String name, final String base64) {
+            new Thread(new Runnable() { public void run() {
+                try {
+                    String uri = saveImageToGallery(name, Base64.decode(base64, Base64.DEFAULT));
+                    if (uri == null) { toast("保存失败"); return; }
+                    toast("已保存到相册/山脊");
+                } catch (Exception e) { toast("保存失败：" + e); }
+            }}).start();
+            return true;
         }
 
         @JavascriptInterface public void shareTextFile(final String name, final String mime, final String content) {
@@ -1051,19 +1075,22 @@ public class MainActivity extends Activity implements GpsService.Listener {
         }
 
         @JavascriptInterface public void shareImage(final String name, final String base64) {
-            runOnUiThread(new Runnable() { public void run() {
+            new Thread(new Runnable() { public void run() {
                 try {
-                    String uriStr = saveImageToGallery(name, Base64.decode(base64, Base64.DEFAULT));
+                    final boolean isJpg = name != null && (name.toLowerCase(java.util.Locale.US).endsWith(".jpg") || name.toLowerCase(java.util.Locale.US).endsWith(".jpeg"));
+                    final String uriStr = saveImageToGallery(name, Base64.decode(base64, Base64.DEFAULT));
                     if (uriStr == null) { toast("生成图片失败"); return; }
-                    Intent send = new Intent(Intent.ACTION_SEND);
-                    send.setType("image/png");
-                    send.putExtra(Intent.EXTRA_STREAM, android.net.Uri.parse(uriStr));
-                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    startActivity(Intent.createChooser(send, "分享这条轨迹"));
-                } catch (Exception e) {
-                    toast("没有可用的分享目标：" + e);
-                }
-            }});
+                    runOnUiThread(new Runnable() { public void run() {
+                        try {
+                            Intent send = new Intent(Intent.ACTION_SEND);
+                            send.setType(isJpg ? "image/jpeg" : "image/png");
+                            send.putExtra(Intent.EXTRA_STREAM, android.net.Uri.parse(uriStr));
+                            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            startActivity(Intent.createChooser(send, "分享这条轨迹"));
+                        } catch (Exception e) { toast("没有可用的分享目标：" + e); }
+                    }});
+                } catch (Exception e) { toast("生成图片失败：" + e); }
+            }}).start();
         }
 
         @JavascriptInterface public String savePhotoFile(String name, String base64) {
@@ -1243,6 +1270,53 @@ public class MainActivity extends Activity implements GpsService.Listener {
         }
         @JavascriptInterface public void demClear() {
             DemReader.clearAll(MainActivity.this);
+        }
+        @JavascriptInterface public String demGrid(double minLat, double minLon, double maxLat, double maxLon, int rows, int cols) {
+            try {
+                if (rows < 4 || cols < 4 || rows > 120 || cols > 120) return "";
+                if (DemReader.countFiles(MainActivity.this) <= 0) return "";
+                StringBuilder sb = new StringBuilder(rows * cols * 6);
+                int valid = 0, total = rows * cols;
+                for (int r = 0; r < rows; r++) {
+                    double lat = maxLat - (maxLat - minLat) * ((double) r / (rows - 1));
+                    for (int c = 0; c < cols; c++) {
+                        double lon = minLon + (maxLon - minLon) * ((double) c / (cols - 1));
+                        Double alt = DemReader.getElevation(MainActivity.this, lat, lon);
+                        if (r > 0 || c > 0) sb.append(',');
+                        if (alt != null) {
+                            sb.append(Math.round(alt * 10.0) / 10.0);
+                            valid++;
+                        }
+                    }
+                }
+                return valid >= total / 4 ? sb.toString() : "";
+            } catch (Throwable e) { return ""; }
+        }
+        @JavascriptInterface public int getStatusBarHeightDp() {
+            try {
+                int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+                int px = id > 0 ? getResources().getDimensionPixelSize(id) : 0;
+                float d = getResources().getDisplayMetrics().density;
+                return d > 0 ? Math.round(px / d) : 28;
+            } catch (Throwable e) { return 28; }
+        }
+        @JavascriptInterface public void setStatusBarLight(final boolean light) {
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        android.view.WindowInsetsController ic = getWindow().getInsetsController();
+                        if (ic != null) {
+                            int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
+                            ic.setSystemBarsAppearance(light ? mask : 0, mask);
+                        }
+                    } else if (Build.VERSION.SDK_INT >= 23) {
+                        int flags = getWindow().getDecorView().getSystemUiVisibility();
+                        if (light) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                        else flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                        getWindow().getDecorView().setSystemUiVisibility(flags);
+                    }
+                } catch (Throwable ignored) {}
+            }});
         }
         @JavascriptInterface public String appInfo() {
             return "{\"sdk\":" + Build.VERSION.SDK_INT + ",\"device\":" + JSONObject.quote(Build.MODEL) + "}";

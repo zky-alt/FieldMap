@@ -4305,3 +4305,294 @@ body.light .share-wm-inp {
   font-size: 11.5px;
   font-weight: 600;
 }
+
+/* =========================================================
+   山脊 v9.7.6 — 全量精修（3 主题 × 日夜双模式统一适配）
+   ========================================================= */
+
+/* 1. 顶部状态横幅 & 提示条避让经纬度胶囊，零遮挡 */
+#navBanner {
+  top: calc(var(--safeT) + 112px) !important;
+}
+@media (max-width: 390px) {
+  #navBanner { top: calc(var(--safeT) + 106px) !important; }
+}
+body.nav-banner-on #trkInfoCard,
+body.nav-banner-on .trk-info-card {
+  top: calc(var(--safeT) + 178px) !important;
+}
+body.nav-banner-on #toast {
+  top: calc(var(--safeT) + 174px) !important;
+}
+
+/* 2. 120Hz 纯 GPU 丝滑页面进退场动效（彻底消除点回地图瞬间塌缩闪跳） */
+#sheet {
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.22s ease !important;
+}
+#sheet.page {
+  transform: translate3d(0, 28px, 0) scale(0.978) !important;
+  opacity: 0;
+  pointer-events: none;
+}
+#sheet.page.open {
+  transform: translate3d(0, 0, 0) scale(1) !important;
+  opacity: 1;
+  pointer-events: auto;
+}
+#mask {
+  will-change: opacity;
+  transition: opacity 0.24s cubic-bezier(0.32, 0.72, 0, 1) !important;
+}
+#bottomNav, #bottomBar {
+  will-change: transform, opacity;
+  transition: transform 0.26s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.22s ease !important;
+}
+
+/* 3. 记录面板右上角「我的」快捷胶囊 */
+.rp-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.rp-mine-btn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 15px;
+  border: 1px solid var(--glass-border, rgba(255,255,255,0.14));
+  background: var(--panel-2, rgba(255,255,255,0.08));
+  color: var(--txt);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  cursor: pointer;
+}
+body.light .rp-mine-btn {
+  background: #f1f4f2;
+  border-color: rgba(20, 28, 32, 0.14);
+  color: #18201c;
+}
+body.style-tactical .rp-mine-btn {
+  border-radius: 6px;
+}
+
+/* 4. 分享图工坊 3.1：选项自动换行平铺（告别左右滑误触返回） + 2 按钮底栏 + 色点精修 */
+.share-panel .chips {
+  flex-wrap: wrap !important;
+  overflow-x: visible !important;
+  gap: 6px !important;
+  padding-bottom: 0 !important;
+}
+.share-panel .chips .chip {
+  flex: 0 0 auto;
+}
+.share-photo-strip {
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  padding: 2px 4px 6px;
+}
+.share-actions.two {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 10px !important;
+}
+.share-dot {
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.28);
+}
+body.light .share-dot {
+  box-shadow: inset 0 0 0 1px rgba(20,28,32,0.22);
+}
+.share-dot.on {
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--txt);
+  border-color: transparent !important;
+}
+
+/* 5. 自研内嵌户外调色板（彻底替代安卓古董取色弹窗，3 主题×日夜全适配） */
+.wpt-color-dot {
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.22);
+}
+body.light .wpt-color-dot {
+  box-shadow: inset 0 0 0 1px rgba(20,28,32,0.18);
+}
+.wpt-color-wheel {
+  position: relative;
+  background: conic-gradient(#ef4444, #f97316, #eab308, #22c55e, #06b6d4, #3b82f6, #a855f7, #ef4444) !important;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.wpt-color-wheel::after {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--wheel-cur, var(--panel, #181d1f));
+  border: 2px solid var(--panel, #181d1f);
+  pointer-events: none;
+}
+body.light .wpt-color-wheel::after {
+  border-color: #ffffff;
+}
+.wpt-cp-panel {
+  margin: 4px 0 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--panel-2, #22282b);
+  border: 1px solid var(--glass-hairline, rgba(255,255,255,0.1));
+}
+body.light .wpt-cp-panel {
+  background: #f4f6f5;
+  border-color: rgba(20,28,32,0.12);
+}
+.wpt-cp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.wpt-cp-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: ui-monospace, 'SF Mono', monospace;
+  font-weight: 600;
+  color: var(--txt);
+}
+.wpt-cp-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255,255,255,0.4);
+}
+body.light .wpt-cp-swatch { border-color: rgba(20,28,32,0.22); }
+.wpt-cp-slider {
+  width: 100%;
+  height: 14px;
+  border-radius: 7px;
+  -webkit-appearance: none;
+  appearance: none;
+  outline: none;
+  margin: 6px 0 10px;
+}
+.wpt-cp-slider.hue {
+  background: linear-gradient(90deg, #ef4444, #f97316, #eab308, #22c55e, #06b6d4, #3b82f6, #a855f7, #ef4444);
+}
+.wpt-cp-slider.lit {
+  background: linear-gradient(90deg, #181d1f, var(--cp-mid, #f97316), #f5f7f6);
+}
+.wpt-cp-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #18201c;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+}
+.wpt-cp-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.wpt-cp-presets button {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255,255,255,0.22);
+  padding: 0;
+  cursor: pointer;
+}
+body.light .wpt-cp-presets button { border-color: rgba(20,28,32,0.16); }
+
+/* 6. 路点文件夹折叠箭头 + 改名/删空按钮 */
+.wf-head { cursor: pointer; }
+.wf-caret {
+  display: inline-block;
+  width: 14px;
+  font-size: 11px;
+  color: var(--dim);
+  margin-right: 4px;
+  transition: transform 0.18s ease;
+}
+.wf-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.wf-mini-btn {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--glass-hairline, rgba(255,255,255,0.14));
+  background: transparent;
+  color: var(--dim);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+body.light .wf-mini-btn {
+  border-color: rgba(20,28,32,0.16);
+  color: #3e4c46;
+}
+
+/* 7. 地图照片 & 路点多图：拍立得微倾角扇形堆叠 + 右上角数量角标 */
+.ph-stack {
+  position: relative;
+  width: 40px;
+  height: 40px;
+}
+.ph-stack .ph-card {
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 2px solid #ffffff;
+  background: #1a2023;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.42);
+}
+.ph-stack .ph-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ph-stack .ph-card.b2 {
+  transform: rotate(-9deg) translate(-3px, 1px);
+  opacity: 0.92;
+  z-index: 1;
+}
+.ph-stack .ph-card.b1 {
+  transform: rotate(7deg) translate(3px, -1px);
+  opacity: 0.96;
+  z-index: 2;
+}
+.ph-stack .ph-card.top {
+  transform: rotate(0deg);
+  z-index: 3;
+}
+.ph-badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  z-index: 5;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--cta-bg, #267252);
+  color: #ffffff;
+  border: 1.5px solid #ffffff;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.38);
+  font-variant-numeric: tabular-nums;
+}

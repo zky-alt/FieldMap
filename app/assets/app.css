@@ -4596,3 +4596,64 @@ body.light .wf-mini-btn {
   box-shadow: 0 2px 6px rgba(0,0,0,0.38);
   font-variant-numeric: tabular-nums;
 }
+
+/* =========================================================
+   山脊 v9.7.7 — 切换栏统一、色点去毛边、分享图内嵌调色板
+   ========================================================= */
+
+/* 1. 统一「我的数据」切换栏选中态为干净实心高亮块（3 主题 × 日夜） */
+.dataTab.on,
+body.light .dataTab.on,
+body.light .dataTabs button.on,
+body.style-forest .dataTab.on,
+body.style-tactical .dataTab.on {
+  background: var(--cta-bg, #536246) !important;
+  color: var(--cta-text, #ffffff) !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
+
+/* 2. 彻底消除全应用色点内圈毛边（分享图 + 路点编辑器） */
+.share-color-row {
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  margin-bottom: 12px !important;
+}
+.share-dots {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.share-dot,
+body.light .share-dot,
+.wpt-color-dot,
+body.light .wpt-color-dot {
+  border: 0 !important;
+  box-shadow: 0 0 0 1px rgba(128, 128, 128, 0.28) !important;
+  transform: none !important;
+}
+.share-dot.on,
+body.light .share-dot.on {
+  box-shadow: 0 0 0 2px var(--panel, #181d1f), 0 0 0 3.5px var(--txt, #ffffff) !important;
+}
+.wpt-color-dot.sel,
+body.light .wpt-color-dot.sel {
+  box-shadow: 0 0 0 2px var(--panel, #181d1f), 0 0 0 3.8px var(--txt, #ffffff) !important;
+}
+.share-ele-pill {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 12px;
+  border: 1px solid var(--glass-hairline, rgba(255,255,255,0.16));
+  background: transparent;
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.share-ele-pill.on {
+  background: linear-gradient(135deg, #22c55e, #eab308, #ef4444);
+  color: #141a16;
+  border-color: transparent;
+  font-weight: 700;
+}

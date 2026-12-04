@@ -1754,7 +1754,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 9.7.4</div>';
+    h += '<div class="aboutLine">山脊 · 版本 9.7.5</div>';
 
     openSheet(h, true);
     S.inDetail = null;
@@ -4031,6 +4031,8 @@
     var avgPace = st.dist > 10 && st.dur > 0 ? fmtPace((st.dur / 1000) / (st.dist / 1000)) : '—';
     var avgSpd = st.dur > 0 ? ((st.dist / 1000) / (st.dur / 3600000)).toFixed(1) + ' km/h' : '—';
     var hikePhotos = (typeof photosOfTrack === 'function') ? photosOfTrack(t) : [];
+    var savedWm = '';
+    try { savedWm = localStorage.getItem('share_custom_wm') || ''; } catch (e) {}
 
     var ALL_METRICS = [
       { id: 'dist', label: '里程', val: Geo.fmtKm(st.dist) + ' km', hero: true },
@@ -4044,10 +4046,15 @@
     ];
     if (avgHr != null) ALL_METRICS.push({ id: 'hr', label: '平均心率', val: avgHr + ' bpm' });
 
+    var photoPool = hikePhotos.map(function (ph) {
+      return { id: String(ph.id), src: ph.thumb || ph.data };
+    });
+    var galSeq = 0;
+
     var opt = {
-      tab: 'tpl',
+      tab: 'bg',           // bg (1.底图) | layout (2.版式) | content (3.内容)
       tpl: 'classic',      // classic | magazine | frame | card | receipt | pills | stack | sidebar | ticket
-      bg: 'map',           // map | dark | light | transparent | photo
+      bg: 'map',           // map | photo | dark | light | transparent
       mapSrc: BASE[S.src] ? S.src : 'sat',
       ratio: '3:4',        // 3:4 | 1:1 | 9:16
       showTrack: true,
@@ -4055,16 +4062,26 @@
       showDate: true,
       showEle: true,
       showBrand: true,
+      showCustomWm: !!savedWm,
+      customWm: savedWm,
       metrics: { dist: true, dur: true, pace: true, gain: true, hi: true, spd: false, loss: false, lo: false, hr: false },
       lineStyle: 'green',  // green | orange | blue | white | ele
       ink: 'auto',         // auto | white | black | orange
-      zoom: 1.0,           // 0.5 .. 2.0
-      panX: 0,             // normalized to 1080px base
+      editLayer: 'track',  // track | sticker | photo
+      zoom: 1.0,           // track/map layer zoom 0.5 .. 2.0
+      panX: 0,
       panY: 0,
+      stZoom: 1.0,         // sticker/text overlay zoom 0.55 .. 1.8
+      stPanX: 0,
+      stPanY: 0,
+      phZoom: 1.0,         // photo background zoom 0.8 .. 2.5
+      phPanX: 0,
+      phPanY: 0,
       photoImg: null,
       photoSrcId: null
     };
     var renderSeq = 0;
+    function escAttr(s) { return String(s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }
 
     function getDims(scale) {
       var s = scale || 1;
@@ -4075,21 +4092,31 @@
 
     function drawLogo(ctx, x, y, fg, dim, sc, centered) {
       ctx.save();
-      var totalW = 190 * sc;
-      ctx.translate(centered ? (x - totalW / 2) : x, y);
-      ctx.scale(sc, sc);
-      ctx.strokeStyle = fg; ctx.lineWidth = 3.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      var ox = centered ? (x - 108 * sc) : x;
+      ctx.translate(ox, y);
+      ctx.strokeStyle = fg; ctx.lineWidth = 4.2 * sc; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       ctx.beginPath();
-      ctx.moveTo(0, 32); ctx.lineTo(14, 10); ctx.lineTo(21, 20); ctx.lineTo(27, 13); ctx.lineTo(42, 32); ctx.closePath();
+      ctx.moveTo(0, 32 * sc); ctx.lineTo(14 * sc, 10 * sc); ctx.lineTo(21 * sc, 20 * sc);
+      ctx.lineTo(27 * sc, 13 * sc); ctx.lineTo(42 * sc, 32 * sc); ctx.closePath();
       ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(8, 32); ctx.lineTo(14, 23); ctx.lineTo(19, 28); ctx.lineTo(24, 22); ctx.lineTo(34, 32);
-      ctx.stroke();
-      ctx.fillStyle = fg; ctx.font = '700 28px system-ui, sans-serif';
+      ctx.fillStyle = fg; ctx.font = '700 ' + Math.round(32 * sc) + 'px system-ui, sans-serif';
       ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-      ctx.fillText('山脊', 54, 29);
-      ctx.fillStyle = dim; ctx.font = '600 17px system-ui, sans-serif';
-      ctx.fillText('RIDGE', 120, 28);
+      ctx.fillText('山脊', 54 * sc, 30 * sc);
+      ctx.fillStyle = dim; ctx.font = '600 ' + Math.round(15 * sc) + 'px system-ui, sans-serif';
+      ctx.fillText('RIDGE', 128 * sc, 28 * sc);
+      ctx.restore();
+    }
+
+    function drawCustomWm(ctx, x, y, fg, dim, u, align) {
+      var txt = (opt.customWm || '').trim();
+      if (!opt.showCustomWm || !txt) return;
+      ctx.save();
+      ctx.textAlign = align || 'right';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = fg;
+      ctx.globalAlpha = 0.88;
+      ctx.font = '600 ' + Math.round(24 * u) + 'px system-ui, sans-serif';
+      ctx.fillText(txt.slice(0, 24), x, y);
       ctx.restore();
     }
 
@@ -4104,187 +4131,177 @@
 
     function renderToCanvas(targetCv, scale) {
       var seq = ++renderSeq;
-      var dims = getDims(scale), W = dims[0], H = dims[1];
+      var dims = getDims(scale);
+      var W = dims[0], H = dims[1], u = W / 1080;
       targetCv.width = W; targetCv.height = H;
       var ctx = targetCv.getContext('2d');
-      var u = W / 1080;
+      ctx.clearRect(0, 0, W, H);
 
       var tpl = opt.tpl;
       var isFrame = (tpl === 'frame');
       var isMag = (tpl === 'magazine');
       var isCard = (tpl === 'card');
       var isLightBg = (opt.bg === 'light') || (opt.bg === 'transparent' && opt.ink === 'black');
-
-      var padF = isFrame ? Math.round(52 * u) : 0;
-      var footF = isFrame ? Math.round(H * 0.25) : 0;
-      var vpX = padF, vpY = padF, vpW = W - padF * 2, vpH = H - padF - footF;
+      var fg = opt.ink === 'white' ? '#ffffff' : opt.ink === 'black' ? '#181d1f' : opt.ink === 'orange' ? '#ff6b2b' : (isLightBg ? '#181d1f' : '#ffffff');
+      var dim = opt.ink === 'black' || (opt.ink === 'auto' && isLightBg) ? 'rgba(24,29,31,0.58)' : 'rgba(255,255,255,0.72)';
+      var lineCol = opt.lineStyle === 'orange' ? '#f97316' : opt.lineStyle === 'blue' ? '#38bdf8' : opt.lineStyle === 'white' ? '#ffffff' : '#4ade80';
+      if (opt.lineStyle === 'white' && isLightBg) lineCol = '#181d1f';
 
       var selMetrics = ALL_METRICS.filter(function (m) { return !!opt.metrics[m.id]; });
       var showHeroDist = !!opt.metrics.dist;
       var subMetrics = selMetrics.filter(function (m) { return m.id !== 'dist'; });
 
-      var minLa = 1e9, maxLa = -1e9, minLo = 1e9, maxLo = -1e9;
+      var minLa = 90, maxLa = -90, minLo = 180, maxLo = -180;
       pts.forEach(function (p) {
         if (p.la < minLa) minLa = p.la; if (p.la > maxLa) maxLa = p.la;
         if (p.lo < minLo) minLo = p.lo; if (p.lo > maxLo) maxLo = p.lo;
       });
-      var padLa = Math.max((maxLa - minLa) * 0.14, 0.0012);
-      var padLo = Math.max((maxLo - minLo) * 0.14, 0.0012);
+      var cLa = (minLa + maxLa) / 2, cLo = (minLo + maxLo) / 2;
       var bObj = BASE[opt.mapSrc] || BASE.sat;
       var useGcj = opt.bg === 'map' && !!bObj.gcj;
 
       function toMerc(la, lo) {
-        if (useGcj) { var g = Geo.wgs2gcj(la, lo); la = g[0]; lo = g[1]; }
-        var x = (lo + 180) / 360;
-        var rad = la * Math.PI / 180;
-        var y = (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2;
-        return [x, y];
+        var ll = useGcj ? Geo.wgs2gcj(la, lo) : [la, lo];
+        var s = Math.sin(ll[0] * Math.PI / 180);
+        return [(ll[1] + 180) / 360, 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)];
       }
-      var pTL = toMerc(maxLa + padLa, minLo - padLo);
-      var pBR = toMerc(minLa - padLa, maxLo + padLo);
-      var spanX = Math.max(pBR[0] - pTL[0], 1e-6);
-      var spanY = Math.max(pBR[1] - pTL[1], 1e-6);
+      var mc0 = toMerc(cLa, cLo), mMin = toMerc(maxLa, minLo), mMax = toMerc(minLa, maxLo);
+      var spanX = Math.max(1e-7, Math.abs(mMax[0] - mMin[0]));
+      var spanY = Math.max(1e-7, Math.abs(mMax[1] - mMin[1]));
 
-      var hasTopBlock = !isFrame && (opt.showBrand || opt.showTitle || opt.showDate);
-      var hasBotStats = !isFrame && (showHeroDist || subMetrics.length > 0);
-      var trkTop = isFrame ? (vpY + vpH * 0.06) : (hasTopBlock ? H * (opt.ratio === '1:1' ? 0.18 : 0.15) : H * 0.06);
-      var botReserve = isFrame ? (footF + vpH * 0.06) : (
-        (hasBotStats ? (subMetrics.length > 4 ? H * 0.28 : H * 0.22) : H * 0.06) +
-        (opt.showEle && (tpl === 'classic' || tpl === 'magazine' || tpl === 'card') ? H * 0.10 : 0)
+      var padF = isFrame ? 44 * u : 0;
+      var vpX = padF, vpY = padF, vpW = W - padF * 2, vpH = isFrame ? (H - padF * 2 - 210 * u) : H;
+      var safeTop = isFrame ? vpY + 34 * u : (tpl === 'receipt' || tpl === 'pills' || tpl === 'stack' || tpl === 'ticket' ? H * 0.08 : H * 0.14);
+      var safeBot = isFrame ? vpY + vpH - 34 * u : (
+        tpl === 'stack' || tpl === 'ticket' ? H * 0.90 :
+        tpl === 'pills' ? H * 0.56 :
+        tpl === 'receipt' ? H * 0.58 :
+        tpl === 'sidebar' ? H * 0.88 :
+        H * 0.67 - (opt.showEle && (tpl === 'classic' || tpl === 'magazine' || tpl === 'card') ? H * 0.10 : 0)
       );
-      var trkBot = Math.max(trkTop + H * 0.30, H - botReserve);
-      var trkH = trkBot - trkTop;
-      var trkW = (isFrame ? vpW : W) * 0.80;
+      var availW = (isFrame ? vpW : W) * (tpl === 'sidebar' ? 0.66 : 0.72);
+      var availH = Math.max(120 * u, (safeBot - safeTop) * 0.82);
 
-      // Exact fractional world scale (breaks integer zoom shrink! Track fills ~72% by default + user zoom & pan)
-      var exactWorldPx = Math.min(trkW / spanX, trkH / spanY) * 0.90 * opt.zoom;
-      var tileZ = Math.max(9, Math.min(bObj.max || 18, Math.round(Math.log(exactWorldPx / (256 * u)) / Math.LN2)));
-      var tilesAtZ = Math.pow(2, tileZ);
-      var tileDrawPx = exactWorldPx / tilesAtZ;
-
-      var trkCx = W / 2 + opt.panX * u;
-      var trkCy = (trkTop + trkH / 2) + opt.panY * u;
-      var mCx = (pTL[0] + pBR[0]) / 2 * exactWorldPx;
-      var mCy = (pTL[1] + pBR[1]) / 2 * exactWorldPx;
+      var exactScale = Math.min(availW / spanX, availH / spanY) * opt.zoom;
+      var worldPx = Math.max(256, exactScale);
+      var tileZ = Math.max(5, Math.min(bObj.max || 18, Math.round(Math.log2(worldPx / (256 * u)))));
+      var nTiles = Math.pow(2, tileZ);
+      var tileDrawPx = worldPx / nTiles;
+      var mCx = mc0[0] * worldPx, mCy = mc0[1] * worldPx;
+      var trkCx = (isFrame ? (vpX + vpW / 2) : (tpl === 'sidebar' ? W * 0.43 : W / 2)) + opt.panX * u;
+      var trkCy = ((safeTop + safeBot) / 2) + opt.panY * u;
 
       function projPt(la, lo) {
-        var mp = toMerc(la, lo);
-        return [trkCx + (mp[0] * exactWorldPx - mCx), trkCy + (mp[1] * exactWorldPx - mCy)];
+        var m = toMerc(la, lo);
+        return [trkCx + (m[0] * worldPx - mCx), trkCy + (m[1] * worldPx - mCy)];
       }
 
       function drawForeground() {
-        if (seq !== renderSeq) return;
-
+        var hasTopBlock = opt.showBrand || opt.showTitle || opt.showDate || (opt.showCustomWm && !!(opt.customWm || '').trim());
+        var hasBotStats = showHeroDist || subMetrics.length > 0;
         // Smooth atmospheric scrim for classic/magazine/receipt/sidebar on map/photo
         if (!isFrame && !isCard && (opt.bg === 'map' || opt.bg === 'photo')) {
           if (hasTopBlock && tpl !== 'pills' && tpl !== 'ticket') {
-            var tg = ctx.createLinearGradient(0, 0, 0, H * 0.28);
-            tg.addColorStop(0, 'rgba(12,16,18,0.80)'); tg.addColorStop(0.55, 'rgba(12,16,18,0.32)'); tg.addColorStop(1, 'rgba(12,16,18,0)');
-            ctx.fillStyle = tg; ctx.fillRect(0, 0, W, H * 0.28);
+            var gt = ctx.createLinearGradient(0, 0, 0, H * 0.24);
+            gt.addColorStop(0, 'rgba(0,0,0,0.44)'); gt.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = gt; ctx.fillRect(0, 0, W, H * 0.24);
           }
           if ((hasBotStats || opt.showEle) && (tpl === 'classic' || tpl === 'magazine' || tpl === 'receipt')) {
-            var sStart = H * 0.48;
-            var bgG = ctx.createLinearGradient(0, sStart, 0, H);
-            bgG.addColorStop(0, 'rgba(12,16,18,0)'); bgG.addColorStop(0.32, 'rgba(12,16,18,0.36)');
-            bgG.addColorStop(0.68, 'rgba(12,16,18,0.78)'); bgG.addColorStop(1, 'rgba(12,16,18,0.94)');
-            ctx.fillStyle = bgG; ctx.fillRect(0, sStart, W, H - sStart);
+            var gb = ctx.createLinearGradient(0, H * 0.44, 0, H);
+            gb.addColorStop(0, 'rgba(0,0,0,0)');
+            gb.addColorStop(0.50, 'rgba(0,0,0,0.34)');
+            gb.addColorStop(1, 'rgba(0,0,0,0.72)');
+            ctx.fillStyle = gb; ctx.fillRect(0, H * 0.44, W, H * 0.56);
+          }
+          if (tpl === 'sidebar' && selMetrics.length) {
+            var gr = ctx.createLinearGradient(W - 230 * u, 0, W, 0);
+            gr.addColorStop(0, 'rgba(0,0,0,0)');
+            gr.addColorStop(0.55, 'rgba(0,0,0,0.28)');
+            gr.addColorStop(1, 'rgba(0,0,0,0.58)');
+            ctx.fillStyle = gr; ctx.fillRect(W - 230 * u, 0, 230 * u, H);
           }
         }
 
-        var fg, dim;
-        if (opt.ink === 'orange') { fg = '#ff8b3d'; dim = 'rgba(255,170,110,0.82)'; }
-        else if (opt.ink === 'black') { fg = '#161b1d'; dim = 'rgba(22,27,29,0.60)'; }
-        else if (opt.ink === 'white') { fg = '#f5f7f6'; dim = 'rgba(245,247,246,0.70)'; }
-        else {
-          fg = isLightBg ? '#161b1d' : '#f5f7f6';
-          dim = isLightBg ? 'rgba(22,27,29,0.60)' : 'rgba(245,247,246,0.70)';
-        }
-        var lineMap = { green: '#30d158', orange: '#ff6a24', blue: '#38bdf8', white: '#ffffff' };
-        var lineCol = lineMap[opt.lineStyle] || (isLightBg ? '#2c7a4b' : '#30d158');
+        // Date formatting
+        var dtObj = t.t0 ? new Date(t.t0) : null;
+        var dtStr = dtObj ? (dtObj.getFullYear() + '.' + String(dtObj.getMonth() + 1).padStart(2, '0') + '.' + String(dtObj.getDate()).padStart(2, '0') + '  ' + String(dtObj.getHours()).padStart(2, '0') + ':' + String(dtObj.getMinutes()).padStart(2, '0')) : '';
+        var weekCN = dtObj ? ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'][dtObj.getDay()] : '户外徒步';
+        var dateCN = dtObj ? ((dtObj.getMonth() + 1) + '月' + dtObj.getDate() + '日') : '';
 
         // Draw track line if opt.showTrack is ON (and not pure ticket)
-        if (opt.showTrack) {
+        if (opt.showTrack && tpl !== 'ticket') {
           ctx.save();
           if (isFrame) { roundRectPath(ctx, vpX, vpY, vpW, vpH, 16 * u); ctx.clip(); }
           ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-          if (opt.bg !== 'transparent') {
-            ctx.strokeStyle = opt.lineStyle === 'orange' ? 'rgba(255,106,36,0.28)' : (opt.lineStyle === 'blue' ? 'rgba(56,189,248,0.28)' : 'rgba(48,209,88,0.28)');
-            ctx.lineWidth = 20 * u;
+          if (opt.bg !== 'light' && opt.bg !== 'transparent') {
             ctx.beginPath();
             pts.forEach(function (p, i) { var xy = projPt(p.la, p.lo); if (i === 0) ctx.moveTo(xy[0], xy[1]); else ctx.lineTo(xy[0], xy[1]); });
-            ctx.stroke();
+            ctx.strokeStyle = 'rgba(0,0,0,0.42)'; ctx.lineWidth = 15 * u; ctx.stroke();
           }
-          if (opt.lineStyle === 'ele' && st.hi != null && st.lo != null) {
-            var spE = Math.max(st.hi - st.lo, 1);
-            ctx.lineWidth = 8.5 * u;
+          if (opt.lineStyle === 'ele' && st.hi != null && st.lo != null && st.hi > st.lo) {
             for (var i = 1; i < pts.length; i++) {
-              var p0 = pts[i - 1], p1 = pts[i];
-              var a0 = projPt(p0.la, p0.lo), a1 = projPt(p1.la, p1.lo);
-              var f = ((p1.al != null ? p1.al : st.lo) - st.lo) / spE;
-              ctx.strokeStyle = f < 0.35 ? '#38bdf8' : (f < 0.7 ? '#30d158' : '#ff7a2e');
-              ctx.beginPath(); ctx.moveTo(a0[0], a0[1]); ctx.lineTo(a1[0], a1[1]); ctx.stroke();
+              var a = projPt(pts[i - 1].la, pts[i - 1].lo), b = projPt(pts[i].la, pts[i].lo);
+              var al = pts[i].al != null ? pts[i].al : st.lo;
+              ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+              ctx.strokeStyle = elevCol((al - st.lo) / (st.hi - st.lo)); ctx.lineWidth = 9.5 * u; ctx.stroke();
             }
           } else {
-            ctx.strokeStyle = lineCol; ctx.lineWidth = 8.5 * u;
             ctx.beginPath();
             pts.forEach(function (p, i) { var xy = projPt(p.la, p.lo); if (i === 0) ctx.moveTo(xy[0], xy[1]); else ctx.lineTo(xy[0], xy[1]); });
-            ctx.stroke();
+            ctx.strokeStyle = lineCol; ctx.lineWidth = 9.5 * u; ctx.stroke();
           }
-          var s0 = projPt(pts[0].la, pts[0].lo), e0 = projPt(pts[pts.length - 1].la, pts[pts.length - 1].lo);
-          ctx.fillStyle = '#30d158'; ctx.beginPath(); ctx.arc(s0[0], s0[1], 11 * u, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#ff594d'; ctx.beginPath(); ctx.arc(e0[0], e0[1], 11 * u, 0, Math.PI * 2); ctx.fill();
+          var p0 = projPt(pts[0].la, pts[0].lo), p1 = projPt(pts[pts.length - 1].la, pts[pts.length - 1].lo);
+          ctx.fillStyle = '#22c55e'; ctx.beginPath(); ctx.arc(p0[0], p0[1], 11 * u, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3 * u; ctx.stroke();
+          ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(p1[0], p1[1], 11 * u, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3 * u; ctx.stroke();
           ctx.restore();
         }
 
-        var dObj = pts[0] && pts[0].t ? new Date(pts[0].t) : new Date();
-        var dtStr = dObj.toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-        var dateCN = dObj.getFullYear() + '年' + (dObj.getMonth() + 1) + '月' + dObj.getDate() + '日';
-        var weekCN = '星期' + '日一二三四五六'[dObj.getDay()];
-
         function drawEleCurve(x, y, w, h) {
-          if (!opt.showEle) return;
           var als = pts.filter(function (p) { return p.al != null; }).map(function (p) { return p.al; });
           if (als.length < 2) return;
-          var loA = Math.min.apply(null, als), hiA = Math.max.apply(null, als), spA = Math.max(hiA - loA, 10);
+          var mn = Math.min.apply(null, als), mx = Math.max.apply(null, als), sp = Math.max(1, mx - mn);
           ctx.save();
           ctx.beginPath();
           als.forEach(function (a, i) {
-            var ex = x + (i / (als.length - 1)) * w;
-            var ey = y + h - ((a - loA) / spA) * (h * 0.85) - h * 0.08;
-            if (i === 0) ctx.moveTo(ex, ey); else ctx.lineTo(ex, ey);
+            var px = x + (i / (als.length - 1)) * w;
+            var py = y + h - ((a - mn) / sp) * (h - 10 * u) - 4 * u;
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
           });
-          ctx.strokeStyle = opt.lineStyle === 'ele' ? '#30d158' : lineCol;
-          ctx.lineWidth = 3.5 * u; ctx.stroke();
+          ctx.strokeStyle = lineCol; ctx.lineWidth = 4 * u; ctx.stroke();
           ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.closePath();
-          var eg = ctx.createLinearGradient(0, y, 0, y + h);
-          eg.addColorStop(0, opt.lineStyle === 'orange' ? 'rgba(255,106,36,0.32)' : (opt.lineStyle === 'blue' ? 'rgba(56,189,248,0.32)' : 'rgba(48,209,88,0.30)'));
-          eg.addColorStop(0.75, opt.lineStyle === 'orange' ? 'rgba(255,106,36,0.08)' : 'rgba(48,209,88,0.07)');
-          eg.addColorStop(1, 'rgba(48,209,88,0)');
-          ctx.fillStyle = eg; ctx.fill();
+          var ge = ctx.createLinearGradient(0, y, 0, y + h);
+          ge.addColorStop(0, opt.lineStyle === 'orange' ? 'rgba(249,115,22,0.34)' : opt.lineStyle === 'blue' ? 'rgba(56,189,248,0.34)' : 'rgba(74,222,128,0.34)');
+          ge.addColorStop(1, 'rgba(74,222,128,0.0)');
+          ctx.fillStyle = ge; ctx.fill();
           ctx.restore();
         }
 
         function drawMetricGrid(list, x, y, w, centered, colFg, colDim) {
           if (!list.length) return;
-          var perRow = Math.min(4, list.length);
-          var rows = Math.ceil(list.length / perRow);
-          var cellW = w / perRow;
+          var cols = Math.min(4, list.length);
+          var cellW = w / cols;
           var rowH = 86 * u;
           list.forEach(function (it, idx) {
-            var r = Math.floor(idx / perRow), c = idx % perRow;
-            var rowCount = (r === rows - 1) ? (list.length - r * perRow) : perRow;
-            var startX = centered ? (x + (w - rowCount * cellW) / 2 + cellW / 2) : x;
-            var ix = centered ? (startX + c * cellW) : (x + c * cellW);
-            var iy = y + r * rowH;
+            var r = Math.floor(idx / cols), c = idx % cols;
+            var cx = x + c * cellW + (centered ? cellW / 2 : 0);
+            var cy = y + r * rowH;
             ctx.textAlign = centered ? 'center' : 'left';
-            ctx.fillStyle = colFg;
-            ctx.font = '700 ' + Math.round((perRow >= 4 ? 32 : 36) * u) + 'px system-ui, sans-serif';
-            ctx.fillText(it.val, ix, iy);
-            ctx.fillStyle = colDim;
-            ctx.font = '500 ' + Math.round(21 * u) + 'px system-ui, sans-serif';
-            ctx.fillText(it.label, ix, iy + 30 * u);
+            ctx.fillStyle = colDim; ctx.font = '500 ' + Math.round(21 * u) + 'px system-ui, sans-serif';
+            ctx.fillText(it.label, cx, cy);
+            ctx.fillStyle = colFg; ctx.font = '700 ' + Math.round(35 * u) + 'px system-ui, sans-serif';
+            ctx.fillText(it.val, cx, cy + 44 * u);
           });
           ctx.textAlign = 'left';
+        }
+
+        // ---- STICKER / OVERLAY LAYER (independent pan & zoom) ----
+        ctx.save();
+        if (opt.stPanX || opt.stPanY || opt.stZoom !== 1.0) {
+          ctx.translate(W / 2 + opt.stPanX * u, H / 2 + opt.stPanY * u);
+          ctx.scale(opt.stZoom, opt.stZoom);
+          ctx.translate(-W / 2, -H / 2);
         }
 
         // ---- STRAVA TEMPLATE A: 徒步小票 (Dotted Leader Receipt) ----
@@ -4292,9 +4309,14 @@
           var rx = 74 * u, rw = W - 148 * u;
           var rowsL = selMetrics.length ? selMetrics : ALL_METRICS.slice(0, 5);
           var lineH = 48 * u;
-          var blockH = rowsL.length * lineH + (opt.showBrand ? 76 * u : 0) + (opt.showTitle ? 48 * u : 0);
+          var hasTopWm = opt.showBrand || (opt.showCustomWm && !!(opt.customWm || '').trim());
+          var blockH = rowsL.length * lineH + (hasTopWm ? 76 * u : 0) + (opt.showTitle ? 48 * u : 0);
           var ry = H - 72 * u - blockH;
-          if (opt.showBrand) { drawLogo(ctx, rx, ry, fg, dim, 1.05 * u, false); ry += 68 * u; }
+          if (hasTopWm) {
+            if (opt.showBrand) drawLogo(ctx, rx, ry, fg, dim, 1.05 * u, false);
+            drawCustomWm(ctx, rx + rw, ry + 30 * u, fg, dim, u, 'right');
+            ry += 68 * u;
+          }
           if (opt.showTitle) {
             ctx.fillStyle = fg; ctx.font = '700 ' + Math.round(32 * u) + 'px system-ui, sans-serif';
             ctx.fillText((t.name || '山脊轨迹').slice(0, 18), rx, ry + 18 * u);
@@ -4312,6 +4334,7 @@
             ctx.restore();
           });
           ctx.textAlign = 'left';
+          ctx.restore();
           return;
         }
 
@@ -4319,6 +4342,7 @@
         if (tpl === 'pills') {
           var badges = [];
           if (opt.showBrand) badges.push({ txt: '山脊 RIDGE', bold: true });
+          if (opt.showCustomWm && (opt.customWm || '').trim()) badges.push({ txt: opt.customWm.trim().slice(0, 18) });
           if (opt.showDate) badges.push({ txt: dateCN });
           if (opt.showTitle) badges.push({ txt: (t.name || '山脊').slice(0, 12) });
           selMetrics.forEach(function (m) { badges.push({ txt: m.label + ' ' + m.val }); });
@@ -4351,6 +4375,7 @@
             });
           });
           ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+          ctx.restore();
           return;
         }
 
@@ -4358,7 +4383,7 @@
         if (tpl === 'stack') {
           var itemsS = selMetrics.slice(0, 6);
           var stepY = Math.min(132 * u, (H * 0.62) / Math.max(1, itemsS.length));
-          var totalSH = itemsS.length * stepY + (opt.showBrand ? 86 * u : 0);
+          var totalSH = itemsS.length * stepY + (opt.showBrand ? 86 * u : 0) + (opt.showCustomWm && (opt.customWm || '').trim() ? 42 * u : 0);
           var sy = Math.max(90 * u, (H - totalSH) / 2);
           if (opt.showBrand) { drawLogo(ctx, W / 2, sy, fg, dim, 1.05 * u, true); sy += 92 * u; }
           ctx.textAlign = 'center';
@@ -4369,33 +4394,42 @@
             ctx.fillStyle = fg; ctx.font = '800 ' + Math.round(62 * u) + 'px system-ui, sans-serif';
             ctx.fillText(m.val, W / 2, y + 58 * u);
           });
+          drawCustomWm(ctx, W / 2, sy + itemsS.length * stepY + 28 * u, fg, dim, u, 'center');
           ctx.textAlign = 'left';
+          ctx.restore();
           return;
         }
 
-        // ---- STRAVA TEMPLATE D: 杂志侧边栏 (90° Rotated Right Edge Ticker) ----
+        // ---- STRAVA TEMPLATE D: 杂志侧边栏 (90° Rotated Right Edge Ticker, bold + scrim) ----
         if (tpl === 'sidebar') {
-          if (opt.showBrand) drawLogo(ctx, 72 * u, 92 * u, fg, dim, 1.05 * u, false);
+          var sTopY = 92 * u;
+          if (opt.showBrand) { drawLogo(ctx, 72 * u, sTopY, fg, dim, 1.05 * u, false); sTopY += 82 * u; }
           if (opt.showTitle) {
-            ctx.fillStyle = fg; ctx.font = '700 ' + Math.round(34 * u) + 'px system-ui, sans-serif';
-            ctx.fillText((t.name || '山脊轨迹').slice(0, 14), 72 * u, 174 * u);
+            ctx.fillStyle = fg; ctx.font = '800 ' + Math.round(36 * u) + 'px system-ui, sans-serif';
+            ctx.fillText((t.name || '山脊轨迹').slice(0, 14), 72 * u, sTopY);
+            sTopY += 40 * u;
           }
+          drawCustomWm(ctx, 72 * u, sTopY, fg, dim, u, 'left');
           var sideList = selMetrics.slice(0, 6);
           ctx.save();
           ctx.translate(W - 84 * u, H / 2);
           ctx.rotate(-Math.PI / 2);
+          if (opt.bg === 'map' || opt.bg === 'photo') {
+            ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 8 * u;
+          }
           var totalLen = H * 0.72;
           var cols = Math.ceil(sideList.length / 2);
           var segW = totalLen / Math.max(1, cols);
           sideList.forEach(function (m, idx) {
             var col = Math.floor(idx / 2), row = idx % 2;
-            var xx = -totalLen / 2 + col * segW + segW * 0.15;
-            var yy = row === 0 ? -24 * u : 24 * u;
-            ctx.fillStyle = dim; ctx.font = '500 ' + Math.round(22 * u) + 'px system-ui, sans-serif';
+            var xx = -totalLen / 2 + col * segW + segW * 0.14;
+            var yy = row === 0 ? -26 * u : 26 * u;
+            ctx.fillStyle = dim; ctx.font = '600 ' + Math.round(23 * u) + 'px system-ui, sans-serif';
             ctx.fillText(m.label, xx, yy);
-            ctx.fillStyle = fg; ctx.font = '700 ' + Math.round(26 * u) + 'px system-ui, sans-serif';
-            ctx.fillText(m.val, xx + 108 * u, yy);
+            ctx.fillStyle = fg; ctx.font = '800 ' + Math.round(29 * u) + 'px system-ui, sans-serif';
+            ctx.fillText(m.val, xx + 112 * u, yy);
           });
+          ctx.restore();
           ctx.restore();
           return;
         }
@@ -4418,7 +4452,6 @@
           ctx.strokeStyle = fg; ctx.lineWidth = 3 * u; ctx.stroke();
 
           if (opt.showBrand) drawLogo(ctx, W / 2, ty + 52 * u, fg, dim, 1.0 * u, true);
-          // Center mountain emblem
           ctx.save();
           ctx.translate(W / 2 - 58 * u, ty + 148 * u);
           ctx.scale(2.7 * u, 2.7 * u);
@@ -4435,8 +4468,10 @@
           ctx.fillText(showHeroDist ? weekCN : (t.name || '').slice(0, 10), W / 2, ty + 402 * u);
           ctx.fillStyle = dim; ctx.font = '500 ' + Math.round(24 * u) + 'px system-ui, sans-serif';
           ctx.fillText(dateCN + (st.gain > 0 ? (' · +' + Math.round(st.gain) + 'm') : ''), W / 2, ty + 448 * u);
+          drawCustomWm(ctx, W / 2, ty + 498 * u, fg, dim, u, 'center');
           ctx.restore();
           ctx.textAlign = 'left';
+          ctx.restore();
           return;
         }
 
@@ -4462,16 +4497,19 @@
           var rightSub = subMetrics.slice(0, 3).map(function (m) { return m.label + ' ' + m.val; }).join('  ·  ');
           if (rightSub) {
             ctx.fillStyle = fDim; ctx.font = '500 ' + Math.round(21 * u) + 'px system-ui, sans-serif';
-            ctx.fillText(rightSub, W - padF, fy + 70 * u);
+            ctx.fillText(rightSub, W - padF, fy + 66 * u);
           }
+          drawCustomWm(ctx, W - padF, fy + 98 * u, fFg, fDim, u * 0.9, 'right');
           ctx.textAlign = 'left';
           if (opt.showEle) drawEleCurve(padF, H - 72 * u, vpW, 44 * u);
+          ctx.restore();
           return;
         }
 
         // ---- EXISTING TEMPLATES: CLASSIC / MAGAZINE / FLOATING CARD ----
         var curY = 56 * u;
         if (opt.showBrand) { drawLogo(ctx, isMag ? W / 2 : 64 * u, curY, fg, dim, u, isMag); curY += 66 * u; }
+        if (!isMag) drawCustomWm(ctx, W - 64 * u, 86 * u, fg, dim, u, 'right');
         ctx.textAlign = isMag ? 'center' : 'left';
         if (opt.showTitle) {
           ctx.fillStyle = fg; ctx.font = '700 ' + Math.round(44 * u) + 'px system-ui, sans-serif';
@@ -4481,7 +4519,9 @@
         if (opt.showDate && dtStr) {
           ctx.fillStyle = dim; ctx.font = '500 ' + Math.round(23 * u) + 'px system-ui, sans-serif';
           ctx.fillText(dtStr, isMag ? W / 2 : 64 * u, curY + 18 * u);
+          curY += 34 * u;
         }
+        if (isMag) drawCustomWm(ctx, W / 2, curY + 14 * u, fg, dim, u, 'center');
         ctx.textAlign = 'left';
 
         var subRows = Math.ceil(subMetrics.length / Math.min(4, Math.max(1, subMetrics.length)));
@@ -4513,6 +4553,7 @@
             iy += 108 * u;
           }
           drawMetricGrid(subMetrics, cX + 36 * u, iy + 22 * u, cW - 72 * u, false, fg, dim);
+          ctx.restore();
           return;
         }
 
@@ -4534,6 +4575,7 @@
           by += 110 * u;
         }
         drawMetricGrid(subMetrics, 64 * u, by + 22 * u, W - 128 * u, isMag, fg, dim);
+        ctx.restore();
       }
 
       // ---- DRAW BACKGROUND ----
@@ -4567,9 +4609,13 @@
       if (opt.bg === 'photo' && opt.photoImg) {
         fillArea(function () {
           var im = opt.photoImg, iw = im.width, ih = im.height;
+          var boxX = isFrame ? vpX : 0, boxY = isFrame ? vpY : 0;
           var boxW = isFrame ? vpW : W, boxH = isFrame ? vpH : H;
-          var sc = Math.max(boxW / iw, boxH / ih);
-          ctx.drawImage(im, (isFrame ? vpX : 0) + (boxW - iw * sc) / 2, (isFrame ? vpY : 0) + (boxH - ih * sc) / 2, iw * sc, ih * sc);
+          var sc = Math.max(boxW / iw, boxH / ih) * opt.phZoom;
+          var dw = iw * sc, dh = ih * sc;
+          var dx = boxX + (boxW - dw) / 2 + opt.phPanX * u;
+          var dy = boxY + (boxH - dh) / 2 + opt.phPanY * u;
+          ctx.drawImage(im, dx, dy, dw, dh);
         });
         drawForeground(); return Promise.resolve();
       }
@@ -4582,104 +4628,149 @@
       var tasks = [];
       for (var tx = xMin; tx <= xMax; tx++) {
         for (var ty = yMin; ty <= yMax; ty++) {
-          var sub = bObj.sub ? bObj.sub[Math.abs(tx + ty) % bObj.sub.length] : '';
-          var url = bObj.url.replace('{s}', sub).replace('{x}', tx).replace('{y}', ty).replace('{z}', tileZ);
-          if (bObj.tdt) url = url.replace('{tk}', encodeURIComponent(localStorage.getItem('tdt_tk') || ''));
+          if (ty < 0 || ty >= nTiles) continue;
+          var wx = ((tx % nTiles) + nTiles) % nTiles;
+          var uStr = (bObj.url || '').replace('{z}', tileZ).replace('{x}', wx).replace('{y}', ty).replace('{s}', bObj.sub ? bObj.sub[0] : '1');
           (function (gx, gy, uStr) {
             tasks.push(fetchTileImageAsync(uStr).then(function (im) {
               if (im && seq === renderSeq) {
                 fillArea(function () {
-                  var dx = Math.floor(trkCx + gx * tileDrawPx - mCx);
-                  var dy = Math.floor(trkCy + gy * tileDrawPx - mCy);
-                  ctx.drawImage(im, dx, dy, Math.ceil(tileDrawPx) + 1, Math.ceil(tileDrawPx) + 1);
+                  ctx.drawImage(im, trkCx + gx * tileDrawPx - mCx, trkCy + gy * tileDrawPx - mCy, tileDrawPx + 0.8, tileDrawPx + 0.8);
                 });
               }
             }));
-          })(tx, ty, url);
+          })(tx, ty, uStr);
         }
       }
       drawForeground();
       return Promise.all(tasks).then(function () { if (seq === renderSeq) drawForeground(); });
     }
 
+    function getActiveZoom() {
+      return opt.editLayer === 'photo' ? opt.phZoom : (opt.editLayer === 'sticker' ? opt.stZoom : opt.zoom);
+    }
+
+    function updateLayerBar() {
+      var bar = $('shareLayerBar');
+      if (!bar) return;
+      if (opt.editLayer === 'photo' && opt.bg !== 'photo') opt.editLayer = 'track';
+      var tBtn = bar.querySelector('[data-slayer="track"]');
+      var sBtn = bar.querySelector('[data-slayer="sticker"]');
+      var pBtn = bar.querySelector('[data-slayer="photo"]');
+      if (tBtn) {
+        tBtn.textContent = (opt.bg === 'map') ? '调地图' : '调轨迹';
+        tBtn.classList.toggle('on', opt.editLayer === 'track');
+      }
+      if (sBtn) sBtn.classList.toggle('on', opt.editLayer === 'sticker');
+      if (pBtn) {
+        pBtn.style.display = (opt.bg === 'photo') ? '' : 'none';
+        pBtn.classList.toggle('on', opt.editLayer === 'photo');
+      }
+      if ($('szVal')) $('szVal').textContent = Math.round(getActiveZoom() * 100) + '%';
+    }
+
     function refreshPreview() {
       var cv = $('shareLiveCv');
-      if (cv) renderToCanvas(cv, 0.5);
-      if ($('szVal')) $('szVal').textContent = Math.round(opt.zoom * 100) + '%';
+      if (!cv) return;
+      renderToCanvas(cv, 0.5);
+      updateLayerBar();
     }
 
     function exportHD(mode) {
-      toast(mode === 'copy' ? '正在复制透明贴纸…' : '正在生成高清原图…');
+      toast(mode === 'copy' ? '正在生成透明贴纸…' : '正在生成高清图…');
       var hd = document.createElement('canvas');
       renderToCanvas(hd, 1.0).then(function () {
-        var b64 = hd.toDataURL('image/png').split(',')[1];
+        var dataUri = hd.toDataURL('image/png');
         var suf = opt.bg === 'transparent' ? '-贴纸-' : '-海报-';
-        var fname = safeName(t) + suf + stamp() + '.png';
-        if (mode === 'copy' && NATIVE && typeof N.copyImageToClipboard === 'function') N.copyImageToClipboard(fname, b64);
-        else if (mode === 'share' && NATIVE && N.shareImage) N.shareImage(fname, b64);
-        else if (mode === 'save' && NATIVE && N.saveImage) N.saveImage(fname, b64);
-        else toast('仅 App 内可用');
+        var fn = (t.name || '山脊').replace(/[^\w\u4e00-\u9fa5]/g, '_') + suf + stamp() + '.png';
+        if (mode === 'copy') {
+          if (NATIVE && typeof N.copyImageToClipboard === 'function') N.copyImageToClipboard(dataUri);
+          else toast('请长按或保存到相册后粘贴');
+        } else if (mode === 'share') sharePng(dataUri, fn);
+        else savePng(dataUri, fn);
       });
+    }
+
+    function selectPoolPhoto(item) {
+      var im = new Image();
+      im.onload = function () {
+        opt.photoImg = im;
+        opt.photoSrcId = item.id;
+        opt.bg = 'photo';
+        opt.phZoom = 1.0; opt.phPanX = 0; opt.phPanY = 0;
+        opt.editLayer = 'photo';
+        bindPanel();
+        refreshPreview();
+      };
+      im.src = item.src;
     }
 
     window.__onSharePhoto = function (dataUri) {
       if (!dataUri) return;
-      var im = new Image();
-      im.onload = function () { opt.photoImg = im; opt.photoSrcId = 'gallery'; opt.bg = 'photo'; bindPanel(); refreshPreview(); };
-      im.src = dataUri;
+      var item = { id: 'gal_' + (++galSeq), src: dataUri };
+      photoPool.unshift(item);
+      if (photoPool.length > 16) photoPool.length = 16;
+      selectPoolPhoto(item);
     };
 
     function renderPanelHtml() {
-      if (opt.tab === 'tpl') {
-        return '<div class="share-sec-lbl">排版模板（9 套）</div><div class="share-chips">' +
-          [['classic', '经典海报'], ['magazine', '杂志居中'], ['frame', '徕卡画框'], ['card', '悬浮卡片'],
-           ['receipt', '徒步小票'], ['pills', '胶囊标签'], ['stack', '极简竖排'], ['sidebar', '杂志侧边栏'], ['ticket', '锯齿票根']].map(function (it) {
-            return '<button class="chip ' + (opt.tpl === it[0] ? 'on' : '') + '" data-stpl="' + it[0] + '">' + it[1] + '</button>';
-          }).join('') + '</div>' +
-          '<div class="share-sec-lbl">画幅比例</div><div class="share-chips">' +
+      if (opt.tab === 'bg') {
+        var html = '<div class="share-sec">画幅比例</div><div class="chips">' +
           [['3:4', '3:4 海报'], ['1:1', '1:1 方图'], ['9:16', '9:16 竖屏']].map(function (it) {
             return '<button class="chip ' + (opt.ratio === it[0] ? 'on' : '') + '" data-srat="' + it[0] + '">' + it[1] + '</button>';
           }).join('') + '</div>';
-      }
-      if (opt.tab === 'bg') {
-        var out = '<div class="share-sec-lbl">背景风格</div><div class="share-chips">' +
-          [['map', '真实地图'], ['dark', '战术暗黑'], ['light', '极简浅色'], ['transparent', '透明贴纸'], ['photo', '相册照片']].map(function (it) {
+        html += '<div class="share-sec">底图类型</div><div class="chips">' +
+          [['map', '真实地图'], ['photo', '相册照片'], ['dark', '战术暗黑'], ['light', '极简浅色'], ['transparent', '透明底']].map(function (it) {
             return '<button class="chip ' + (opt.bg === it[0] ? 'on' : '') + '" data-sbg="' + it[0] + '">' + it[1] + '</button>';
           }).join('') + '</div>';
         if (opt.bg === 'map') {
-          out += '<div class="share-sec-lbl">地图底图</div><div class="share-chips">' +
+          html += '<div class="share-sec">地图图源</div><div class="chips">' +
             ['sat', 'road', 'topo', 'esri'].filter(function (k) { return BASE[k]; }).map(function (k) {
-              return '<button class="chip ' + (opt.mapSrc === k ? 'on' : '') + '" data-sms="' + k + '">' + BASE[k].name + '</button>';
+              return '<button class="chip ' + (opt.mapSrc === k ? 'on' : '') + '" data-sms="' + k + '">' + BASE[k].n + '</button>';
             }).join('') + '</div>';
         } else if (opt.bg === 'photo') {
-          out += '<div class="share-sec-lbl">导入照片底图</div><div class="share-chips"><button class="chip on" id="sharePickPhoto">从手机相册选图…</button></div>';
-          if (hikePhotos.length) {
-            out += '<div class="share-sec-lbl">本次徒步照片（点选即用）</div><div class="share-photo-strip">' +
-              hikePhotos.map(function (ph) {
-                var src = ph.data || ph.thumb || '';
-                return src ? ('<img class="share-pthumb ' + (opt.photoSrcId === ph.id ? 'on' : '') + '" data-hpid="' + ph.id + '" src="' + src + '">') : '';
-              }).join('') + '</div>';
-          }
+          html += '<div class="share-sec">我的照片（点缩略图快速对比）</div><div class="share-photo-strip">' +
+            '<button class="share-add-photo" id="sharePickPhoto" aria-label="从图库选图">＋</button>' +
+            photoPool.map(function (ph) {
+              return '<img class="share-pthumb ' + (opt.photoSrcId === ph.id ? 'on' : '') + '" data-hpid="' + escAttr(ph.id) + '" src="' + ph.src + '"/>';
+            }).join('') + '</div>';
+        } else if (opt.bg === 'transparent') {
+          html += '<div class="share-sec" style="margin-top:6px;opacity:.78">导出带透明通道 PNG，可直接叠在照片或视频上</div>';
         }
-        return out;
+        return html;
       }
-      if (opt.tab === 'data') {
-        return '<div class="share-sec-lbl">页面元素</div><div class="share-chips">' +
-          [['showTrack', '轨迹线'], ['showTitle', '轨迹标题'], ['showDate', '日期时间'], ['showEle', '海拔曲线'], ['showBrand', '山脊水印']].map(function (it) {
-            return '<button class="chip ' + (opt[it[0]] ? 'on' : '') + '" data-stog="' + it[0] + '">' + it[1] + '</button>';
+      if (opt.tab === 'layout') {
+        var dots = [
+          ['green', '#4ade80'], ['orange', '#f97316'], ['blue', '#38bdf8'],
+          ['white', '#ffffff'], ['ele', 'linear-gradient(135deg,#22c55e,#eab308,#ef4444)']
+        ];
+        return '<div class="share-sec">海报版式</div><div class="chips">' +
+          [['classic', '经典海报'], ['magazine', '杂志居中'], ['frame', '徕卡画框'], ['card', '悬浮卡片']].map(function (it) {
+            return '<button class="chip ' + (opt.tpl === it[0] ? 'on' : '') + '" data-stpl="' + it[0] + '">' + it[1] + '</button>';
           }).join('') + '</div>' +
-          '<div class="share-sec-lbl">徒步数据（自由勾选）</div><div class="share-chips">' +
-          ALL_METRICS.map(function (m) {
-            return '<button class="chip ' + (opt.metrics[m.id] ? 'on' : '') + '" data-smet="' + m.id + '">' + m.label + '</button>';
-          }).join('') + '</div>';
+          '<div class="share-sec">贴纸版式</div><div class="chips">' +
+          [['receipt', '徒步小票'], ['pills', '胶囊标签'], ['stack', '极简竖排'], ['sidebar', '杂志侧边栏'], ['ticket', '锯齿票根']].map(function (it) {
+            return '<button class="chip ' + (opt.tpl === it[0] ? 'on' : '') + '" data-stpl="' + it[0] + '">' + it[1] + '</button>';
+          }).join('') + '</div>' +
+          '<div class="share-color-row"><div class="share-dots">' +
+          dots.map(function (d) {
+            return '<button class="share-dot ' + (opt.lineStyle === d[0] ? 'on' : '') + '" data-sln="' + d[0] + '" style="background:' + d[1] + '" aria-label="' + d[0] + '"></button>';
+          }).join('') + '</div><div class="share-ink-pills">' +
+          [['auto', '自动字'], ['white', '白'], ['black', '黑'], ['orange', '橙']].map(function (it) {
+            return '<button class="' + (opt.ink === it[0] ? 'on' : '') + '" data-sink="' + it[0] + '">' + it[1] + '</button>';
+          }).join('') + '</div></div>';
       }
-      return '<div class="share-sec-lbl">轨迹线样式</div><div class="share-chips">' +
-        [['green', '山脊绿'], ['orange', '活力橙'], ['blue', '冰川蓝'], ['white', '纯白'], ['ele', '海拔渐变']].map(function (it) {
-          return '<button class="chip ' + (opt.lineStyle === it[0] ? 'on' : '') + '" data-sln="' + it[0] + '">' + it[1] + '</button>';
-        }).join('') + '</div>' +
-        '<div class="share-sec-lbl">文字配色</div><div class="share-chips">' +
-        [['auto', '自动'], ['white', '纯白'], ['black', '深黑'], ['orange', '山脊橙']].map(function (it) {
-          return '<button class="chip ' + (opt.ink === it[0] ? 'on' : '') + '" data-sink="' + it[0] + '">' + it[1] + '</button>';
+      // tab === 'content'
+      var wmHtml = opt.showCustomWm
+        ? '<input id="shareWmInp" class="share-wm-inp" maxlength="24" placeholder="输入你的昵称或签名，如 @山野行者" value="' + escAttr(opt.customWm) + '"/>'
+        : '';
+      return '<div class="share-sec">显示元素</div><div class="chips">' +
+        [['showTrack', '轨迹线'], ['showTitle', '标题'], ['showDate', '日期'], ['showEle', '海拔曲线'], ['showBrand', '山脊水印'], ['showCustomWm', '个人水印']].map(function (it) {
+          return '<button class="chip ' + (opt[it[0]] ? 'on' : '') + '" data-stog="' + it[0] + '">' + it[1] + '</button>';
+        }).join('') + '</div>' + wmHtml +
+        '<div class="share-sec">展示数据（自由开关）</div><div class="chips">' +
+        ALL_METRICS.map(function (m) {
+          return '<button class="chip ' + (opt.metrics[m.id] ? 'on' : '') + '" data-smet="' + m.id + '">' + m.label + '</button>';
         }).join('') + '</div>';
     }
 
@@ -4697,62 +4788,107 @@
       panel.querySelectorAll('[data-sbg]').forEach(function (b) {
         b.onclick = function () {
           opt.bg = b.dataset.sbg;
+          if (opt.bg === 'photo') {
+            if (!opt.photoImg && photoPool.length) {
+              selectPoolPhoto(photoPool[0]);
+              return;
+            }
+            if (!opt.photoImg) openPhotoPicker();
+          }
           bindPanel();
-          if (opt.bg === 'photo' && !opt.photoImg) openPhotoPicker();
-          else refreshPreview();
+          refreshPreview();
         };
       });
       panel.querySelectorAll('[data-sms]').forEach(function (b) { b.onclick = function () { opt.mapSrc = b.dataset.sms; bindPanel(); refreshPreview(); }; });
-      panel.querySelectorAll('[data-stog]').forEach(function (b) { b.onclick = function () { opt[b.dataset.stog] = !opt[b.dataset.stog]; bindPanel(); refreshPreview(); }; });
+      panel.querySelectorAll('[data-stog]').forEach(function (b) {
+        b.onclick = function () {
+          var k = b.dataset.stog;
+          opt[k] = !opt[k];
+          bindPanel();
+          refreshPreview();
+          if (k === 'showCustomWm' && opt.showCustomWm && $('shareWmInp')) {
+            setTimeout(function () { if ($('shareWmInp')) $('shareWmInp').focus(); }, 40);
+          }
+        };
+      });
       panel.querySelectorAll('[data-smet]').forEach(function (b) { b.onclick = function () { opt.metrics[b.dataset.smet] = !opt.metrics[b.dataset.smet]; bindPanel(); refreshPreview(); }; });
       panel.querySelectorAll('[data-sln]').forEach(function (b) { b.onclick = function () { opt.lineStyle = b.dataset.sln; bindPanel(); refreshPreview(); }; });
       panel.querySelectorAll('[data-sink]').forEach(function (b) { b.onclick = function () { opt.ink = b.dataset.sink; bindPanel(); refreshPreview(); }; });
       if ($('sharePickPhoto')) $('sharePickPhoto').onclick = openPhotoPicker;
+      if ($('shareWmInp')) {
+        $('shareWmInp').oninput = function (e) {
+          opt.customWm = e.target.value;
+          try { localStorage.setItem('share_custom_wm', opt.customWm); } catch (err) {}
+          refreshPreview();
+        };
+      }
       panel.querySelectorAll('[data-hpid]').forEach(function (img) {
         img.onclick = function () {
-          var im = new Image();
-          im.onload = function () { opt.photoImg = im; opt.photoSrcId = img.dataset.hpid; opt.bg = 'photo'; bindPanel(); refreshPreview(); };
-          im.src = img.src;
+          var hit = photoPool.find(function (x) { return x.id === img.dataset.hpid; });
+          if (hit) selectPoolPhoto(hit);
         };
       });
     }
 
-    var h = '<h3>分享图工坊</h3>' +
+    openSheet(
+      '<h3>分享图工坊</h3>' +
       '<div class="share-preview-box"><canvas id="shareLiveCv"></canvas></div>' +
-      '<div class="share-zoom-bar">' +
-        '<div class="sz-grp">' +
+      '<div class="share-layer-bar" id="shareLayerBar">' +
+        '<div class="slb-modes">' +
+          '<button class="on" data-slayer="track">调地图</button>' +
+          '<button data-slayer="sticker">调贴纸</button>' +
+          '<button data-slayer="photo" style="display:none">调照片</button>' +
+        '</div>' +
+        '<div class="slb-zoom">' +
           '<button class="sz-btn" id="szOut">−</button>' +
           '<span class="sz-val" id="szVal">100%</span>' +
           '<button class="sz-btn" id="szIn">+</button>' +
+          '<button class="sz-btn" id="szReset">复位</button>' +
         '</div>' +
-        '<span class="sz-hint">单指拖动调位置</span>' +
-        '<button class="sz-btn" id="szReset">居中复位</button>' +
       '</div>' +
-      '<input type="file" id="sharePhotoFile" accept="image/*" style="display:none">' +
-      '<div class="share-tabs" id="shareTabs">' +
-        [['tpl', '模板'], ['bg', '背景'], ['data', '数据'], ['style', '样式']].map(function (it) {
+      '<div class="share-tabs three" id="shareTabs">' +
+        [['bg', '1. 底图'], ['layout', '2. 版式'], ['content', '3. 内容']].map(function (it) {
           return '<button class="' + (opt.tab === it[0] ? 'on' : '') + '" data-stab="' + it[0] + '">' + it[1] + '</button>';
         }).join('') +
       '</div>' +
       '<div class="share-panel" id="sharePanel"></div>' +
+      '<input id="sharePhotoFile" type="file" accept="image/*" multiple style="display:none"/>' +
       '<div class="share-actions three">' +
         '<button class="btn-wide" id="shareSend">分享…</button>' +
         '<button class="btn-ghost" id="shareSave">保存相册</button>' +
         '<button class="btn-ghost" id="shareCopy">复制贴纸</button>' +
-      '</div>';
-    openSheet(h);
+      '</div>'
+    );
 
-    // Drag-to-pan on preview canvas
+    // Layer switcher
+    if ($('shareLayerBar')) {
+      $('shareLayerBar').querySelectorAll('[data-slayer]').forEach(function (b) {
+        b.onclick = function () {
+          opt.editLayer = b.dataset.slayer;
+          updateLayerBar();
+        };
+      });
+    }
+
+    // 3-layer independent single-finger drag pan
     var cvEl = $('shareLiveCv');
     if (cvEl) {
       var drag = null;
-      function startDrag(x, y) { drag = { x: x, y: y, px: opt.panX, py: opt.panY }; }
+      function getPan() {
+        if (opt.editLayer === 'photo') return [opt.phPanX, opt.phPanY];
+        if (opt.editLayer === 'sticker') return [opt.stPanX, opt.stPanY];
+        return [opt.panX, opt.panY];
+      }
+      function startDrag(x, y) { var p = getPan(); drag = { x: x, y: y, px: p[0], py: p[1] }; }
       function moveDrag(x, y) {
         if (!drag) return;
         var rect = cvEl.getBoundingClientRect();
         var k = 1080 / Math.max(120, rect.width);
-        opt.panX = Math.max(-520, Math.min(520, drag.px + (x - drag.x) * k));
-        opt.panY = Math.max(-680, Math.min(680, drag.py + (y - drag.y) * k));
+        var nx = Math.max(-540, Math.min(540, drag.px + (x - drag.x) * k));
+        var ny = Math.max(-720, Math.min(720, drag.py + (y - drag.y) * k));
+        if (opt.editLayer === 'photo') { opt.phPanX = nx; opt.phPanY = ny; }
+        else if (opt.editLayer === 'sticker') { opt.stPanX = nx; opt.stPanY = ny; }
+        else { opt.panX = nx; opt.panY = ny; }
         refreshPreview();
       }
       function endDrag() { drag = null; }
@@ -4763,17 +4899,37 @@
       window.addEventListener('mousemove', function (e) { if (drag) moveDrag(e.clientX, e.clientY); });
       window.addEventListener('mouseup', endDrag);
     }
-    if ($('szOut')) $('szOut').onclick = function () { opt.zoom = Math.max(0.5, +(opt.zoom - 0.15).toFixed(2)); refreshPreview(); };
-    if ($('szIn')) $('szIn').onclick = function () { opt.zoom = Math.min(2.0, +(opt.zoom + 0.15).toFixed(2)); refreshPreview(); };
-    if ($('szReset')) $('szReset').onclick = function () { opt.zoom = 1.0; opt.panX = 0; opt.panY = 0; refreshPreview(); };
+
+    if ($('szOut')) $('szOut').onclick = function () {
+      if (opt.editLayer === 'photo') opt.phZoom = Math.max(0.8, +(opt.phZoom - 0.15).toFixed(2));
+      else if (opt.editLayer === 'sticker') opt.stZoom = Math.max(0.55, +(opt.stZoom - 0.1).toFixed(2));
+      else opt.zoom = Math.max(0.5, +(opt.zoom - 0.15).toFixed(2));
+      refreshPreview();
+    };
+    if ($('szIn')) $('szIn').onclick = function () {
+      if (opt.editLayer === 'photo') opt.phZoom = Math.min(2.5, +(opt.phZoom + 0.15).toFixed(2));
+      else if (opt.editLayer === 'sticker') opt.stZoom = Math.min(1.8, +(opt.stZoom + 0.1).toFixed(2));
+      else opt.zoom = Math.min(2.0, +(opt.zoom + 0.15).toFixed(2));
+      refreshPreview();
+    };
+    if ($('szReset')) $('szReset').onclick = function () {
+      if (opt.editLayer === 'photo') { opt.phZoom = 1.0; opt.phPanX = 0; opt.phPanY = 0; }
+      else if (opt.editLayer === 'sticker') { opt.stZoom = 1.0; opt.stPanX = 0; opt.stPanY = 0; }
+      else { opt.zoom = 1.0; opt.panX = 0; opt.panY = 0; }
+      refreshPreview();
+    };
 
     if ($('sharePhotoFile')) {
       $('sharePhotoFile').onchange = function (e) {
-        var f = e.target.files && e.target.files[0];
-        if (!f) return;
-        var fr = new FileReader();
-        fr.onload = function () { window.__onSharePhoto(fr.result); };
-        fr.readAsDataURL(f);
+        var files = e.target.files;
+        if (!files || !files.length) return;
+        for (var fi = 0; fi < Math.min(files.length, 9); fi++) {
+          (function (f) {
+            var fr = new FileReader();
+            fr.onload = function () { window.__onSharePhoto(fr.result); };
+            fr.readAsDataURL(f);
+          })(files[fi]);
+        }
       };
     }
     $('shareTabs').querySelectorAll('[data-stab]').forEach(function (b) {

@@ -4138,3 +4138,170 @@ body.light .sz-btn { background: #f1f3f2; color: var(--txt); }
 .share-actions.three {
   grid-template-columns: 1.25fr 0.9fr 0.9fr !important;
 }
+
+
+/* =========================================================
+   山脊 v9.7.5 — 分享图工坊 3.0（3 步分页 + 三图层操控条 + 配色圆点 + 多图对比）
+   ========================================================= */
+.share-tabs.three {
+  grid-template-columns: repeat(3, 1fr) !important;
+}
+.share-layer-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: var(--panel-2, #23292c);
+  border: 1px solid var(--glass-hairline);
+  margin-bottom: 9px;
+}
+body.light .share-layer-bar {
+  background: #ffffff;
+  border-color: rgba(20, 28, 32, 0.10);
+}
+.slb-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.slb-modes {
+  display: flex;
+  gap: 4px;
+}
+.slb-modes button {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--glass-hairline);
+  background: transparent;
+  color: var(--dim);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.slb-modes button.on {
+  background: var(--cta-bg, #536246);
+  color: #ffffff;
+  border-color: transparent;
+}
+.share-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--glass-hairline);
+}
+.share-dots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.share-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  padding: 0;
+  cursor: pointer;
+}
+.share-dot.on {
+  border-color: var(--txt);
+  transform: scale(1.12);
+}
+.share-ink-pills {
+  display: flex;
+  gap: 4px;
+}
+.share-ink-pills button {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--glass-hairline);
+  background: transparent;
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 600;
+}
+.share-ink-pills button.on {
+  background: var(--cta-bg, #536246);
+  color: #ffffff;
+  border-color: transparent;
+}
+.share-add-photo {
+  width: 54px;
+  height: 54px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  border: 1.5px dashed var(--glass-border, rgba(255,255,255,0.22));
+  background: transparent;
+  color: var(--txt);
+  font-size: 22px;
+  font-weight: 400;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.share-wm-inp {
+  width: 100%;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-hairline);
+  background: var(--panel-2, #23292c);
+  color: var(--txt);
+  font-size: 13px;
+  margin: 6px 0 4px;
+}
+body.light .share-wm-inp {
+  background: #ffffff;
+  border-color: rgba(20, 28, 32, 0.14);
+}
+
+/* v9.7.5 compact single-row layer bar override */
+.share-layer-bar {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  padding: 6px 8px !important;
+  margin: 8px 0 !important;
+}
+.share-layer-bar .slb-modes {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.share-layer-bar .slb-modes button {
+  padding: 5px 8px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.share-layer-bar .slb-zoom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.share-layer-bar .sz-btn {
+  width: auto !important;
+  min-width: 26px !important;
+  height: 26px !important;
+  padding: 0 7px !important;
+  font-size: 12px !important;
+  line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+.share-layer-bar .sz-val {
+  min-width: 34px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 600;
+}

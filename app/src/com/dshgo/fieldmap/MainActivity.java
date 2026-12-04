@@ -394,33 +394,45 @@ public class MainActivity extends Activity implements GpsService.Listener {
             return;
         }
         if (req == REQ_SHARE_PHOTO) {
-            if (res == RESULT_OK && data != null && data.getData() != null) {
-                final Uri u = data.getData();
-                new Thread(new Runnable() { public void run() {
-                    try {
-                        java.io.InputStream is = getContentResolver().openInputStream(u);
-                        android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeStream(is);
-                        if (is != null) is.close();
-                        if (bmp != null) {
-                            int mw = 1600, w = bmp.getWidth(), h = bmp.getHeight();
-                            if (w > mw || h > mw) {
-                                float sc = Math.min((float) mw / w, (float) mw / h);
-                                android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(bmp, Math.round(w * sc), Math.round(h * sc), true);
-                                bmp.recycle();
-                                bmp = scaled;
-                            }
-                            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-                            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, bos);
-                            bmp.recycle();
-                            final String b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
-                            runOnUiThread(new Runnable() { public void run() {
-                                if (web != null) web.evaluateJavascript("window.__onSharePhoto && window.__onSharePhoto('data:image/jpeg;base64," + b64 + "')", null);
-                            }});
-                        }
-                    } catch (Exception e) {
-                        toast("读取照片失败");
+            if (res == RESULT_OK && data != null) {
+                final java.util.ArrayList<Uri> picked = new java.util.ArrayList<>();
+                if (data.getClipData() != null) {
+                    android.content.ClipData cd = data.getClipData();
+                    for (int k = 0; k < cd.getItemCount(); k++) {
+                        Uri u = cd.getItemAt(k).getUri();
+                        if (u != null) picked.add(u);
                     }
-                }}).start();
+                } else if (data.getData() != null) {
+                    picked.add(data.getData());
+                }
+                if (!picked.isEmpty()) {
+                    new Thread(new Runnable() { public void run() {
+                        for (int idx = 0; idx < picked.size(); idx++) {
+                            try {
+                                Uri u = picked.get(idx);
+                                java.io.InputStream is = getContentResolver().openInputStream(u);
+                                android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeStream(is);
+                                if (is != null) is.close();
+                                if (bmp != null) {
+                                    int mw = 1600, w = bmp.getWidth(), h = bmp.getHeight();
+                                    if (w > mw || h > mw) {
+                                        float sc = Math.min((float) mw / w, (float) mw / h);
+                                        android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(bmp, Math.round(w * sc), Math.round(h * sc), true);
+                                        bmp.recycle();
+                                        bmp = scaled;
+                                    }
+                                    java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                                    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, bos);
+                                    bmp.recycle();
+                                    final String b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
+                                    runOnUiThread(new Runnable() { public void run() {
+                                        if (web != null) web.evaluateJavascript("window.__onSharePhoto && window.__onSharePhoto('data:image/jpeg;base64," + b64 + "')", null);
+                                    }});
+                                }
+                            } catch (Exception ignored) {}
+                        }
+                    }}).start();
+                }
             }
             return;
         }
@@ -1133,12 +1145,25 @@ public class MainActivity extends Activity implements GpsService.Listener {
         @JavascriptInterface public void pickSharePhoto() {
             runOnUiThread(new Runnable() { public void run() {
                 try {
-                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                    i.addCategory(Intent.CATEGORY_OPENABLE);
-                    i.setType("image/*");
+                    Intent i;
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        i = new Intent("android.provider.action.PICK_IMAGES");
+                        i.putExtra("android.provider.extra.PICK_IMAGES_MAX", 9);
+                    } else {
+                        i = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+                        i.setType("image/*");
+                        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    }
                     startActivityForResult(i, REQ_SHARE_PHOTO);
                 } catch (Exception e) {
-                    toast("无法打开相册");
+                    try {
+                        Intent fb = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+                        fb.setType("image/*");
+                        fb.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                        startActivityForResult(fb, REQ_SHARE_PHOTO);
+                    } catch (Exception e2) {
+                        toast("无法打开手机图库");
+                    }
                 }
             }});
         }

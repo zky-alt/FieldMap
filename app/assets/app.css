@@ -4657,3 +4657,19 @@ body.light .wpt-color-dot.sel {
   border-color: transparent;
   font-weight: 700;
 }
+
+/* =========================================================
+   山脊 v9.7.9 — 左上角 Logo 四态完整配色（蓝=在线 · 绿=记录中 · 橙=暂停 · 灰=离线）
+   ========================================================= */
+body:not(.is-offline):not(.rec-active):not(.rec-paused) .brand-mark {
+  color: #38bdf8 !important;
+  border-color: rgba(56, 189, 248, 0.48) !important;
+  background: rgba(56, 189, 248, 0.12) !important;
+}
+body.light:not(.is-offline):not(.rec-active):not(.rec-paused) .brand-mark {
+  color: #0284c7 !important;
+  border-color: rgba(2, 132, 199, 0.42) !important;
+  background: rgba(2, 132, 199, 0.10) !important;
+}
+
+.share-layer-bar .sz-btn.hidden { display: none !important; }

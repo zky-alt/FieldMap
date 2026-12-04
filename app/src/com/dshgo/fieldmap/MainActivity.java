@@ -431,8 +431,28 @@ public class MainActivity extends Activity implements GpsService.Listener {
                         for (int idx = 0; idx < picked.size(); idx++) {
                             try {
                                 Uri u = picked.get(idx);
+                                int rotDeg = 0;
+                                if (Build.VERSION.SDK_INT >= 24) {
+                                    try {
+                                        java.io.InputStream eis = getContentResolver().openInputStream(u);
+                                        if (eis != null) {
+                                            android.media.ExifInterface exif = new android.media.ExifInterface(eis);
+                                            int ori = exif.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL);
+                                            if (ori == android.media.ExifInterface.ORIENTATION_ROTATE_90) rotDeg = 90;
+                                            else if (ori == android.media.ExifInterface.ORIENTATION_ROTATE_180) rotDeg = 180;
+                                            else if (ori == android.media.ExifInterface.ORIENTATION_ROTATE_270) rotDeg = 270;
+                                            eis.close();
+                                        }
+                                    } catch (Throwable ignored) {}
+                                }
                                 java.io.InputStream is = getContentResolver().openInputStream(u);
                                 android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeStream(is);
+                                if (bmp != null && rotDeg != 0) {
+                                    android.graphics.Matrix mx = new android.graphics.Matrix();
+                                    mx.postRotate(rotDeg);
+                                    android.graphics.Bitmap rotBmp = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), mx, true);
+                                    if (rotBmp != bmp) { bmp.recycle(); bmp = rotBmp; }
+                                }
                                 if (is != null) is.close();
                                 if (bmp != null) {
                                     int mw = 1600, w = bmp.getWidth(), h = bmp.getHeight();

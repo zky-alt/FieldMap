@@ -166,7 +166,7 @@
     var selSrc = BASE[S.src] ? S.src : 'sat';
     var baseBounds = customBounds || S.map.getBounds();
     var minZ = 12, maxZ = 16;
-    var previewRect = null;
+    if (S.dlPreviewRect && S.map) { try { S.map.removeLayer(S.dlPreviewRect); } catch (e) {} S.dlPreviewRect = null; if (S.map.dragging && !RECT.on) S.map.dragging.enable(); }
     var customName = '';
 
     var Z_HINT = {
@@ -175,8 +175,9 @@
     };
 
     function clearPreview() {
-      if (previewRect && S.map) { try { S.map.removeLayer(previewRect); } catch (e) {} previewRect = null; }
+      if (S.dlPreviewRect && S.map) { try { S.map.removeLayer(S.dlPreviewRect); } catch (e) {} S.dlPreviewRect = null; }
       if (RECT.rect && S.map) { try { S.map.removeLayer(RECT.rect); } catch (e) {} RECT.rect = null; }
+      if (S.dlPreviewRect && S.map) { try { S.map.removeLayer(S.dlPreviewRect); } catch (e) {} S.dlPreviewRect = null; }
       if (S.map && S.map.dragging) S.map.dragging.enable();
     }
 
@@ -218,7 +219,7 @@
       var plan = buildPlan();
       clearPreview();
       if (S.map && L.rectangle) {
-        previewRect = L.rectangle(plan.bounds, { color: '#30d158', weight: 2, dashArray: '6 4', fillOpacity: 0.12 }).addTo(S.map);
+        S.dlPreviewRect = L.rectangle(plan.bounds, { color: '#30d158', weight: 2, dashArray: '6 4', fillOpacity: 0.12 }).addTo(S.map);
       }
       var mbTxt = plan.mb < 1 ? plan.mb.toFixed(2) : plan.mb.toFixed(1);
       var h = '<h3>离线地图下载</h3>' +
@@ -1510,15 +1511,17 @@
     MERGE.on = false; MERGE.sel = {};
     SHEET_STACK = [];
     SHEET_RENDER = null;
+    if (S.dlPreviewRect && S.map) { try { S.map.removeLayer(S.dlPreviewRect); } catch (e) {} S.dlPreviewRect = null; }
+    if (RECT && RECT.rect && !RECT.on && S.map) { try { S.map.removeLayer(RECT.rect); } catch (e) {} RECT.rect = null; }
     $('sheet').classList.remove('open');
     $('mask').classList.remove('on');
     document.body.classList.remove('sheet-open');
-    document.body.classList.remove('keep-bottom-nav');
     syncNavToMap();
     if (sheetClearT) clearTimeout(sheetClearT);
     sheetClearT = setTimeout(function () {
       $('sheet').classList.remove('page');
       $('sheet').classList.remove('with-nav');
+      document.body.classList.remove('keep-bottom-nav');
       $('sheetBody').innerHTML = '';
       sheetClearT = null;
     }, 280);
@@ -1766,7 +1769,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 9.7.7</div>';
+    h += '<div class="aboutLine">山脊 · 版本 9.7.9</div>';
 
     openSheet(h, true);
     S.inDetail = null;
@@ -4091,6 +4094,7 @@
       phZoom: 1.0,         // photo background zoom 0.8 .. 2.5
       phPanX: 0,
       phPanY: 0,
+      phRot: 0,
       photoImg: null,
       photoSrcId: null
     };
@@ -4106,27 +4110,37 @@
 
     function drawLogo(ctx, x, y, fg, dim, sc, centered) {
       ctx.save();
-      var ox = centered ? (x - 108 * sc) : x;
+      var iconW = 32 * sc, iconH = 31 * sc;
+      var totalW = 166 * sc;
+      var ox = centered ? (x - totalW / 2) : x;
       ctx.translate(ox, y);
-      ctx.save();
-      ctx.translate(-4 * sc, -4 * sc);
-      ctx.scale(0.112 * sc, 0.112 * sc);
-      ctx.fillStyle = fg;
-      ctx.beginPath();
-      ctx.moveTo(232, 96); ctx.lineTo(286, 204); ctx.lineTo(304, 200);
-      ctx.lineTo(374, 316); ctx.lineTo(408, 396); ctx.lineTo(106, 396); ctx.closePath();
-      ctx.fill();
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.strokeStyle = '#000'; ctx.lineWidth = 24; ctx.lineCap = 'round'; ctx.lineJoin = 'miter';
-      ctx.beginPath();
-      ctx.moveTo(178, 402); ctx.lineTo(362, 318); ctx.lineTo(164, 258); ctx.lineTo(312, 186);
-      ctx.stroke();
-      ctx.restore();
-      ctx.fillStyle = fg; ctx.font = '700 ' + Math.round(32 * sc) + 'px system-ui, sans-serif';
+      // Offscreen emblem compositing so trail cutout transparently reveals map/photo behind it
+      var oc = document.createElement('canvas');
+      var oSize = Math.max(48, Math.ceil(64 * sc));
+      oc.width = oSize; oc.height = oSize;
+      var octx = oc.getContext('2d');
+      var s0 = oSize / 312;
+      octx.save();
+      octx.translate(-104 * s0, -90 * s0);
+      octx.scale(s0, s0);
+      octx.fillStyle = fg;
+      octx.beginPath();
+      octx.moveTo(232, 96); octx.lineTo(286, 204); octx.lineTo(304, 200);
+      octx.lineTo(374, 316); octx.lineTo(408, 396); octx.lineTo(106, 396); octx.closePath();
+      octx.fill();
+      octx.globalCompositeOperation = 'destination-out';
+      octx.strokeStyle = '#000'; octx.lineWidth = 24; octx.lineCap = 'round'; octx.lineJoin = 'miter';
+      octx.beginPath();
+      octx.moveTo(178, 402); octx.lineTo(362, 318); octx.lineTo(164, 258); octx.lineTo(312, 186);
+      octx.stroke();
+      octx.restore();
+      // Exact flush left-edge (0) and flush baseline (31*sc) alignment with 山脊 RIDGE
+      ctx.drawImage(oc, 0, 31 * sc - iconH, iconW, iconH);
+      ctx.fillStyle = fg; ctx.font = '700 ' + Math.round(31 * sc) + 'px system-ui, sans-serif';
       ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-      ctx.fillText('山脊', 54 * sc, 30 * sc);
-      ctx.fillStyle = dim; ctx.font = '600 ' + Math.round(15 * sc) + 'px system-ui, sans-serif';
-      ctx.fillText('RIDGE', 128 * sc, 28 * sc);
+      ctx.fillText('山脊', 42 * sc, 30 * sc);
+      ctx.fillStyle = dim; ctx.font = '600 ' + Math.round(14.5 * sc) + 'px system-ui, sans-serif';
+      ctx.fillText('RIDGE', 112 * sc, 29 * sc);
       ctx.restore();
     }
 
@@ -4750,11 +4764,18 @@
           var im = opt.photoImg, iw = im.width, ih = im.height;
           var boxX = isFrame ? vpX : 0, boxY = isFrame ? vpY : 0;
           var boxW = isFrame ? vpW : W, boxH = isFrame ? vpH : H;
-          var sc = Math.max(boxW / iw, boxH / ih) * opt.phZoom;
+          var rot = ((opt.phRot || 0) % 360 + 360) % 360;
+          var swap = (rot === 90 || rot === 270);
+          var effW = swap ? ih : iw, effH = swap ? iw : ih;
+          var sc = Math.max(boxW / effW, boxH / effH) * opt.phZoom;
           var dw = iw * sc, dh = ih * sc;
-          var dx = boxX + (boxW - dw) / 2 + opt.phPanX * u;
-          var dy = boxY + (boxH - dh) / 2 + opt.phPanY * u;
-          ctx.drawImage(im, dx, dy, dw, dh);
+          var cx = boxX + boxW / 2 + opt.phPanX * u;
+          var cy = boxY + boxH / 2 + opt.phPanY * u;
+          ctx.save();
+          ctx.translate(cx, cy);
+          if (rot) ctx.rotate(rot * Math.PI / 180);
+          ctx.drawImage(im, -dw / 2, -dh / 2, dw, dh);
+          ctx.restore();
         });
         drawForeground(); return Promise.resolve();
       }
@@ -4814,6 +4835,7 @@
         pBtn.classList.toggle('on', opt.editLayer === 'photo');
       }
       if ($('szVal')) $('szVal').textContent = Math.round(getActiveZoom() * 100) + '%';
+      if ($('szRot')) $('szRot').classList.toggle('hidden', !(opt.editLayer === 'photo' && opt.bg === 'photo'));
     }
 
     function refreshPreview() {
@@ -4825,9 +4847,9 @@
 
     function exportHD(mode) {
       toast('正在生成高清图…');
+      var isAlpha = (opt.bg === 'transparent');
       var hd = document.createElement('canvas');
       renderToCanvas(hd, 1.0, true).then(function () {
-        var isAlpha = (opt.bg === 'transparent');
         var dataUri = isAlpha ? hd.toDataURL('image/png') : hd.toDataURL('image/jpeg', 0.92);
         var suf = isAlpha ? '-贴纸-' : '-海报-';
         var ext = isAlpha ? '.png' : '.jpg';
@@ -4845,7 +4867,7 @@
         opt.photoImg = im;
         opt.photoSrcId = item.id;
         opt.bg = 'photo';
-        opt.phZoom = 1.0; opt.phPanX = 0; opt.phPanY = 0;
+        opt.phZoom = 1.0; opt.phPanX = 0; opt.phPanY = 0; opt.phRot = 0;
         opt.editLayer = 'photo';
         bindPanel();
         refreshPreview();
@@ -5044,6 +5066,7 @@
           '<button class="sz-btn" id="szOut">−</button>' +
           '<span class="sz-val" id="szVal">100%</span>' +
           '<button class="sz-btn" id="szIn">+</button>' +
+          '<button class="sz-btn hidden" id="szRot">旋转</button>' +
           '<button class="sz-btn" id="szReset">复位</button>' +
         '</div>' +
       '</div>' +
@@ -5112,8 +5135,9 @@
       else opt.zoom = Math.min(2.0, +(opt.zoom + 0.15).toFixed(2));
       refreshPreview();
     };
+    if ($('szRot')) $('szRot').onclick = function () { opt.phRot = ((opt.phRot || 0) + 90) % 360; refreshPreview(); };
     if ($('szReset')) $('szReset').onclick = function () {
-      if (opt.editLayer === 'photo') { opt.phZoom = 1.0; opt.phPanX = 0; opt.phPanY = 0; }
+      if (opt.editLayer === 'photo') { opt.phZoom = 1.0; opt.phPanX = 0; opt.phPanY = 0; opt.phRot = 0; }
       else if (opt.editLayer === 'sticker') { opt.stZoom = 1.0; opt.stPanX = 0; opt.stPanY = 0; }
       else { opt.zoom = 1.0; opt.panX = 0; opt.panY = 0; }
       refreshPreview();

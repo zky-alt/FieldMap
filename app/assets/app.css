@@ -4673,3 +4673,439 @@ body.light:not(.is-offline):not(.rec-active):not(.rec-paused) .brand-mark {
 }
 
 .share-layer-bar .sz-btn.hidden { display: none !important; }
+
+/* =========================================================
+   山脊 v9.7.10 — 彻底消除切回地图底部闪烁（关闭态隐形 + 底栏恒定顶层）
+   ========================================================= */
+#sheet {
+  opacity: 0;
+  pointer-events: none;
+}
+#sheet.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+#sheet.no-anim {
+  transition: none !important;
+}
+#bottomNav {
+  z-index: 860 !important;
+}
+body.sheet-open:not(.keep-bottom-nav) #bottomNav {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.rose {
+  transition: transform 0.14s linear;
+  will-change: transform;
+}
+
+/* v9.7.11 路点批量管理 */
+.wpt-act-grid {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.wpt-batch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: var(--card, rgba(255,255,255,0.06));
+  border: 1px solid var(--glass-hairline, rgba(255,255,255,0.12));
+}
+.wpt-batch-cnt {
+  font-size: 13px;
+  color: var(--dim);
+}
+.wpt-batch-cnt b {
+  color: var(--ink);
+  font-size: 14px;
+}
+.wpt-chk {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1.5px solid var(--glass-hairline, rgba(255,255,255,0.28));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-right: 8px;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.wpt-chk svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+.wpt-chk.on {
+  background: #4e7a56;
+  border-color: #4e7a56;
+}
+.wpt-chk.on svg { opacity: 1; }
+body.light .wpt-chk {
+  border-color: rgba(20,28,32,0.26);
+}
+body.light .wpt-chk.on {
+  background: #3d6342;
+  border-color: #3d6342;
+}
+.wpt-row-sel {
+  border-color: rgba(94, 155, 108, 0.58) !important;
+  background: rgba(78, 122, 86, 0.14) !important;
+}
+body.light .wpt-row-sel {
+  border-color: rgba(61, 99, 66, 0.48) !important;
+  background: rgba(61, 99, 66, 0.08) !important;
+}
+.wpt-row-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-right: 9px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.28);
+}
+.wpt-row-dot svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wpt-row-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  vertical-align: middle;
+  color: var(--dim);
+  border: 1px solid var(--glass-hairline, rgba(255,255,255,0.16));
+}
+.wpt-batch-spacer {
+  height: 76px;
+}
+.wpt-batch-bar {
+  position: fixed;
+  left: 14px;
+  right: 14px;
+  bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  z-index: 870;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  padding: 9px 8px;
+  border-radius: 15px;
+  background: rgba(24, 30, 31, 0.94);
+  border: 1px solid rgba(255,255,255,0.14);
+  box-shadow: 0 8px 28px rgba(0,0,0,0.44);
+  backdrop-filter: blur(16px);
+}
+body.light .wpt-batch-bar {
+  background: rgba(250, 251, 250, 0.95);
+  border-color: rgba(20,28,32,0.12);
+  box-shadow: 0 8px 24px rgba(15,23,20,0.14);
+}
+.wpt-batch-btn {
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-hairline, rgba(255,255,255,0.14));
+  background: rgba(255,255,255,0.06);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+.wpt-batch-btn.danger {
+  color: #ff5c57;
+  border-color: rgba(255,69,58,0.35);
+}
+body.light .wpt-batch-btn {
+  border-color: rgba(20,28,32,0.14);
+  background: rgba(20,28,32,0.04);
+}
+body.light .wpt-batch-btn.danger {
+  color: #d92d20;
+  border-color: rgba(217,45,32,0.3);
+}
+.wpt-batch-btn:disabled {
+  opacity: 0.36;
+  pointer-events: none;
+}
+.wpt-batch-preview {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--dim);
+  background: var(--card, rgba(255,255,255,0.05));
+  border: 1px dashed var(--glass-hairline, rgba(255,255,255,0.16));
+}
+body.light .wpt-batch-preview {
+  border-color: rgba(20,28,32,0.18);
+}
+
+
+/* =====================================================================
+   山脊 Ridge Design System v1.0 — 统一 Token 层（FIELD + FOREST + LIGHT）
+   ===================================================================== */
+:root {
+  --sem-ok: #70A77B;
+  --sem-track: #D4B66C;
+  --sem-plan: #75A9C9;
+  --sem-danger: #D66B58;
+  --sem-elev: #A5A58A;
+  --sem-off: #6E7572;
+}
+
+/* --- 1. FIELD 战术模式（默认 · 狼灰 + 鳄鱼色 + 枪械黑） --- */
+body.style-tactical:not(.light) {
+  --bg: #242A27;
+  --panel: #242A27;
+  --panel-2: #343B38;
+  --panel-3: #394C3D;
+  --card: #343B38;
+  --txt: #E8E3D5;
+  --ink: #E8E3D5;
+  --dim: #A6A38C;
+  --line: rgba(89, 97, 95, 0.56);
+  --glass-bg: rgba(36, 42, 39, 0.94);
+  --glass-border: rgba(89, 97, 95, 0.58);
+  --glass-hairline: rgba(89, 97, 95, 0.44);
+  --brand: #515842;
+  --cta-bg: #515842;
+  --cta-text: #F2EFE6;
+  --accent: #D4B66C;
+  --chart-line: #A5A58A;
+  --warn: #D4B66C;
+  --danger: #D66B58;
+}
+body.style-tactical:not(.light) #sheet,
+body.style-tactical:not(.light) #sheet.page,
+body.style-tactical:not(.light) .rec-panel {
+  background-color: #242A27 !important;
+}
+body.style-tactical:not(.light) #sheet.page .sheet-body > h3:first-child {
+  background: rgba(36, 42, 39, 0.95) !important;
+}
+body.style-tactical:not(.light) .row,
+body.style-tactical:not(.light) .toolCard,
+body.style-tactical:not(.light) .tb-fold,
+body.style-tactical:not(.light) .provRow {
+  background: rgba(52, 59, 56, 0.94) !important;
+  border-color: rgba(89, 97, 95, 0.52) !important;
+}
+body.style-tactical:not(.light) .bottom-nav,
+body.style-tactical:not(.light) #topbar,
+body.style-tactical:not(.light) .map-dock-group {
+  background: rgba(36, 42, 39, 0.94) !important;
+  border-color: rgba(89, 97, 95, 0.54) !important;
+}
+body.style-tactical:not(.light) #btnRecord,
+body.style-tactical:not(.light) .btn-wide {
+  background: #515842 !important;
+  color: #F2EFE6 !important;
+  border: 1px solid rgba(193, 185, 159, 0.36) !important;
+}
+body.style-tactical:not(.light) .segBtn.on,
+body.style-tactical:not(.light) .provBtn.on,
+body.style-tactical:not(.light) .chip.on,
+body.style-tactical:not(.light) .dataTab.on {
+  background: #515842 !important;
+  border-color: rgba(193, 185, 159, 0.42) !important;
+  color: #F2EFE6 !important;
+}
+body.style-tactical:not(.light) .wpt-chk.on {
+  background: #515842 !important;
+  border-color: #8A896E !important;
+}
+body.style-tactical:not(.light) .wpt-row-sel {
+  border-color: rgba(193, 185, 159, 0.55) !important;
+  background: rgba(81, 88, 66, 0.28) !important;
+}
+body.style-tactical:not(.light) .wpt-batch-bar {
+  background: rgba(36, 42, 39, 0.96) !important;
+  border-color: rgba(89, 97, 95, 0.58) !important;
+  border-radius: 8px !important;
+}
+body.style-tactical:not(.light) .wpt-batch-btn {
+  border-radius: 5px !important;
+}
+
+/* --- 2. FOREST 森林模式（深林绿 + 松针绿 + 苔藓绿） --- */
+body.style-forest:not(.light) {
+  --bg: #1F352C;
+  --panel: #1F352C;
+  --panel-2: #252B27;
+  --panel-3: #355744;
+  --card: #252B27;
+  --txt: #EEF1E8;
+  --ink: #EEF1E8;
+  --dim: #9AA58A;
+  --line: rgba(101, 123, 90, 0.48);
+  --glass-bg: rgba(31, 53, 44, 0.94);
+  --glass-border: rgba(101, 123, 90, 0.50);
+  --glass-hairline: rgba(101, 123, 90, 0.38);
+  --brand: #355744;
+  --cta-bg: #355744;
+  --cta-text: #F2F4EE;
+  --accent: #657B5A;
+  --chart-line: #A5A58A;
+  --warn: #D4B66C;
+  --danger: #D66B58;
+}
+body.style-forest:not(.light) #sheet,
+body.style-forest:not(.light) #sheet.page,
+body.style-forest:not(.light) .rec-panel {
+  background-color: #1F352C !important;
+}
+body.style-forest:not(.light) #sheet.page .sheet-body > h3:first-child {
+  background: rgba(31, 53, 44, 0.95) !important;
+}
+body.style-forest:not(.light) .row,
+body.style-forest:not(.light) .toolCard,
+body.style-forest:not(.light) .tb-fold,
+body.style-forest:not(.light) .provRow {
+  background: rgba(37, 43, 39, 0.92) !important;
+  border-color: rgba(101, 123, 90, 0.44) !important;
+}
+body.style-forest:not(.light) .bottom-nav,
+body.style-forest:not(.light) #topbar,
+body.style-forest:not(.light) .map-dock-group {
+  background: rgba(31, 53, 44, 0.94) !important;
+  border-color: rgba(101, 123, 90, 0.48) !important;
+}
+body.style-forest:not(.light) #btnRecord,
+body.style-forest:not(.light) .btn-wide {
+  background: #355744 !important;
+  color: #F2F4EE !important;
+  border: 1px solid rgba(154, 165, 138, 0.38) !important;
+}
+body.style-forest:not(.light) .segBtn.on,
+body.style-forest:not(.light) .provBtn.on,
+body.style-forest:not(.light) .chip.on,
+body.style-forest:not(.light) .dataTab.on {
+  background: #657B5A !important;
+  border-color: #657B5A !important;
+  color: #F4F6F0 !important;
+}
+body.style-forest:not(.light) .wpt-chk.on {
+  background: #657B5A !important;
+  border-color: #657B5A !important;
+}
+body.style-forest:not(.light) .wpt-row-sel {
+  border-color: rgba(154, 165, 138, 0.56) !important;
+  background: rgba(53, 87, 68, 0.32) !important;
+}
+body.style-forest:not(.light) .wpt-batch-bar {
+  background: rgba(31, 53, 44, 0.96) !important;
+  border-color: rgba(101, 123, 90, 0.52) !important;
+}
+
+/* --- 3. LIGHT 强光浅色模式（沙尘白 #F4F3EF + 深岩墨 #171C1A） --- */
+body.light.style-tactical,
+body.light.style-forest {
+  --bg: #F4F3EF;
+  --panel: #F4F3EF;
+  --card: #FFFFFF;
+  --txt: #171C1A;
+  --ink: #171C1A;
+  --dim: #4C5652;
+  --glass-bg: rgba(244, 243, 239, 0.96);
+  --glass-border: rgba(23, 28, 26, 0.14);
+  --glass-hairline: rgba(23, 28, 26, 0.12);
+}
+body.light.style-tactical {
+  --brand: #515842;
+  --cta-bg: #515842;
+  --cta-text: #FFFFFF;
+  --accent: #515842;
+}
+body.light.style-forest {
+  --brand: #355744;
+  --cta-bg: #355744;
+  --cta-text: #FFFFFF;
+  --accent: #355744;
+}
+body.light.style-tactical #sheet.page,
+body.light.style-forest #sheet.page {
+  background-color: #F4F3EF !important;
+}
+body.light.style-tactical .segBtn.on,
+body.light.style-tactical .chip.on,
+body.light.style-tactical .dataTab.on,
+body.light.style-tactical .wpt-chk.on {
+  background: #515842 !important;
+  border-color: #515842 !important;
+  color: #FFFFFF !important;
+}
+body.light.style-forest .segBtn.on,
+body.light.style-forest .chip.on,
+body.light.style-forest .dataTab.on,
+body.light.style-forest .wpt-chk.on {
+  background: #355744 !important;
+  border-color: #355744 !important;
+  color: #FFFFFF !important;
+}
+
+/* --- 4. 固定功能状态色（跨主题恒定，不随换肤漂移） --- */
+body.st-online .brand-mark {
+  color: var(--sem-plan) !important;
+  border-color: rgba(117, 169, 201, 0.55) !important;
+  background: rgba(117, 169, 201, 0.14) !important;
+}
+body.light.st-online .brand-mark {
+  color: #2B6D94 !important;
+  border-color: rgba(43, 109, 148, 0.45) !important;
+  background: rgba(43, 109, 148, 0.10) !important;
+}
+body.st-rec .brand-mark {
+  color: var(--sem-ok) !important;
+  border-color: rgba(112, 167, 123, 0.72) !important;
+  background: rgba(112, 167, 123, 0.16) !important;
+}
+body.light.st-rec .brand-mark {
+  color: #2E6B3E !important;
+  border-color: rgba(46, 107, 62, 0.55) !important;
+  background: rgba(46, 107, 62, 0.12) !important;
+}
+body.st-pause .brand-mark {
+  color: var(--sem-track) !important;
+  border-color: rgba(212, 182, 108, 0.75) !important;
+  background: rgba(212, 182, 108, 0.16) !important;
+}
+body.light.st-pause .brand-mark {
+  color: #8F6B1E !important;
+  border-color: rgba(143, 107, 30, 0.55) !important;
+  background: rgba(143, 107, 30, 0.12) !important;
+}
+body.st-off .brand-mark {
+  color: var(--sem-off) !important;
+  border-color: rgba(110, 117, 114, 0.42) !important;
+}
+.wpt-batch-btn.danger {
+  color: var(--sem-danger) !important;
+  border-color: rgba(214, 107, 88, 0.42) !important;
+}
+body.light .wpt-batch-btn.danger {
+  color: #B43D2C !important;
+  border-color: rgba(180, 61, 44, 0.36) !important;
+}

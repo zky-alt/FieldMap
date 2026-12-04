@@ -502,7 +502,9 @@
     if (cur.length > 1) segs.push(cur);
     var group = L.layerGroup();
     segs.forEach(function (s) {
-      L.polyline(s, { color: color, weight: weight || 4, opacity: .92, lineJoin: 'round', lineCap: 'round' }).addTo(group);
+      var w0 = weight || 4;
+      L.polyline(s, { color: '#141916', weight: w0 + 2.8, opacity: .72, lineJoin: 'round', lineCap: 'round', interactive: false }).addTo(group);
+      L.polyline(s, { color: color, weight: w0, opacity: .96, lineJoin: 'round', lineCap: 'round' }).addTo(group);
     });
     return group;
   }
@@ -579,11 +581,16 @@
     }
   }
 
-  // 朝向：优先罗盘，其次 GPS 航向
+  // 朝向：优先绝对真北罗盘（圆周平滑滤波 + 1.5° 死区 + 连续最短路径防跨北甩圈），移动中优先 GPS 航向
+  var COMPASS_UNWRAPPED = null;
+  var COMPASS_LAST_TS = 0;
+  var COMPASS_HAS_ABS = false;
+
   function drawCompass() {
     var el = document.querySelector('.rose');
     if (!el) return;
-    el.style.transform = 'rotate(' + (S.heading == null ? 0 : -S.heading) + 'deg)';
+    var deg = COMPASS_UNWRAPPED == null ? (S.heading == null ? 0 : S.heading) : COMPASS_UNWRAPPED;
+    el.style.transform = 'rotate(' + (-deg).toFixed(1) + 'deg)';
     var box = $('compassBox');
     if (box) box.style.opacity = S.heading == null ? '.45' : '1';
   }
@@ -595,26 +602,53 @@
     if (!rot) return;
     if (S.heading == null) { rot.style.opacity = '0'; return; }
     rot.style.opacity = '1';
-    rot.style.transform = 'rotate(' + S.heading.toFixed(1) + 'deg)';
+    var deg = COMPASS_UNWRAPPED == null ? S.heading : COMPASS_UNWRAPPED;
+    rot.style.transform = 'rotate(' + deg.toFixed(1) + 'deg)';
   }
+
   function setHeading(deg, src) {
     if (deg == null || isNaN(deg)) return;
-    S.heading = ((deg % 360) + 360) % 360;
+    var target = ((deg % 360) + 360) % 360;
+    if (S.heading == null || COMPASS_UNWRAPPED == null) {
+      S.heading = target;
+      COMPASS_UNWRAPPED = target;
+    } else {
+      // Shortest signed angular delta in [-180, +180]
+      var diff = ((target - S.heading + 540) % 360) - 180;
+      if (src === 'compass') {
+        if (Math.abs(diff) < 1.5) return; // deadzone filters micro magnetic jitter
+        var alpha = Math.abs(diff) > 35 ? 0.35 : 0.18; // responsive on real turns, smooth on noise
+        diff *= alpha;
+      }
+      S.heading = ((S.heading + diff) % 360 + 360) % 360;
+      COMPASS_UNWRAPPED += diff;
+    }
     S.headingSrc = src;
     applyHeading();
-    if (S.nav) updateNav({ la: p.la, lo: p.lo });
+    if (S.nav && S.lastFix) updateNav(S.lastFix);
   }
 
   function startCompass() {
-    function onOrient(e) {
-      var abs = e.webkitCompassHeading;
-      if (abs == null && e.absolute && e.alpha != null) abs = (360 - e.alpha) % 360;
+    function onOrient(e, isAbsEv) {
+      var now = Date.now();
+      if (now - COMPASS_LAST_TS < 45) return; // cap at ~22Hz to keep GPU silky & calm
+      var abs = null;
+      if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) {
+        abs = e.webkitCompassHeading;
+      } else if ((isAbsEv || e.absolute) && typeof e.alpha === 'number' && !isNaN(e.alpha)) {
+        abs = (360 - e.alpha) % 360;
+        if (isAbsEv) COMPASS_HAS_ABS = true;
+      }
       if (abs == null) return;
-      if (S.moving && S.headingSrc === 'gps') return;   // 移动中用车载航向更稳
+      if (!isAbsEv && COMPASS_HAS_ABS) return; // never fight deviceorientationabsolute
+      if (S.moving && S.headingSrc === 'gps') return;
+      COMPASS_LAST_TS = now;
       setHeading(abs, 'compass');
     }
-    if ('ondeviceorientationabsolute' in window) window.addEventListener('deviceorientationabsolute', onOrient);
-    window.addEventListener('deviceorientation', onOrient);
+    if ('ondeviceorientationabsolute' in window) {
+      window.addEventListener('deviceorientationabsolute', function (e) { onOrient(e, true); });
+    }
+    window.addEventListener('deviceorientation', function (e) { onOrient(e, false); });
   }
 
   function onFix(p) {
@@ -1149,7 +1183,7 @@
   }
 
   /* ---------- 轨迹图层 ---------- */
-  var PALETTE = ['#4ea1ff', '#2ee06a', '#ff9f2e', '#ff4d4f', '#b06bff', '#f2f2f7'];
+  var PALETTE = ['#D4B66C', '#75A9C9', '#70A77B', '#D66B58', '#FC4C02', '#38bdf8', '#a855f7', '#ffffff'];
 
   function cumDist(t) {
     if (t._cum) return t._cum;
@@ -1319,7 +1353,7 @@
     } else if (mode === 'sig') {
       g = polySignal(t.points).addTo(S.map);
     } else {
-      g = polyOf(t.points, t.color || PALETTE[0], 4.5).addTo(S.map);
+      g = polyOf(t.points, t.color || (t.kind === 'plan' ? '#75A9C9' : PALETTE[0]), 4.5).addTo(S.map);
     }
     // 隐形 28px 加宽点击热区，让地图上点路线一戳即中
     var hitSeg = [];
@@ -1356,6 +1390,7 @@
     }
     var savedStyle = localStorage.getItem('ui_style');
     if (savedStyle === 'tactical' || savedStyle === 'forest' || savedStyle === 'ridge') toggleUiStyle(savedStyle, true);
+    else toggleUiStyle('tactical', true);
   }
 
   function getUiStyle() {
@@ -1509,6 +1544,7 @@
   }
   function closeSheet() {
     MERGE.on = false; MERGE.sel = {};
+    S_WPT_BATCH = false; S_WPT_SEL = {};
     SHEET_STACK = [];
     SHEET_RENDER = null;
     if (S.dlPreviewRect && S.map) { try { S.map.removeLayer(S.dlPreviewRect); } catch (e) {} S.dlPreviewRect = null; }
@@ -1519,10 +1555,14 @@
     syncNavToMap();
     if (sheetClearT) clearTimeout(sheetClearT);
     sheetClearT = setTimeout(function () {
-      $('sheet').classList.remove('page');
-      $('sheet').classList.remove('with-nav');
+      var sh = $('sheet');
+      sh.classList.add('no-anim');
+      sh.classList.remove('page');
+      sh.classList.remove('with-nav');
       document.body.classList.remove('keep-bottom-nav');
       $('sheetBody').innerHTML = '';
+      void sh.offsetWidth;
+      sh.classList.remove('no-anim');
       sheetClearT = null;
     }, 280);
   }
@@ -1769,7 +1809,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 9.7.9</div>';
+    h += '<div class="aboutLine">山脊 · 版本 9.7.10</div>';
 
     openSheet(h, true);
     S.inDetail = null;
@@ -5865,6 +5905,296 @@
     return found ? found.thumb : null;
   }
   var S_WPT_Q = '';
+  var S_WPT_BATCH = false;
+  var S_WPT_SEL = {};
+
+  function getSelectedWpts() {
+    return S.wpts.filter(function (w) { return !!S_WPT_SEL[w.id]; });
+  }
+
+  function exportBatchWptsGPX(list) {
+    if (!list || !list.length) return;
+    var out = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="山脊" xmlns="http://www.topografix.com/GPX/1/1">\n';
+    list.forEach(function (w) {
+      out += '<wpt lat="' + w.la.toFixed(7) + '" lon="' + w.lo.toFixed(7) + '"><name>' +
+        Geo.esc(w.name || '路点') + '</name>' +
+        (w.note ? '<desc>' + Geo.esc(w.note) + '</desc>' : '') +
+        (w.icon ? '<sym>' + Geo.esc(w.icon) + '</sym>' : '') +
+        (w.t ? '<time>' + Geo.iso(w.t) + '</time>' : '') + '</wpt>\n';
+    });
+    out += '</gpx>\n';
+    var d = new Date();
+    var ds = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+    var fn = '山脊路点-' + list.length + '个-' + ds + '.gpx';
+    var mime = 'application/gpx+xml';
+    if (NATIVE && typeof N.shareTextFile === 'function') {
+      N.shareTextFile(fn, mime, out);
+    } else if (NATIVE && typeof N.exportFile === 'function') {
+      N.exportFile(fn, mime, out);
+    } else {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([out], { type: mime }));
+      a.download = fn;
+      a.click();
+    }
+    toast('已导出 ' + list.length + ' 个路点 GPX');
+  }
+
+  function openBatchStyleSheet(selList) {
+    if (!selList || !selList.length) return;
+    var pickIcon = '';
+    var pickColor = '';
+    var pickShowName = 'keep'; // 'keep' | 'show' | 'hide'
+    var customHex = '#FC4C02';
+
+    var h = '<h3>批量改样式（已选 ' + selList.length + ' 个）</h3>' +
+      '<div class="section" style="margin-top:4px">地图名称标签</div>' +
+      '<div class="seg" style="margin-bottom:12px">' +
+        '<button type="button" class="segBtn on" data-bsn="keep">保持原样</button>' +
+        '<button type="button" class="segBtn" data-bsn="show">全部显示</button>' +
+        '<button type="button" class="segBtn" data-bsn="hide">全部隐藏</button>' +
+      '</div>' +
+      '<div class="section">路点颜色</div>' +
+      '<div class="wpt-color-row" style="margin-bottom:8px">' +
+        '<button type="button" class="chip on" id="bsColKeep" style="height:30px;padding:0 10px;margin:0">保持原样</button>' +
+        WPT_COLORS.map(function (c) {
+          return '<button type="button" class="wpt-color-dot" data-bsc="' + c + '" style="background:' + c + '"></button>';
+        }).join('') +
+        '<button type="button" class="wpt-color-dot wpt-color-wheel" id="bsWheelLbl" title="自定义颜色" style="--wheel-cur:' + customHex + '"></button>' +
+      '</div>' +
+      '<div class="wpt-cp-panel hidden" id="bsCpPanel">' +
+        '<div class="wpt-cp-head"><span>自定义颜色</span><span class="wpt-cp-preview"><i class="wpt-cp-swatch" id="bsCpSwatch" style="background:' + customHex + '"></i><em id="bsCpHex" style="font-style:normal">' + customHex + '</em></span></div>' +
+        '<input type="range" class="wpt-cp-slider hue" id="bsCpHue" min="0" max="360" value="18"/>' +
+        '<input type="range" class="wpt-cp-slider lit" id="bsCpLit" min="22" max="78" value="52"/>' +
+        '<div class="wpt-cp-presets" id="bsCpPresets">' +
+          ['#ef4444','#f97316','#f59e0b','#84cc16','#22c55e','#14b8a6','#06b6d4','#3b82f6','#6366f1','#a855f7','#ec4899','#ffffff'].map(function (c) {
+            return '<button type="button" data-bscp="' + c + '" style="background:' + c + '"></button>';
+          }).join('') +
+        '</div>' +
+      '</div>' +
+      '<div class="section">路点图标（16 种户外矢量）</div>' +
+      '<div class="chips" style="margin-bottom:8px"><button type="button" class="chip on" id="bsIconKeep">保持原样</button></div>' +
+      '<div class="wpt-icon-grid" style="margin-bottom:14px">' +
+        WPT_ICONS.map(function (ic) {
+          return '<button type="button" class="wpt-icon-opt" data-bsi="' + ic.id + '">' +
+            '<svg viewBox="0 0 24 24">' + ic.svg + '</svg><span>' + ic.name + '</span></button>';
+        }).join('') +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 2fr;gap:8px">' +
+        '<button type="button" class="btn-ghost" id="bsCancel" style="margin:0">返回</button>' +
+        '<button type="button" class="btn-wide" id="bsApply" style="margin:0">应用到 ' + selList.length + ' 个路点</button>' +
+      '</div>';
+
+    openSheet(h, true, true);
+
+    function hsl2hex(hv, sv, lv) {
+      sv /= 100; lv /= 100;
+      var k = function (n) { return (n + hv / 30) % 12; };
+      var a = sv * Math.min(lv, 1 - lv);
+      var f = function (n) { return Math.round(255 * (lv - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))))).toString(16).padStart(2, '0'); };
+      return '#' + f(0) + f(8) + f(4);
+    }
+
+    document.querySelectorAll('[data-bsn]').forEach(function (b) {
+      b.onclick = function () {
+        pickShowName = b.dataset.bsn;
+        document.querySelectorAll('[data-bsn]').forEach(function (x) { x.classList.toggle('on', x === b); });
+      };
+    });
+
+    function setPickColor(hex, fromWheel) {
+      pickColor = hex;
+      if ($('bsColKeep')) $('bsColKeep').classList.toggle('on', !hex);
+      document.querySelectorAll('[data-bsc]').forEach(function (d) { d.classList.toggle('sel', !fromWheel && d.dataset.bsc === hex); });
+      if ($('bsWheelLbl')) {
+        $('bsWheelLbl').classList.toggle('sel', !!fromWheel && !!hex);
+        if (hex) $('bsWheelLbl').style.setProperty('--wheel-cur', hex);
+      }
+      if (hex && $('bsCpSwatch')) $('bsCpSwatch').style.background = hex;
+      if (hex && $('bsCpHex')) $('bsCpHex').textContent = hex.toUpperCase();
+    }
+
+    if ($('bsColKeep')) $('bsColKeep').onclick = function () {
+      setPickColor('', false);
+      if ($('bsCpPanel')) $('bsCpPanel').classList.add('hidden');
+    };
+    document.querySelectorAll('[data-bsc]').forEach(function (d) {
+      d.onclick = function () {
+        setPickColor(d.dataset.bsc, false);
+        if ($('bsCpPanel')) $('bsCpPanel').classList.add('hidden');
+      };
+    });
+    if ($('bsWheelLbl')) $('bsWheelLbl').onclick = function () {
+      var p = $('bsCpPanel');
+      if (p) p.classList.toggle('hidden');
+      if (!pickColor) setPickColor(customHex, true);
+    };
+    function syncBsSlider() {
+      var hv = +($('bsCpHue') ? $('bsCpHue').value : 18);
+      var lv = +($('bsCpLit') ? $('bsCpLit').value : 52);
+      customHex = hsl2hex(hv, 88, lv);
+      setPickColor(customHex, true);
+    }
+    if ($('bsCpHue')) $('bsCpHue').oninput = syncBsSlider;
+    if ($('bsCpLit')) $('bsCpLit').oninput = syncBsSlider;
+    document.querySelectorAll('[data-bscp]').forEach(function (b) {
+      b.onclick = function () { customHex = b.dataset.bscp; setPickColor(customHex, true); };
+    });
+
+    if ($('bsIconKeep')) $('bsIconKeep').onclick = function () {
+      pickIcon = '';
+      $('bsIconKeep').classList.add('on');
+      document.querySelectorAll('[data-bsi]').forEach(function (x) { x.classList.remove('sel'); });
+    };
+    document.querySelectorAll('[data-bsi]').forEach(function (b) {
+      b.onclick = function () {
+        pickIcon = b.dataset.bsi;
+        if ($('bsIconKeep')) $('bsIconKeep').classList.remove('on');
+        document.querySelectorAll('[data-bsi]').forEach(function (x) { x.classList.toggle('sel', x === b); });
+      };
+    });
+
+    if ($('bsCancel')) $('bsCancel').onclick = function () { renderWptFolders(true); };
+    if ($('bsApply')) $('bsApply').onclick = function () {
+      if (!pickIcon && !pickColor && pickShowName === 'keep') {
+        toast('未选择要修改的样式项');
+        return;
+      }
+      selList.forEach(function (w) {
+        if (pickIcon) w.icon = pickIcon;
+        if (pickColor) w.color = pickColor;
+        if (pickShowName === 'show') w.showName = true;
+        else if (pickShowName === 'hide') w.showName = false;
+        if (typeof DB !== 'undefined' && DB.putWpt) DB.putWpt(w);
+      });
+      drawWpts();
+      toast('已更新 ' + selList.length + ' 个路点样式');
+      renderWptFolders(true);
+    };
+  }
+
+  function openBatchRenameSheet(selList) {
+    if (!selList || !selList.length) return;
+    var mode = 'seq'; // 'seq' | 'same'
+    var pad2 = true;
+    var h = '<h3>批量重命名（已选 ' + selList.length + ' 个）</h3>' +
+      '<div class="seg" style="margin-bottom:10px">' +
+        '<button type="button" class="segBtn on" data-brm="seq">前缀 + 序号</button>' +
+        '<button type="button" class="segBtn" data-brm="same">统一名称</button>' +
+      '</div>' +
+      '<input class="searchInput" id="brPrefix" placeholder="输入名称前缀（如：上虞线）" value="" style="margin-bottom:8px">' +
+      '<div id="brSeqOpts" style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;margin-bottom:10px">' +
+        '<input class="searchInput" id="brStart" type="number" min="0" max="9999" value="1" placeholder="起始序号" style="margin:0">' +
+        '<button type="button" class="chip on" id="brPad" style="height:38px;padding:0 12px;margin:0">补零 (01, 02)</button>' +
+      '</div>' +
+      '<div class="wpt-batch-preview" id="brPreview">请输入名称查看预览</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:12px">' +
+        '<button type="button" class="btn-ghost" id="brCancel" style="margin:0">返回</button>' +
+        '<button type="button" class="btn-wide" id="brApply" style="margin:0">应用重命名</button>' +
+      '</div>';
+
+    openSheet(h, true, true);
+
+    function makeName(prefix, idx, startNum) {
+      if (mode === 'same') return prefix;
+      var num = startNum + idx;
+      var numStr = pad2 ? String(num).padStart(2, '0') : String(num);
+      return prefix ? (prefix + ' ' + numStr) : numStr;
+    }
+
+    function updatePreview() {
+      var prefix = ($('brPrefix') ? $('brPrefix').value : '').trim();
+      var startNum = parseInt($('brStart') ? $('brStart').value : '1', 10);
+      if (isNaN(startNum)) startNum = 1;
+      var pv = $('brPreview');
+      if (!pv) return;
+      if (!prefix && mode === 'same') {
+        pv.textContent = '请输入统一名称';
+        return;
+      }
+      var samples = [];
+      var n = Math.min(3, selList.length);
+      for (var i = 0; i < n; i++) samples.push(makeName(prefix, i, startNum));
+      pv.textContent = '预览：' + samples.join('、') + (selList.length > 3 ? ' …（共 ' + selList.length + ' 个）' : '');
+    }
+
+    document.querySelectorAll('[data-brm]').forEach(function (b) {
+      b.onclick = function () {
+        mode = b.dataset.brm;
+        document.querySelectorAll('[data-brm]').forEach(function (x) { x.classList.toggle('on', x === b); });
+        if ($('brSeqOpts')) $('brSeqOpts').style.display = (mode === 'seq') ? 'grid' : 'none';
+        if ($('brPrefix')) $('brPrefix').placeholder = (mode === 'seq') ? '输入名称前缀（如：上虞线）' : '输入统一名称（如：打卡点）';
+        updatePreview();
+      };
+    });
+    if ($('brPrefix')) $('brPrefix').oninput = updatePreview;
+    if ($('brStart')) $('brStart').oninput = updatePreview;
+    if ($('brPad')) $('brPad').onclick = function () {
+      pad2 = !pad2;
+      $('brPad').classList.toggle('on', pad2);
+      $('brPad').textContent = pad2 ? '补零 (01, 02)' : '不补零 (1, 2)';
+      updatePreview();
+    };
+    updatePreview();
+
+    if ($('brCancel')) $('brCancel').onclick = function () { renderWptFolders(true); };
+    if ($('brApply')) $('brApply').onclick = function () {
+      var prefix = ($('brPrefix') ? $('brPrefix').value : '').trim();
+      var startNum = parseInt($('brStart') ? $('brStart').value : '1', 10);
+      if (isNaN(startNum)) startNum = 1;
+      if (!prefix && mode === 'same') { toast('请输入新名称'); return; }
+      selList.forEach(function (w, i) {
+        w.name = makeName(prefix, i, startNum);
+        if (typeof DB !== 'undefined' && DB.putWpt) DB.putWpt(w);
+      });
+      drawWpts();
+      toast('已重命名 ' + selList.length + ' 个路点');
+      renderWptFolders(true);
+    };
+  }
+
+  function openBatchFolderSheet(selList) {
+    if (!selList || !selList.length) return;
+    var folders = allWptFolderNames();
+    var cur = (selList[0] && selList[0].folder) || '默认文件夹';
+    var h = '<h3>批量移动文件夹（已选 ' + selList.length + ' 个）</h3>' +
+      '<input class="searchInput" id="bfTarget" placeholder="选择下方文件夹或输入新文件夹名" value="' + Geo.esc(cur) + '" style="margin-bottom:8px">' +
+      '<div class="chips" style="margin-bottom:14px">' +
+        folders.map(function (fn) {
+          return '<button type="button" class="chip bf-fchip ' + (cur === fn ? 'on' : '') + '" data-bfchip="' + Geo.esc(fn) + '">' + Geo.esc(fn) + '</button>';
+        }).join('') +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 2fr;gap:8px">' +
+        '<button type="button" class="btn-ghost" id="bfCancel" style="margin:0">返回</button>' +
+        '<button type="button" class="btn-wide" id="bfApply" style="margin:0">移动到此文件夹</button>' +
+      '</div>';
+
+    openSheet(h, true, true);
+
+    document.querySelectorAll('.bf-fchip').forEach(function (fc) {
+      fc.onclick = function () {
+        if ($('bfTarget')) $('bfTarget').value = fc.dataset.bfchip;
+        document.querySelectorAll('.bf-fchip').forEach(function (x) { x.classList.toggle('on', x === fc); });
+      };
+    });
+    if ($('bfCancel')) $('bfCancel').onclick = function () { renderWptFolders(true); };
+    if ($('bfApply')) $('bfApply').onclick = function () {
+      var target = ($('bfTarget') ? $('bfTarget').value : '').trim();
+      if (!target) { toast('请输入或选择目标文件夹'); return; }
+      if (S_WPT_CUSTOM_FOLDERS.indexOf(target) < 0 && ['默认文件夹', '水源补给', '露营营地', '山顶垭口', '危险提醒'].indexOf(target) < 0) {
+        S_WPT_CUSTOM_FOLDERS.push(target);
+        try { localStorage.setItem('wpt_custom_folders', JSON.stringify(S_WPT_CUSTOM_FOLDERS)); } catch (e) {}
+      }
+      selList.forEach(function (w) {
+        w.folder = target;
+        if (typeof DB !== 'undefined' && DB.putWpt) DB.putWpt(w);
+      });
+      drawWpts();
+      toast('已移动 ' + selList.length + ' 个路点到「' + target + '」');
+      renderWptFolders(true);
+    };
+  }
+
   function renderWptFolders(fromHub) {
     S.dataTab = 'wpts';
     SHEET_RENDER = function () { renderWptFolders(true); };
@@ -5887,16 +6217,33 @@
       (groups[f] = groups[f] || []).push(w);
     });
     var keys = Object.keys(groups);
+    var selCount = getSelectedWpts().length;
+    var visAllSel = list.length > 0 && list.every(function (w) { return !!S_WPT_SEL[w.id]; });
+
     var h = '<h3>我的数据</h3>' + dataTabBarHtml('wpts') +
       '<input class="searchInput" id="wptSearch" placeholder="搜索路点名、文件夹或备注…" value="' + Geo.esc(S_WPT_Q) + '" style="margin-bottom:8px">' +
       '<div class="chips" style="margin-bottom:10px">' +
       '<button class="chip ' + (!S_WPT_ONLY_PHOTO ? 'on' : '') + '" id="wfAll">全部路点 (' + S.wpts.length + ')</button>' +
       '<button class="chip ' + (S_WPT_ONLY_PHOTO ? 'on' : '') + '" id="wfPhoto">含照片 (' + photoWptCnt + ')</button>' +
-      '</div>' +
-      '<div style="display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:12px">' +
-      '<button class="btn-ghost" id="btnAddCenterWpt" style="width:100%;margin:0;white-space:nowrap">+ 地图中心加路点</button>' +
-      '<button class="btn-ghost" id="btnNewWptFolder" style="width:auto;margin:0;padding:0 14px;white-space:nowrap">+ 新建文件夹</button>' +
       '</div>';
+
+    if (S_WPT_BATCH) {
+      h += '<div class="wpt-batch-head">' +
+        '<span class="wpt-batch-cnt">已选 <b>' + selCount + '</b> / ' + list.length + '</span>' +
+        '<div class="wf-acts">' +
+          '<button type="button" class="wf-mini-btn" id="wbSelAll">' + (visAllSel ? '取消全选' : '全选') + '</button>' +
+          '<button type="button" class="wf-mini-btn" id="wbInvert">反选</button>' +
+          '<button type="button" class="segBtn on" id="wbDone" style="flex:0 0 auto;padding:0 11px;height:28px;font-size:11.5px">完成</button>' +
+        '</div>' +
+      '</div>';
+    } else {
+      h += '<div class="wpt-act-grid">' +
+        '<button class="btn-ghost" id="btnAddCenterWpt" style="width:100%;margin:0;white-space:nowrap">+ 地图中心加路点</button>' +
+        '<button class="btn-ghost" id="btnNewWptFolder" style="width:auto;margin:0;padding:0 12px;white-space:nowrap">+ 文件夹</button>' +
+        '<button class="btn-ghost" id="btnBatchWpt" style="width:auto;margin:0;padding:0 12px;white-space:nowrap">批量管理</button>' +
+      '</div>';
+    }
+
     if (!keys.length) {
       h += '<div class="empty">还没有路点，长按地图任意位置即可添加</div>';
     } else {
@@ -5906,24 +6253,51 @@
         var hidden = !!S_HIDDEN_WPT_FOLDERS[f];
         var collapsed = !!collapsedMap[f];
         var canDelEmpty = (groups[f].length === 0 && f !== '默认文件夹');
+        var grpAllSel = groups[f].length > 0 && groups[f].every(function (w) { return !!S_WPT_SEL[w.id]; });
         h += '<div class="row wf-head" data-wf="' + Geo.esc(f) + '"><div class="grow"><b><span class="wf-caret">' + (collapsed ? '▸' : '▾') + '</span>' + Geo.esc(f) + '</b><small>' +
           groups[f].length + ' 个路点 · ' + (hidden ? '已隐藏' : '地图显示中') + '</small></div>' +
-          '<div class="wf-acts">' +
-          '<button class="wf-mini-btn" data-wfren="' + Geo.esc(f) + '">改名</button>' +
-          (canDelEmpty ? '<button class="wf-mini-btn" data-wfdel="' + Geo.esc(f) + '">删</button>' : '') +
-          '<button class="segBtn ' + (hidden ? '' : 'on') + '" data-wftog="' + Geo.esc(f) + '" style="flex:0 0 auto;padding:0 11px;height:28px;font-size:11.5px">' +
-          (hidden ? '显示' : '隐藏') + '</button></div></div>';
+          '<div class="wf-acts">';
+        if (S_WPT_BATCH) {
+          if (groups[f].length > 0) {
+            h += '<button type="button" class="segBtn ' + (grpAllSel ? 'on' : '') + '" data-wfsel="' + Geo.esc(f) + '" style="flex:0 0 auto;padding:0 10px;height:28px;font-size:11.5px">' +
+              (grpAllSel ? '取消本组' : '全选本组') + '</button>';
+          }
+        } else {
+          h += '<button class="wf-mini-btn" data-wfren="' + Geo.esc(f) + '">改名</button>' +
+            (canDelEmpty ? '<button class="wf-mini-btn" data-wfdel="' + Geo.esc(f) + '">删</button>' : '') +
+            '<button class="segBtn ' + (hidden ? '' : 'on') + '" data-wftog="' + Geo.esc(f) + '" style="flex:0 0 auto;padding:0 11px;height:28px;font-size:11.5px">' +
+            (hidden ? '显示' : '隐藏') + '</button>';
+        }
+        h += '</div></div>';
         if (!collapsed) {
           groups[f].forEach(function (w) {
             var th = wptPhotoThumb(w);
-            h += '<div class="row" data-wid="' + w.id + '" style="margin-left:14px">' +
+            var isSel = !!S_WPT_SEL[w.id];
+            var meta = getWptIconMeta(w.icon);
+            var col = w.color || '#FC4C02';
+            h += '<div class="row' + (S_WPT_BATCH && isSel ? ' wpt-row-sel' : '') + '" data-wid="' + w.id + '" style="margin-left:14px">' +
+              (S_WPT_BATCH ? '<span class="wpt-chk ' + (isSel ? 'on' : '') + '"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>' : '') +
+              '<span class="wpt-row-dot" style="background:' + col + '"><svg viewBox="0 0 24 24">' + meta.svg + '</svg></span>' +
               (th ? '<img class="wpt-row-thumb" src="data:image/jpeg;base64,' + th + '">' : '') +
-              '<div class="grow"><b>' + Geo.esc(w.name) + '</b><small>' + w.la.toFixed(5) + ', ' + w.lo.toFixed(5) +
-              (w.note ? ' · ' + Geo.esc(w.note) : '') + '</small></div><span class="chev">›</span></div>';
+              '<div class="grow"><b>' + Geo.esc(w.name) + (w.showName === false ? '<span class="wpt-row-tag">隐名</span>' : '') + '</b><small>' + w.la.toFixed(5) + ', ' + w.lo.toFixed(5) +
+              (w.note ? ' · ' + Geo.esc(w.note) : '') + '</small></div>' +
+              (S_WPT_BATCH ? '' : '<span class="chev">›</span>') + '</div>';
           });
         }
       });
     }
+
+    if (S_WPT_BATCH) {
+      var dis = selCount === 0 ? ' disabled' : '';
+      h += '<div class="wpt-batch-spacer"></div><div class="wpt-batch-bar">' +
+        '<button type="button" class="wpt-batch-btn" id="wbStyle"' + dis + '>改样式</button>' +
+        '<button type="button" class="wpt-batch-btn" id="wbRename"' + dis + '>改名</button>' +
+        '<button type="button" class="wpt-batch-btn" id="wbFolder"' + dis + '>移目录</button>' +
+        '<button type="button" class="wpt-batch-btn" id="wbExport"' + dis + '>导出</button>' +
+        '<button type="button" class="wpt-batch-btn danger" id="wbDelete"' + dis + '>删除</button>' +
+      '</div>';
+    }
+
     openSheet(h, !!fromHub, !!fromHub);
     bindDataTabs();
     if ($('wfAll')) $('wfAll').onclick = function () { S_WPT_ONLY_PHOTO = false; renderWptFolders(true); };
@@ -5937,6 +6311,69 @@
         if (inp) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch (e) {} }
       };
     }
+    if ($('btnBatchWpt')) $('btnBatchWpt').onclick = function () {
+      if (!S.wpts.length) { toast('还没有可管理的路点'); return; }
+      S_WPT_BATCH = true;
+      S_WPT_SEL = {};
+      renderWptFolders(true);
+    };
+    if ($('wbDone')) $('wbDone').onclick = function () {
+      S_WPT_BATCH = false;
+      S_WPT_SEL = {};
+      renderWptFolders(true);
+    };
+    if ($('wbSelAll')) $('wbSelAll').onclick = function () {
+      if (visAllSel) {
+        list.forEach(function (w) { delete S_WPT_SEL[w.id]; });
+      } else {
+        list.forEach(function (w) { S_WPT_SEL[w.id] = true; });
+      }
+      renderWptFolders(true);
+    };
+    if ($('wbInvert')) $('wbInvert').onclick = function () {
+      list.forEach(function (w) {
+        if (S_WPT_SEL[w.id]) delete S_WPT_SEL[w.id];
+        else S_WPT_SEL[w.id] = true;
+      });
+      renderWptFolders(true);
+    };
+    document.querySelectorAll('[data-wfsel]').forEach(function (btn) {
+      btn.onclick = function (e) {
+        e.stopPropagation();
+        var f = btn.dataset.wfsel;
+        var arr = groups[f] || [];
+        var allOn = arr.length > 0 && arr.every(function (w) { return !!S_WPT_SEL[w.id]; });
+        arr.forEach(function (w) {
+          if (allOn) delete S_WPT_SEL[w.id];
+          else S_WPT_SEL[w.id] = true;
+        });
+        renderWptFolders(true);
+      };
+    });
+    if ($('wbStyle')) $('wbStyle').onclick = function () { openBatchStyleSheet(getSelectedWpts()); };
+    if ($('wbRename')) $('wbRename').onclick = function () { openBatchRenameSheet(getSelectedWpts()); };
+    if ($('wbFolder')) $('wbFolder').onclick = function () { openBatchFolderSheet(getSelectedWpts()); };
+    if ($('wbExport')) $('wbExport').onclick = function () { exportBatchWptsGPX(getSelectedWpts()); };
+    if ($('wbDelete')) $('wbDelete').onclick = function () {
+      var sel = getSelectedWpts();
+      if (!sel.length) return;
+      dialog({ title: '批量删除路点', msg: '确定删除选中的 ' + sel.length + ' 个路点？此操作不可撤销。', ok: '删除', danger: true })
+        .then(function (ok) {
+          if (!ok) return;
+          var rm = {};
+          sel.forEach(function (w) {
+            rm[w.id] = true;
+            if (typeof DB !== 'undefined' && DB.delWpt) DB.delWpt(w.id);
+          });
+          S.wpts = S.wpts.filter(function (w) { return !rm[w.id]; });
+          S_WPT_SEL = {};
+          if (!S.wpts.length) S_WPT_BATCH = false;
+          drawWpts();
+          toast('已删除 ' + sel.length + ' 个路点');
+          renderWptFolders(true);
+        });
+    };
+
     if ($('btnNewWptFolder')) $('btnNewWptFolder').onclick = function () {
       promptDialog({ title: '新建路点文件夹', msg: '输入文件夹名称（如：四明山北线）', value: '', placeholder: '文件夹名称', ok: '创建' })
         .then(function (nm) {
@@ -5985,12 +6422,10 @@
               if (typeof DB !== 'undefined' && DB.putWpt) DB.putWpt(w);
             }
           });
-          if (typeof S_CUSTOM_WPT_FOLDERS !== 'undefined' && Array.isArray(S_CUSTOM_WPT_FOLDERS)) {
-            var idx = S_CUSTOM_WPT_FOLDERS.indexOf(oldName);
-            if (idx >= 0) S_CUSTOM_WPT_FOLDERS[idx] = nv;
-            else if (S_CUSTOM_WPT_FOLDERS.indexOf(nv) < 0) S_CUSTOM_WPT_FOLDERS.push(nv);
-            try { localStorage.setItem('wpt_folders', JSON.stringify(S_CUSTOM_WPT_FOLDERS)); } catch (err) {}
-          }
+          var idx = S_WPT_CUSTOM_FOLDERS.indexOf(oldName);
+          if (idx >= 0) S_WPT_CUSTOM_FOLDERS[idx] = nv;
+          else if (S_WPT_CUSTOM_FOLDERS.indexOf(nv) < 0) S_WPT_CUSTOM_FOLDERS.push(nv);
+          try { localStorage.setItem('wpt_custom_folders', JSON.stringify(S_WPT_CUSTOM_FOLDERS)); } catch (err) {}
           if (S_HIDDEN_WPT_FOLDERS[oldName]) {
             S_HIDDEN_WPT_FOLDERS[nv] = true; delete S_HIDDEN_WPT_FOLDERS[oldName];
             try { localStorage.setItem('wpt_hidden_folders', JSON.stringify(S_HIDDEN_WPT_FOLDERS)); } catch (er) {}
@@ -6003,16 +6438,21 @@
       btn.onclick = function (e) {
         e.stopPropagation();
         var f = btn.dataset.wfdel;
-        if (typeof S_CUSTOM_WPT_FOLDERS !== 'undefined' && Array.isArray(S_CUSTOM_WPT_FOLDERS)) {
-          S_CUSTOM_WPT_FOLDERS = S_CUSTOM_WPT_FOLDERS.filter(function (x) { return x !== f; });
-          try { localStorage.setItem('wpt_folders', JSON.stringify(S_CUSTOM_WPT_FOLDERS)); } catch (err) {}
-        }
+        S_WPT_CUSTOM_FOLDERS = S_WPT_CUSTOM_FOLDERS.filter(function (x) { return x !== f; });
+        try { localStorage.setItem('wpt_custom_folders', JSON.stringify(S_WPT_CUSTOM_FOLDERS)); } catch (err) {}
         toast('已删除空文件夹'); renderWptFolders(fromHub);
       };
     });
     document.querySelectorAll('[data-wid]').forEach(function (el) {
       el.onclick = function () {
-        var found = S.wpts.filter(function (x) { return x.id === el.dataset.wid; })[0];
+        var id = el.dataset.wid;
+        if (S_WPT_BATCH) {
+          if (S_WPT_SEL[id]) delete S_WPT_SEL[id];
+          else S_WPT_SEL[id] = true;
+          renderWptFolders(true);
+          return;
+        }
+        var found = S.wpts.filter(function (x) { return x.id === id; })[0];
         if (found) showWptSheet(found);
       };
     });

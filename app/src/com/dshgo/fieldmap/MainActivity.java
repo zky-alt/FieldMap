@@ -966,6 +966,19 @@ public class MainActivity extends Activity implements GpsService.Listener {
             }});
         }
 
+        @JavascriptInterface public void fetchTileAsync(final String reqId, final String url) {
+            new Thread(new Runnable() { public void run() {
+                final String dataUri = fetchTileDataUri(url);
+                runOnUiThread(new Runnable() { public void run() {
+                    if (web != null) {
+                        String safeId = reqId.replace("'", "");
+                        String safeUri = dataUri == null ? "" : dataUri.replace("'", "");
+                        web.evaluateJavascript("window.__onTileUri && window.__onTileUri('" + safeId + "','" + safeUri + "')", null);
+                    }
+                }});
+            }}).start();
+        }
+
         @JavascriptInterface public String fetchTileDataUri(final String url) {
             try {
                 java.io.InputStream is = null;

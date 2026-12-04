@@ -1754,7 +1754,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 9.7.2</div>';
+    h += '<div class="aboutLine">山脊 · 版本 9.7.3</div>';
 
     openSheet(h, true);
     S.inDetail = null;
@@ -3988,304 +3988,623 @@
     if ($('celClose')) $('celClose').onclick = function () { $('celebrateModal').classList.remove('on'); };
   }
 
+  // 异步瓦片缓存池（避免分享图工坊卡顿与重复下载）
+  var SHARE_TILE_CACHE = {};
+  var SHARE_TILE_PENDING = {};
+  window.__onTileUri = function (reqId, uri) {
+    var cbs = SHARE_TILE_PENDING[reqId];
+    delete SHARE_TILE_PENDING[reqId];
+    if (cbs) cbs.forEach(function (fn) { fn(uri || ''); });
+  };
+  function fetchTileImageAsync(url) {
+    if (SHARE_TILE_CACHE[url] !== undefined) return Promise.resolve(SHARE_TILE_CACHE[url]);
+    return new Promise(function (resolve) {
+      function decode(uri) {
+        if (!uri) { SHARE_TILE_CACHE[url] = null; resolve(null); return; }
+        var im = new Image();
+        im.onload = function () { SHARE_TILE_CACHE[url] = im; resolve(im); };
+        im.onerror = function () { SHARE_TILE_CACHE[url] = null; resolve(null); };
+        im.src = uri;
+      }
+      if (NATIVE && typeof N.fetchTileAsync === 'function') {
+        var id = 'tl_' + Math.random().toString(36).slice(2, 10);
+        SHARE_TILE_PENDING[id] = [decode];
+        N.fetchTileAsync(id, url);
+        setTimeout(function () {
+          if (SHARE_TILE_PENDING[id]) { delete SHARE_TILE_PENDING[id]; resolve(null); }
+        }, 6500);
+      } else if (NATIVE && typeof N.fetchTileDataUri === 'function') {
+        setTimeout(function () { decode(N.fetchTileDataUri(url)); }, 0);
+      } else {
+        resolve(null);
+      }
+    });
+  }
+
   function shareCard(t) {
     var st = trackStats(t);
-    var pts = t.points.filter(function (p) { return !p.gap; });
+    var pts = t.points.filter(function (p) { return !p.gap && p.la != null; });
     if (pts.length < 2) { toast('轨迹太短，做不了分享图'); return; }
 
+    var hrs = pts.filter(function (p) { return p.hr != null && p.hr > 0; }).map(function (p) { return p.hr; });
+    var avgHr = hrs.length ? Math.round(hrs.reduce(function (a, b) { return a + b; }, 0) / hrs.length) : null;
+    var avgPace = st.dist > 10 && st.dur > 0 ? fmtPace((st.dur / 1000) / (st.dist / 1000)) : '—';
+    var avgSpd = st.dur > 0 ? ((st.dist / 1000) / (st.dur / 3600000)).toFixed(1) + ' km/h' : '—';
+
+    var ALL_METRICS = [
+      { id: 'dist', label: '里程', val: Geo.fmtKm(st.dist) + ' km', hero: true },
+      { id: 'dur', label: '用时', val: Geo.fmtDur(st.dur) },
+      { id: 'pace', label: '平均配速', val: avgPace },
+      { id: 'spd', label: '平均速度', val: avgSpd },
+      { id: 'gain', label: '累计爬升', val: st.gain > 0 ? ('+' + Math.round(st.gain) + 'm') : '—' },
+      { id: 'loss', label: '累计下降', val: st.loss > 0 ? ('-' + Math.round(st.loss) + 'm') : '—' },
+      { id: 'hi', label: '最高海拔', val: st.hi != null ? (Math.round(st.hi) + 'm') : '—' },
+      { id: 'lo', label: '最低海拔', val: st.lo != null ? (Math.round(st.lo) + 'm') : '—' }
+    ];
+    if (avgHr != null) ALL_METRICS.push({ id: 'hr', label: '平均心率', val: avgHr + ' bpm' });
+
     var opt = {
-      bg: 'map',
+      tab: 'tpl',          // 'tpl' | 'bg' | 'data' | 'style'
+      tpl: 'classic',      // 'classic' | 'magazine' | 'frame' | 'card'
+      bg: 'map',           // 'map' | 'dark' | 'light' | 'transparent' | 'photo'
       mapSrc: BASE[S.src] ? S.src : 'sat',
-      ratio: '3:4',
+      ratio: '3:4',        // '3:4' | '1:1' | '9:16'
       showTitle: true,
-      showStats: true,
+      showDate: true,
       showEle: true,
       showBrand: true,
-      ink: 'white'
+      metrics: { dist: true, dur: true, pace: true, gain: true, hi: true, spd: false, loss: false, lo: false, hr: false },
+      lineStyle: 'green',  // 'green' | 'orange' | 'blue' | 'white' | 'ele'
+      ink: 'auto',         // 'auto' | 'white' | 'black' | 'orange'
+      photoImg: null
     };
-    var lastB64 = '';
     var renderSeq = 0;
 
-    function getDims() {
-      if (opt.ratio === '1:1') return [1080, 1080];
-      if (opt.ratio === '9:16') return [1080, 1920];
-      return [1080, 1440];
+    function getDims(scale) {
+      var s = scale || 1;
+      if (opt.ratio === '1:1') return [Math.round(1080 * s), Math.round(1080 * s)];
+      if (opt.ratio === '9:16') return [Math.round(1080 * s), Math.round(1920 * s)];
+      return [Math.round(1080 * s), Math.round(1440 * s)];
     }
 
-    function loadImg(src) {
-      return new Promise(function (resolve) {
-        if (!src) { resolve(null); return; }
-        var im = new Image();
-        im.crossOrigin = 'anonymous';
-        im.onload = function () { resolve(im); };
-        im.onerror = function () { resolve(null); };
-        im.src = src;
-      });
+    function drawLogo(ctx, x, y, fg, dim, sc, centered) {
+      ctx.save();
+      var totalW = 190 * sc;
+      ctx.translate(centered ? (x - totalW / 2) : x, y);
+      ctx.scale(sc, sc);
+      ctx.strokeStyle = fg; ctx.lineWidth = 3.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 32); ctx.lineTo(14, 10); ctx.lineTo(21, 20); ctx.lineTo(27, 13); ctx.lineTo(42, 32); ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(8, 32); ctx.lineTo(14, 23); ctx.lineTo(19, 28); ctx.lineTo(24, 22); ctx.lineTo(34, 32);
+      ctx.stroke();
+      ctx.fillStyle = fg; ctx.font = '700 28px system-ui, sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.fillText('山脊', 54, 29);
+      ctx.fillStyle = dim; ctx.font = '600 17px system-ui, sans-serif';
+      ctx.fillText('RIDGE', 120, 28);
+      ctx.restore();
     }
 
-    function renderCanvas() {
+    function roundRectPath(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function renderToCanvas(targetCv, scale) {
       var seq = ++renderSeq;
-      var dims = getDims(), W = dims[0], H = dims[1];
-      var cv = document.createElement('canvas');
-      cv.width = W; cv.height = H;
-      var ctx = cv.getContext('2d');
+      var dims = getDims(scale), W = dims[0], H = dims[1];
+      targetCv.width = W; targetCv.height = H;
+      var ctx = targetCv.getContext('2d');
+      var u = W / 1080; // scale factor relative to 1080 base
 
+      var isFrame = (opt.tpl === 'frame');
+      var isMag = (opt.tpl === 'magazine');
+      var isCard = (opt.tpl === 'card');
+      var isLightBg = (opt.bg === 'light') || (opt.bg === 'transparent' && opt.ink === 'black');
+
+      // Compute frame inset if Leica Frame template
+      var padF = isFrame ? Math.round(52 * u) : 0;
+      var footF = isFrame ? Math.round(H * 0.25) : 0;
+      var vpX = padF, vpY = padF, vpW = W - padF * 2, vpH = H - padF - footF;
+
+      // Active metrics list
+      var selMetrics = ALL_METRICS.filter(function (m) { return !!opt.metrics[m.id]; });
+      var showHeroDist = !!opt.metrics.dist;
+      var subMetrics = selMetrics.filter(function (m) { return m.id !== 'dist'; });
+
+      // Track bounds
       var minLa = 1e9, maxLa = -1e9, minLo = 1e9, maxLo = -1e9;
       pts.forEach(function (p) {
         if (p.la < minLa) minLa = p.la; if (p.la > maxLa) maxLa = p.la;
         if (p.lo < minLo) minLo = p.lo; if (p.lo > maxLo) maxLo = p.lo;
       });
-      var padLa = Math.max((maxLa - minLa) * 0.25, 0.002);
-      var padLo = Math.max((maxLo - minLo) * 0.25, 0.002);
-
+      var padLa = Math.max((maxLa - minLa) * 0.26, 0.002);
+      var padLo = Math.max((maxLo - minLo) * 0.26, 0.002);
       var bObj = BASE[opt.mapSrc] || BASE.sat;
       var useGcj = opt.bg === 'map' && !!bObj.gcj;
-      function toProjPt(la, lo) {
+
+      function toMerc(la, lo) {
         if (useGcj) { var g = Geo.wgs2gcj(la, lo); la = g[0]; lo = g[1]; }
         var x = (lo + 180) / 360;
         var rad = la * Math.PI / 180;
         var y = (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2;
         return [x, y];
       }
-
-      var pTL = toProjPt(maxLa + padLa, minLo - padLo);
-      var pBR = toProjPt(minLa - padLa, maxLo + padLo);
+      var pTL = toMerc(maxLa + padLa, minLo - padLo);
+      var pBR = toMerc(minLa - padLa, maxLo + padLo);
       var spanX = Math.max(pBR[0] - pTL[0], 1e-6);
       var spanY = Math.max(pBR[1] - pTL[1], 1e-6);
 
-      var mapTop = opt.showTitle ? 170 : 70;
-      var mapBot = H - (opt.showStats ? 330 : 90) - (opt.showEle ? 140 : 0);
-      var mapH = Math.max(360, mapBot - mapTop);
-      var mapW = W - 120;
+      // Proportional safe track box across 3:4, 1:1, 9:16
+      var hasTopBlock = !isFrame && (opt.showBrand || opt.showTitle || opt.showDate);
+      var hasBotStats = !isFrame && (showHeroDist || subMetrics.length > 0);
+      var trkTop = isFrame ? (vpY + vpH * 0.08) : (hasTopBlock ? H * (opt.ratio === '1:1' ? 0.19 : 0.16) : H * 0.06);
+      var botReserve = isFrame ? (footF + vpH * 0.08) : (
+        (hasBotStats ? (subMetrics.length > 4 ? H * 0.29 : H * 0.23) : H * 0.06) +
+        (opt.showEle ? H * 0.11 : 0)
+      );
+      var trkBot = Math.max(trkTop + H * 0.28, H - botReserve);
+      var trkH = trkBot - trkTop;
+      var trkW = (isFrame ? vpW : W) * 0.82;
+      var trkCx = W / 2, trkCy = trkTop + trkH / 2;
 
       var z = 14;
       for (var tz = 16; tz >= 9; tz--) {
         var n = Math.pow(2, tz);
-        var pxW = spanX * n * 256, pxH = spanY * n * 256;
-        if (pxW <= W * 1.15 && pxH <= H * 1.15) { z = tz; break; }
+        if (spanX * n * 256 * u <= trkW * 1.18 && spanY * n * 256 * u <= trkH * 1.18) { z = tz; break; }
       }
-      var worldPx = Math.pow(2, z) * 256;
-      var cx = (pTL[0] + pBR[0]) / 2 * worldPx;
-      var cy = (pTL[1] + pBR[1]) / 2 * worldPx;
+      var worldPx = Math.pow(2, z) * 256 * u;
+      var mCx = (pTL[0] + pBR[0]) / 2 * worldPx;
+      var mCy = (pTL[1] + pBR[1]) / 2 * worldPx;
 
-      function projToCanvas(la, lo) {
-        var mp = toProjPt(la, lo);
+      function projPt(la, lo) {
+        var mp = toMerc(la, lo);
         if (opt.bg === 'map') {
-          return [W / 2 + (mp[0] * worldPx - cx), (mapTop + mapH / 2) + (mp[1] * worldPx - cy)];
+          return [trkCx + (mp[0] * worldPx - mCx), trkCy + (mp[1] * worldPx - mCy)];
         }
-        var sc = Math.min(mapW / spanX, mapH / spanY);
-        var ox = (W - spanX * sc) / 2;
-        var oy = mapTop + (mapH - spanY * sc) / 2;
-        return [ox + (mp[0] - pTL[0]) * sc, oy + (mp[1] - pTL[1]) * sc];
+        var sc = Math.min(trkW / spanX, trkH / spanY);
+        return [trkCx + (mp[0] - (pTL[0] + pBR[0]) / 2) * sc, trkCy + (mp[1] - (pTL[1] + pBR[1]) / 2) * sc];
       }
 
-      function drawOverlays() {
+      function drawForeground() {
         if (seq !== renderSeq) return;
-        if (opt.bg === 'map') {
-          var tg = ctx.createLinearGradient(0, 0, 0, 260);
-          tg.addColorStop(0, 'rgba(14,18,20,0.82)'); tg.addColorStop(1, 'rgba(14,18,20,0)');
-          ctx.fillStyle = tg; ctx.fillRect(0, 0, W, 260);
-          var bgG = ctx.createLinearGradient(0, H - 520, 0, H);
-          bgG.addColorStop(0, 'rgba(14,18,20,0)'); bgG.addColorStop(0.45, 'rgba(14,18,20,0.78)'); bgG.addColorStop(1, 'rgba(14,18,20,0.94)');
-          ctx.fillStyle = bgG; ctx.fillRect(0, H - 520, W, 520);
+
+        // Smooth multi-stop atmospheric scrim for map & photo backgrounds (zero hard seam!)
+        if (!isFrame && (opt.bg === 'map' || opt.bg === 'photo')) {
+          if (hasTopBlock) {
+            var tg = ctx.createLinearGradient(0, 0, 0, H * 0.28);
+            tg.addColorStop(0, 'rgba(12,16,18,0.80)');
+            tg.addColorStop(0.55, 'rgba(12,16,18,0.34)');
+            tg.addColorStop(1, 'rgba(12,16,18,0)');
+            ctx.fillStyle = tg; ctx.fillRect(0, 0, W, H * 0.28);
+          }
+          if (!isCard && (hasBotStats || opt.showEle)) {
+            var sStart = H * 0.48;
+            var bgG = ctx.createLinearGradient(0, sStart, 0, H);
+            bgG.addColorStop(0, 'rgba(12,16,18,0)');
+            bgG.addColorStop(0.32, 'rgba(12,16,18,0.38)');
+            bgG.addColorStop(0.66, 'rgba(12,16,18,0.78)');
+            bgG.addColorStop(1, 'rgba(12,16,18,0.95)');
+            ctx.fillStyle = bgG; ctx.fillRect(0, sStart, W, H - sStart);
+          }
         }
 
-        var isLight = (opt.bg === 'light') || (opt.bg === 'transparent' && opt.ink === 'black');
-        var fg = opt.ink === 'orange' ? '#ff8b3d' : (isLight ? '#181d1f' : '#f4f6f5');
-        var dim = isLight ? 'rgba(24,29,31,0.62)' : 'rgba(244,246,245,0.66)';
-        var lineCol = opt.ink === 'orange' ? '#ff7a2e' : (opt.bg === 'light' ? '#2c7a4b' : '#30d158');
+        // Resolve ink & track colors
+        var fg, dim;
+        if (opt.ink === 'orange') { fg = '#ff8b3d'; dim = 'rgba(255,170,110,0.78)'; }
+        else if (opt.ink === 'black') { fg = '#161b1d'; dim = 'rgba(22,27,29,0.58)'; }
+        else if (opt.ink === 'white') { fg = '#f5f7f6'; dim = 'rgba(245,247,246,0.68)'; }
+        else {
+          fg = isLightBg ? '#161b1d' : '#f5f7f6';
+          dim = isLightBg ? 'rgba(22,27,29,0.58)' : 'rgba(245,247,246,0.68)';
+        }
+        var lineMap = { green: '#30d158', orange: '#ff7a2e', blue: '#38bdf8', white: '#ffffff' };
+        var lineCol = lineMap[opt.lineStyle] || (isLightBg ? '#2c7a4b' : '#30d158');
 
+        // Clip track inside viewport when Leica Frame
         ctx.save();
+        if (isFrame) {
+          roundRectPath(ctx, vpX, vpY, vpW, vpH, 16 * u);
+          ctx.clip();
+        }
         ctx.lineCap = 'round'; ctx.lineJoin = 'round';
         if (opt.bg !== 'transparent') {
-          ctx.strokeStyle = isLight ? 'rgba(44,122,75,0.18)' : 'rgba(48,209,88,0.28)';
-          ctx.lineWidth = 22;
+          ctx.strokeStyle = opt.lineStyle === 'orange' ? 'rgba(255,122,46,0.28)' : (opt.lineStyle === 'blue' ? 'rgba(56,189,248,0.28)' : 'rgba(48,209,88,0.28)');
+          ctx.lineWidth = 20 * u;
           ctx.beginPath();
-          pts.forEach(function (p, i) { var xy = projToCanvas(p.la, p.lo); if (i === 0) ctx.moveTo(xy[0], xy[1]); else ctx.lineTo(xy[0], xy[1]); });
+          pts.forEach(function (p, i) { var xy = projPt(p.la, p.lo); if (i === 0) ctx.moveTo(xy[0], xy[1]); else ctx.lineTo(xy[0], xy[1]); });
           ctx.stroke();
         }
-        ctx.strokeStyle = lineCol; ctx.lineWidth = 9;
-        ctx.beginPath();
-        pts.forEach(function (p, i) { var xy = projToCanvas(p.la, p.lo); if (i === 0) ctx.moveTo(xy[0], xy[1]); else ctx.lineTo(xy[0], xy[1]); });
-        ctx.stroke();
-        var s0 = projToCanvas(pts[0].la, pts[0].lo), e0 = projToCanvas(pts[pts.length - 1].la, pts[pts.length - 1].lo);
-        ctx.fillStyle = '#30d158'; ctx.beginPath(); ctx.arc(s0[0], s0[1], 13, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ff594d'; ctx.beginPath(); ctx.arc(e0[0], e0[1], 13, 0, Math.PI * 2); ctx.fill();
+        if (opt.lineStyle === 'ele' && st.hi != null && st.lo != null) {
+          var spE = Math.max(st.hi - st.lo, 1);
+          ctx.lineWidth = 8.5 * u;
+          for (var i = 1; i < pts.length; i++) {
+            var p0 = pts[i - 1], p1 = pts[i];
+            var a0 = projPt(p0.la, p0.lo), a1 = projPt(p1.la, p1.lo);
+            var f = ((p1.al != null ? p1.al : st.lo) - st.lo) / spE;
+            ctx.strokeStyle = f < 0.35 ? '#38bdf8' : (f < 0.7 ? '#30d158' : '#ff7a2e');
+            ctx.beginPath(); ctx.moveTo(a0[0], a0[1]); ctx.lineTo(a1[0], a1[1]); ctx.stroke();
+          }
+        } else {
+          ctx.strokeStyle = lineCol; ctx.lineWidth = 8.5 * u;
+          ctx.beginPath();
+          pts.forEach(function (p, i) { var xy = projPt(p.la, p.lo); if (i === 0) ctx.moveTo(xy[0], xy[1]); else ctx.lineTo(xy[0], xy[1]); });
+          ctx.stroke();
+        }
+        var s0 = projPt(pts[0].la, pts[0].lo), e0 = projPt(pts[pts.length - 1].la, pts[pts.length - 1].lo);
+        ctx.fillStyle = '#30d158'; ctx.beginPath(); ctx.arc(s0[0], s0[1], 11 * u, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ff594d'; ctx.beginPath(); ctx.arc(e0[0], e0[1], 11 * u, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
 
-        var titleTop = 108;
-        if (opt.showBrand) {
-          ctx.save();
-          ctx.translate(64, 54);
-          ctx.strokeStyle = fg; ctx.lineWidth = 3.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-          ctx.beginPath();
-          ctx.moveTo(0, 34); ctx.lineTo(15, 10); ctx.lineTo(22, 21); ctx.lineTo(28, 13); ctx.lineTo(44, 34); ctx.closePath();
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(9, 34); ctx.lineTo(15, 24); ctx.lineTo(20, 30); ctx.lineTo(25, 23); ctx.lineTo(35, 34);
-          ctx.stroke();
-          ctx.fillStyle = fg; ctx.font = '700 30px system-ui, sans-serif';
-          ctx.fillText('山脊', 56, 30);
-          ctx.fillStyle = dim; ctx.font = '600 18px system-ui, sans-serif';
-          ctx.fillText('RIDGE', 124, 29);
-          ctx.restore();
-          titleTop = 148;
-        }
-        if (opt.showTitle) {
-          ctx.fillStyle = fg; ctx.font = '700 46px system-ui, sans-serif';
-          ctx.fillText((t.name || '山脊轨迹').slice(0, 18), 64, titleTop);
-          var dtStr = pts[0] && pts[0].t ? new Date(pts[0].t).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-          if (dtStr) {
-            ctx.fillStyle = dim; ctx.font = '500 25px system-ui, sans-serif';
-            ctx.fillText(dtStr, 64, titleTop + 40);
-          }
-        }
+        var dtStr = pts[0] && pts[0].t ? new Date(pts[0].t).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
 
-        if (opt.showEle) {
+        // Helper: smooth vertical-fade elevation curve (zero hard bottom seam!)
+        function drawEleCurve(x, y, w, h) {
+          if (!opt.showEle) return;
           var als = pts.filter(function (p) { return p.al != null; }).map(function (p) { return p.al; });
-          if (als.length >= 2) {
-            var eTop = H - (opt.showStats ? 410 : 190), eH = 95, eL = 64, eW = W - 128;
-            var loA = Math.min.apply(null, als), hiA = Math.max.apply(null, als), spA = Math.max(hiA - loA, 10);
-            ctx.save();
-            ctx.beginPath();
-            als.forEach(function (a, i) {
-              var ex = eL + (i / (als.length - 1)) * eW;
-              var ey = eTop + eH - ((a - loA) / spA) * eH;
-              if (i === 0) ctx.moveTo(ex, ey); else ctx.lineTo(ex, ey);
-            });
-            ctx.strokeStyle = lineCol; ctx.lineWidth = 4; ctx.stroke();
-            ctx.lineTo(eL + eW, eTop + eH); ctx.lineTo(eL, eTop + eH); ctx.closePath();
-            ctx.fillStyle = isLight ? 'rgba(44,122,75,0.12)' : 'rgba(48,209,88,0.16)';
-            ctx.fill();
-            ctx.restore();
-          }
-        }
-
-        if (opt.showStats) {
-          var sy = H - 255;
-          ctx.fillStyle = fg; ctx.font = '700 92px system-ui, sans-serif';
-          ctx.fillText(Geo.fmtKm(st.dist), 64, sy);
-          var kw = ctx.measureText(Geo.fmtKm(st.dist)).width;
-          ctx.fillStyle = dim; ctx.font = '500 32px system-ui, sans-serif';
-          ctx.fillText('km', 64 + kw + 14, sy - 6);
-
-          var pace = st.dist > 10 && st.dur > 0 ? fmtPace((st.dur / 1000) / (st.dist / 1000)) : '—';
-          var items = [
-            ['用时', Geo.fmtDur(st.dur)],
-            ['配速', pace],
-            ['爬升', st.gain > 0 ? ('+' + Math.round(st.gain) + 'm') : '—'],
-            ['最高海拔', st.hi != null ? (Math.round(st.hi) + 'm') : '—']
-          ];
-          items.forEach(function (it, idx) {
-            var ix = 64 + idx * 242;
-            ctx.fillStyle = fg; ctx.font = '700 38px system-ui, sans-serif';
-            ctx.fillText(it[1], ix, sy + 92);
-            ctx.fillStyle = dim; ctx.font = '500 24px system-ui, sans-serif';
-            ctx.fillText(it[0], ix, sy + 128);
+          if (als.length < 2) return;
+          var loA = Math.min.apply(null, als), hiA = Math.max.apply(null, als), spA = Math.max(hiA - loA, 10);
+          ctx.save();
+          ctx.beginPath();
+          als.forEach(function (a, i) {
+            var ex = x + (i / (als.length - 1)) * w;
+            var ey = y + h - ((a - loA) / spA) * (h * 0.85) - h * 0.08;
+            if (i === 0) ctx.moveTo(ex, ey); else ctx.lineTo(ex, ey);
           });
+          ctx.strokeStyle = opt.lineStyle === 'ele' ? '#30d158' : lineCol;
+          ctx.lineWidth = 3.5 * u; ctx.stroke();
+          ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.closePath();
+          var eg = ctx.createLinearGradient(0, y, 0, y + h);
+          eg.addColorStop(0, opt.lineStyle === 'orange' ? 'rgba(255,122,46,0.32)' : (opt.lineStyle === 'blue' ? 'rgba(56,189,248,0.32)' : 'rgba(48,209,88,0.30)'));
+          eg.addColorStop(0.75, opt.lineStyle === 'orange' ? 'rgba(255,122,46,0.08)' : 'rgba(48,209,88,0.07)');
+          eg.addColorStop(1, 'rgba(48,209,88,0)');
+          ctx.fillStyle = eg; ctx.fill();
+          ctx.restore();
         }
 
-
-
-        lastB64 = cv.toDataURL('image/png').split(',')[1];
-        var imgEl = $('sharePreviewImg');
-        if (imgEl) imgEl.src = 'data:image/png;base64,' + lastB64;
-      }
-
-      if (opt.bg === 'transparent') {
-        ctx.clearRect(0, 0, W, H);
-        drawOverlays();
-      } else if (opt.bg === 'light') {
-        ctx.fillStyle = '#f5f6f3'; ctx.fillRect(0, 0, W, H);
-        drawOverlays();
-      } else if (opt.bg === 'dark') {
-        var g = ctx.createLinearGradient(0, 0, W, H);
-        g.addColorStop(0, '#14191b'); g.addColorStop(0.6, '#1a2224'); g.addColorStop(1, '#111618');
-        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-        ctx.strokeStyle = 'rgba(255,255,255,0.04)'; ctx.lineWidth = 2;
-        for (var r = 180; r < W * 1.4; r += 110) {
-          ctx.beginPath(); ctx.ellipse(W * 0.65, H * 0.42, r, r * 0.65, -0.35, 0, Math.PI * 2); ctx.stroke();
+        // Helper: render customizable sub-metrics grid cleanly
+        function drawMetricGrid(list, x, y, w, centered, colFg, colDim) {
+          if (!list.length) return;
+          var perRow = Math.min(4, list.length);
+          var rows = Math.ceil(list.length / perRow);
+          var cellW = w / perRow;
+          var rowH = 88 * u;
+          list.forEach(function (it, idx) {
+            var r = Math.floor(idx / perRow), c = idx % perRow;
+            var rowCount = (r === rows - 1) ? (list.length - r * perRow) : perRow;
+            var startX = centered ? (x + (w - rowCount * cellW) / 2 + cellW / 2) : (x);
+            var ix = centered ? (startX + c * cellW) : (x + c * cellW);
+            var iy = y + r * rowH;
+            ctx.textAlign = centered ? 'center' : 'left';
+            ctx.fillStyle = colFg;
+            ctx.font = '700 ' + Math.round((perRow >= 4 ? 32 : 36) * u) + 'px system-ui, sans-serif';
+            ctx.fillText(it.val, ix, iy);
+            ctx.fillStyle = colDim;
+            ctx.font = '500 ' + Math.round(21 * u) + 'px system-ui, sans-serif';
+            ctx.fillText(it.label, ix, iy + 30 * u);
+          });
+          ctx.textAlign = 'left';
         }
-        drawOverlays();
-      } else {
-        ctx.fillStyle = '#151a1c'; ctx.fillRect(0, 0, W, H);
-        var xMin = Math.floor((cx - W / 2) / 256), xMax = Math.floor((cx + W / 2) / 256);
-        var yMin = Math.floor((cy - (mapTop + mapH / 2)) / 256), yMax = Math.floor((cy + (H - (mapTop + mapH / 2))) / 256);
-        var tasks = [];
-        for (var tx = xMin; tx <= xMax; tx++) {
-          for (var ty = yMin; ty <= yMax; ty++) {
-            var sub = bObj.sub ? bObj.sub[Math.abs(tx + ty) % bObj.sub.length] : '';
-            var u = bObj.url.replace('{s}', sub).replace('{x}', tx).replace('{y}', ty).replace('{z}', z);
-            if (bObj.tdt) u = u.replace('{tk}', encodeURIComponent(localStorage.getItem('tdt_tk') || ''));
-            (function (gx, gy, url) {
-              var src = (NATIVE && typeof N.fetchTileDataUri === 'function') ? N.fetchTileDataUri(url) : '';
-              tasks.push(loadImg(src).then(function (im) {
-                if (im) {
-                  var dx = Math.round(W / 2 + gx * 256 - cx);
-                  var dy = Math.round((mapTop + mapH / 2) + gy * 256 - cy);
-                  ctx.drawImage(im, dx, dy, 256, 256);
-                }
-              }));
-            })(tx, ty, u);
+
+        // ---- TEMPLATE 3: LEICA GALLERY FRAME ----
+        if (isFrame) {
+          var fFg = opt.bg === 'dark' ? '#f4f6f5' : '#181d1f';
+          var fDim = opt.bg === 'dark' ? 'rgba(244,246,245,0.58)' : 'rgba(24,29,31,0.54)';
+          var fy = vpY + vpH + 44 * u;
+          if (opt.showBrand) drawLogo(ctx, padF, fy - 24 * u, fFg, fDim, 0.85 * u, false);
+          if (opt.showTitle) {
+            ctx.fillStyle = fFg; ctx.font = '700 ' + Math.round(34 * u) + 'px system-ui, sans-serif';
+            ctx.fillText((t.name || '山脊轨迹').slice(0, 14), padF, fy + (opt.showBrand ? 44 * u : 14 * u));
           }
+          if (opt.showDate && dtStr) {
+            ctx.fillStyle = fDim; ctx.font = '500 ' + Math.round(20 * u) + 'px system-ui, sans-serif';
+            ctx.fillText(dtStr, padF, fy + (opt.showBrand ? 76 * u : 46 * u));
+          }
+          // Right side: Hero distance + top 3 metrics
+          ctx.textAlign = 'right';
+          if (showHeroDist) {
+            ctx.fillStyle = fFg; ctx.font = '800 ' + Math.round(62 * u) + 'px system-ui, sans-serif';
+            ctx.fillText(Geo.fmtKm(st.dist) + ' km', W - padF, fy + 26 * u);
+          }
+          var rightSub = subMetrics.slice(0, 3).map(function (m) { return m.label + ' ' + m.val; }).join('  ·  ');
+          if (rightSub) {
+            ctx.fillStyle = fDim; ctx.font = '500 ' + Math.round(21 * u) + 'px system-ui, sans-serif';
+            ctx.fillText(rightSub, W - padF, fy + 70 * u);
+          }
+          ctx.textAlign = 'left';
+          if (opt.showEle) drawEleCurve(padF, H - 72 * u, vpW, 44 * u);
+          return;
         }
-        Promise.all(tasks).then(drawOverlays);
+
+        // ---- TOP HEADER (Classic / Magazine / Card) ----
+        var curY = 56 * u;
+        if (opt.showBrand) {
+          drawLogo(ctx, isMag ? W / 2 : 64 * u, curY, fg, dim, u, isMag);
+          curY += 66 * u;
+        }
+        ctx.textAlign = isMag ? 'center' : 'left';
+        if (opt.showTitle) {
+          ctx.fillStyle = fg; ctx.font = '700 ' + Math.round(44 * u) + 'px system-ui, sans-serif';
+          ctx.fillText((t.name || '山脊轨迹').slice(0, 18), isMag ? W / 2 : 64 * u, curY + 26 * u);
+          curY += 44 * u;
+        }
+        if (opt.showDate && dtStr) {
+          ctx.fillStyle = dim; ctx.font = '500 ' + Math.round(23 * u) + 'px system-ui, sans-serif';
+          ctx.fillText(dtStr, isMag ? W / 2 : 64 * u, curY + 18 * u);
+        }
+        ctx.textAlign = 'left';
+
+        // ---- BOTTOM STATS & ELEVATION ----
+        var subRows = Math.ceil(subMetrics.length / Math.min(4, Math.max(1, subMetrics.length)));
+        var statsH = (showHeroDist ? 102 * u : 0) + (subMetrics.length ? subRows * 88 * u : 0);
+        var eleH = opt.showEle ? 84 * u : 0;
+        var gapEle = (opt.showEle && hasBotStats) ? 36 * u : 0;
+        var totalBotH = statsH + eleH + gapEle;
+
+        if (isCard && (hasBotStats || opt.showEle)) {
+          var cPad = 42 * u, cX = 48 * u, cW = W - 96 * u;
+          var cH = totalBotH + cPad * 1.55;
+          var cY = H - cH - 48 * u;
+          ctx.save();
+          roundRectPath(ctx, cX, cY, cW, cH, 28 * u);
+          ctx.fillStyle = isLightBg ? 'rgba(255,255,255,0.90)' : 'rgba(20,25,28,0.84)';
+          ctx.fill();
+          ctx.strokeStyle = isLightBg ? 'rgba(20,28,32,0.10)' : 'rgba(255,255,255,0.14)';
+          ctx.lineWidth = 2 * u; ctx.stroke();
+          ctx.restore();
+
+          var iy = cY + cPad * 0.75;
+          if (opt.showEle) {
+            drawEleCurve(cX + 36 * u, iy, cW - 72 * u, eleH);
+            iy += eleH + gapEle;
+          }
+          if (showHeroDist) {
+            ctx.fillStyle = fg; ctx.font = '800 ' + Math.round(78 * u) + 'px system-ui, sans-serif';
+            ctx.fillText(Geo.fmtKm(st.dist), cX + 36 * u, iy + 64 * u);
+            var kw = ctx.measureText(Geo.fmtKm(st.dist)).width;
+            ctx.fillStyle = dim; ctx.font = '500 ' + Math.round(28 * u) + 'px system-ui, sans-serif';
+            ctx.fillText('km', cX + 36 * u + kw + 12 * u, iy + 58 * u);
+            iy += 108 * u;
+          }
+          drawMetricGrid(subMetrics, cX + 36 * u, iy + 22 * u, cW - 72 * u, false, fg, dim);
+          return;
+        }
+
+        // Classic & Magazine bottom layout (strict non-overlapping vertical stack!)
+        var botMargin = 54 * u;
+        var blockTop = H - botMargin - totalBotH;
+        var by = blockTop;
+        if (opt.showEle) {
+          drawEleCurve(64 * u, by, W - 128 * u, eleH);
+          by += eleH + gapEle;
+        }
+        if (showHeroDist) {
+          ctx.textAlign = isMag ? 'center' : 'left';
+          ctx.fillStyle = fg; ctx.font = '800 ' + Math.round(86 * u) + 'px system-ui, sans-serif';
+          if (isMag) {
+            ctx.fillText(Geo.fmtKm(st.dist) + ' km', W / 2, by + 68 * u);
+          } else {
+            ctx.fillText(Geo.fmtKm(st.dist), 64 * u, by + 68 * u);
+            var kw2 = ctx.measureText(Geo.fmtKm(st.dist)).width;
+            ctx.fillStyle = dim; ctx.font = '500 ' + Math.round(30 * u) + 'px system-ui, sans-serif';
+            ctx.fillText('km', 64 * u + kw2 + 12 * u, by + 62 * u);
+          }
+          ctx.textAlign = 'left';
+          by += 110 * u;
+        }
+        drawMetricGrid(subMetrics, 64 * u, by + 22 * u, W - 128 * u, isMag, fg, dim);
       }
+
+      // ---- DRAW BACKGROUND ----
+      if (isFrame) {
+        ctx.fillStyle = opt.bg === 'dark' ? '#14181a' : '#f8f8f5';
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      function fillArea(fn) {
+        ctx.save();
+        if (isFrame) { roundRectPath(ctx, vpX, vpY, vpW, vpH, 16 * u); ctx.clip(); }
+        fn();
+        ctx.restore();
+      }
+
+      if (opt.bg === 'transparent') {
+        if (!isFrame) ctx.clearRect(0, 0, W, H);
+        drawForeground();
+        return Promise.resolve();
+      }
+      if (opt.bg === 'light') {
+        fillArea(function () { ctx.fillStyle = '#f2f4f1'; ctx.fillRect(0, 0, W, H); });
+        drawForeground();
+        return Promise.resolve();
+      }
+      if (opt.bg === 'dark') {
+        fillArea(function () {
+          var g = ctx.createLinearGradient(0, 0, W, H);
+          g.addColorStop(0, '#14191b'); g.addColorStop(0.6, '#1a2224'); g.addColorStop(1, '#101517');
+          ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+          ctx.strokeStyle = 'rgba(255,255,255,0.04)'; ctx.lineWidth = 2 * u;
+          for (var r = 180 * u; r < W * 1.4; r += 110 * u) {
+            ctx.beginPath(); ctx.ellipse(W * 0.65, H * 0.42, r, r * 0.65, -0.35, 0, Math.PI * 2); ctx.stroke();
+          }
+        });
+        drawForeground();
+        return Promise.resolve();
+      }
+      if (opt.bg === 'photo' && opt.photoImg) {
+        fillArea(function () {
+          var im = opt.photoImg;
+          var iw = im.width, ih = im.height;
+          var boxW = isFrame ? vpW : W, boxH = isFrame ? vpH : H;
+          var sc = Math.max(boxW / iw, boxH / ih);
+          var dw = iw * sc, dh = ih * sc;
+          ctx.drawImage(im, (isFrame ? vpX : 0) + (boxW - dw) / 2, (isFrame ? vpY : 0) + (boxH - dh) / 2, dw, dh);
+        });
+        drawForeground();
+        return Promise.resolve();
+      }
+      // Real Map background (async non-blocking + cached!)
+      fillArea(function () { ctx.fillStyle = '#151a1c'; ctx.fillRect(0, 0, W, H); });
+      var tilePx = 256 * u;
+      var xMin = Math.floor((mCx - W / 2) / tilePx), xMax = Math.floor((mCx + W / 2) / tilePx);
+      var yMin = Math.floor((mCy - trkCy) / tilePx), yMax = Math.floor((mCy + (H - trkCy)) / tilePx);
+      var tasks = [];
+      for (var tx = xMin; tx <= xMax; tx++) {
+        for (var ty = yMin; ty <= yMax; ty++) {
+          var sub = bObj.sub ? bObj.sub[Math.abs(tx + ty) % bObj.sub.length] : '';
+          var url = bObj.url.replace('{s}', sub).replace('{x}', tx).replace('{y}', ty).replace('{z}', z);
+          if (bObj.tdt) url = url.replace('{tk}', encodeURIComponent(localStorage.getItem('tdt_tk') || ''));
+          (function (gx, gy, uStr) {
+            tasks.push(fetchTileImageAsync(uStr).then(function (im) {
+              if (im && seq === renderSeq) {
+                fillArea(function () {
+                  var dx = Math.floor(trkCx + gx * tilePx - mCx);
+                  var dy = Math.floor(trkCy + gy * tilePx - mCy);
+                  ctx.drawImage(im, dx, dy, Math.ceil(tilePx) + 1, Math.ceil(tilePx) + 1);
+                });
+              }
+            }));
+          })(tx, ty, url);
+        }
+      }
+      // Draw foreground immediately once so preview responds in 0ms, then refresh cleanly once tiles arrive
+      drawForeground();
+      return Promise.all(tasks).then(function () {
+        if (seq === renderSeq) drawForeground();
+      });
     }
 
-    function renderStudioUI() {
-      var h = '<h3>分享图工坊</h3>' +
-        '<div class="share-preview-box"><img id="sharePreviewImg" alt="分享图预览"></div>' +
-        '<div class="share-sec-lbl">背景风格</div>' +
-        '<div class="share-chips">' +
-        [['map', '真实地图'], ['dark', '战术暗黑'], ['light', '极简浅色'], ['transparent', '透明贴纸']].map(function (it) {
-          return '<button class="chip ' + (opt.bg === it[0] ? 'on' : '') + '" data-sbg="' + it[0] + '">' + it[1] + '</button>';
-        }).join('') + '</div>';
-      if (opt.bg === 'map') {
-        h += '<div class="share-sec-lbl">地图底图</div><div class="share-chips">' +
-          ['sat', 'road', 'topo', 'esri'].filter(function (k) { return BASE[k]; }).map(function (k) {
-            return '<button class="chip ' + (opt.mapSrc === k ? 'on' : '') + '" data-sms="' + k + '">' + BASE[k].name + '</button>';
-          }).join('') + '</div>';
-      }
-      if (opt.bg === 'transparent') {
-        h += '<div class="share-sec-lbl">贴纸配色</div><div class="share-chips">' +
-          [['white', '白色'], ['black', '深黑'], ['orange', '山脊橙']].map(function (it) {
-            return '<button class="chip ' + (opt.ink === it[0] ? 'on' : '') + '" data-sink="' + it[0] + '">' + it[1] + '</button>';
-          }).join('') + '</div>';
-      }
-      h += '<div class="share-sec-lbl">画幅与显示内容</div><div class="share-chips">' +
-        [['3:4', '3:4 海报'], ['1:1', '1:1 方图'], ['9:16', '9:16 竖屏']].map(function (it) {
-          return '<button class="chip ' + (opt.ratio === it[0] ? 'on' : '') + '" data-srat="' + it[0] + '">' + it[1] + '</button>';
-        }).join('') +
-        '<button class="chip ' + (opt.showTitle ? 'on' : '') + '" data-stog="showTitle">标题</button>' +
-        '<button class="chip ' + (opt.showStats ? 'on' : '') + '" data-stog="showStats">核心数据</button>' +
-        '<button class="chip ' + (opt.showEle ? 'on' : '') + '" data-stog="showEle">海拔曲线</button>' +
-        '<button class="chip ' + (opt.showBrand ? 'on' : '') + '" data-stog="showBrand">水印</button>' +
-        '</div>' +
-        '<button class="btn-wide" id="shareSend" style="margin-top:10px">分享到微信 / 抖音…</button>' +
-        '<button class="btn-ghost" id="shareSave">保存到相册</button>';
-      openSheet(h);
-      var body = $('sheetBody');
-      body.querySelectorAll('[data-sbg]').forEach(function (b) { b.onclick = function () { opt.bg = b.dataset.sbg; renderStudioUI(); }; });
-      body.querySelectorAll('[data-sms]').forEach(function (b) { b.onclick = function () { opt.mapSrc = b.dataset.sms; renderStudioUI(); }; });
-      body.querySelectorAll('[data-sink]').forEach(function (b) { b.onclick = function () { opt.ink = b.dataset.sink; renderStudioUI(); }; });
-      body.querySelectorAll('[data-srat]').forEach(function (b) { b.onclick = function () { opt.ratio = b.dataset.srat; renderStudioUI(); }; });
-      body.querySelectorAll('[data-stog]').forEach(function (b) { b.onclick = function () { opt[b.dataset.stog] = !opt[b.dataset.stog]; renderStudioUI(); }; });
-      $('shareSend').onclick = function () {
-        if (!lastB64) return;
-        var suf = opt.bg === 'transparent' ? '-贴纸-' : '-分享-';
-        if (NATIVE && N.shareImage) N.shareImage(safeName(t) + suf + stamp() + '.png', lastB64);
-        else toast('仅 App 内可用');
-      };
-      $('shareSave').onclick = function () {
-        if (!lastB64) return;
-        var suf = opt.bg === 'transparent' ? '-贴纸-' : '-分享-';
-        if (NATIVE && N.saveImage) N.saveImage(safeName(t) + suf + stamp() + '.png', lastB64);
-        else toast('仅 App 内可用');
-      };
-      renderCanvas();
+    function refreshPreview() {
+      var cv = $('shareLiveCv');
+      if (cv) renderToCanvas(cv, 0.5);
     }
-    renderStudioUI();
+
+    function exportHD(mode) {
+      toast('正在生成高清原图…');
+      var hd = document.createElement('canvas');
+      renderToCanvas(hd, 1.0).then(function () {
+        var b64 = hd.toDataURL('image/png').split(',')[1];
+        var suf = opt.bg === 'transparent' ? '-贴纸-' : '-海报-';
+        var fname = safeName(t) + suf + stamp() + '.png';
+        if (mode === 'share' && NATIVE && N.shareImage) N.shareImage(fname, b64);
+        else if (mode === 'save' && NATIVE && N.saveImage) N.saveImage(fname, b64);
+        else toast('仅 App 内可用');
+      });
+    }
+
+    function renderPanelHtml() {
+      if (opt.tab === 'tpl') {
+        return '<div class="share-sec-lbl">排版模板</div><div class="share-chips">' +
+          [['classic', '经典海报'], ['magazine', '杂志居中'], ['frame', '徕卡画框'], ['card', '悬浮卡片']].map(function (it) {
+            return '<button class="chip ' + (opt.tpl === it[0] ? 'on' : '') + '" data-stpl="' + it[0] + '">' + it[1] + '</button>';
+          }).join('') + '</div>' +
+          '<div class="share-sec-lbl">画幅比例</div><div class="share-chips">' +
+          [['3:4', '3:4 海报'], ['1:1', '1:1 方图'], ['9:16', '9:16 竖屏']].map(function (it) {
+            return '<button class="chip ' + (opt.ratio === it[0] ? 'on' : '') + '" data-srat="' + it[0] + '">' + it[1] + '</button>';
+          }).join('') + '</div>';
+      }
+      if (opt.tab === 'bg') {
+        var out = '<div class="share-sec-lbl">背景风格</div><div class="share-chips">' +
+          [['map', '真实地图'], ['dark', '战术暗黑'], ['light', '极简浅色'], ['transparent', '透明贴纸'], ['photo', '相册照片']].map(function (it) {
+            return '<button class="chip ' + (opt.bg === it[0] ? 'on' : '') + '" data-sbg="' + it[0] + '">' + it[1] + '</button>';
+          }).join('') + '</div>';
+        if (opt.bg === 'map') {
+          out += '<div class="share-sec-lbl">地图底图</div><div class="share-chips">' +
+            ['sat', 'road', 'topo', 'esri'].filter(function (k) { return BASE[k]; }).map(function (k) {
+              return '<button class="chip ' + (opt.mapSrc === k ? 'on' : '') + '" data-sms="' + k + '">' + BASE[k].name + '</button>';
+            }).join('') + '</div>';
+        } else if (opt.bg === 'photo') {
+          out += '<div class="share-sec-lbl">底图照片</div><div class="share-chips"><button class="chip on" id="sharePickPhoto">从相册选择风景照…</button></div>';
+        }
+        return out;
+      }
+      if (opt.tab === 'data') {
+        return '<div class="share-sec-lbl">页面元素</div><div class="share-chips">' +
+          [['showTitle', '轨迹标题'], ['showDate', '日期时间'], ['showEle', '海拔曲线'], ['showBrand', '山脊水印']].map(function (it) {
+            return '<button class="chip ' + (opt[it[0]] ? 'on' : '') + '" data-stog="' + it[0] + '">' + it[1] + '</button>';
+          }).join('') + '</div>' +
+          '<div class="share-sec-lbl">徒步数据（自由勾选）</div><div class="share-chips">' +
+          ALL_METRICS.map(function (m) {
+            return '<button class="chip ' + (opt.metrics[m.id] ? 'on' : '') + '" data-smet="' + m.id + '">' + m.label + '</button>';
+          }).join('') + '</div>';
+      }
+      return '<div class="share-sec-lbl">轨迹线样式</div><div class="share-chips">' +
+        [['green', '山脊绿'], ['orange', '活力橙'], ['blue', '冰川蓝'], ['white', '纯白'], ['ele', '海拔渐变']].map(function (it) {
+          return '<button class="chip ' + (opt.lineStyle === it[0] ? 'on' : '') + '" data-sln="' + it[0] + '">' + it[1] + '</button>';
+        }).join('') + '</div>' +
+        '<div class="share-sec-lbl">文字配色</div><div class="share-chips">' +
+        [['auto', '自动'], ['white', '纯白'], ['black', '深黑'], ['orange', '山脊橙']].map(function (it) {
+          return '<button class="chip ' + (opt.ink === it[0] ? 'on' : '') + '" data-sink="' + it[0] + '">' + it[1] + '</button>';
+        }).join('') + '</div>';
+    }
+
+    function bindPanel() {
+      var panel = $('sharePanel');
+      if (!panel) return;
+      panel.innerHTML = renderPanelHtml();
+      panel.querySelectorAll('[data-stpl]').forEach(function (b) { b.onclick = function () { opt.tpl = b.dataset.stpl; bindPanel(); refreshPreview(); }; });
+      panel.querySelectorAll('[data-srat]').forEach(function (b) { b.onclick = function () { opt.ratio = b.dataset.srat; bindPanel(); refreshPreview(); }; });
+      panel.querySelectorAll('[data-sbg]').forEach(function (b) {
+        b.onclick = function () {
+          opt.bg = b.dataset.sbg;
+          bindPanel();
+          if (opt.bg === 'photo' && !opt.photoImg && $('sharePhotoFile')) $('sharePhotoFile').click();
+          else refreshPreview();
+        };
+      });
+      panel.querySelectorAll('[data-sms]').forEach(function (b) { b.onclick = function () { opt.mapSrc = b.dataset.sms; bindPanel(); refreshPreview(); }; });
+      panel.querySelectorAll('[data-stog]').forEach(function (b) { b.onclick = function () { opt[b.dataset.stog] = !opt[b.dataset.stog]; bindPanel(); refreshPreview(); }; });
+      panel.querySelectorAll('[data-smet]').forEach(function (b) { b.onclick = function () { opt.metrics[b.dataset.smet] = !opt.metrics[b.dataset.smet]; bindPanel(); refreshPreview(); }; });
+      panel.querySelectorAll('[data-sln]').forEach(function (b) { b.onclick = function () { opt.lineStyle = b.dataset.sln; bindPanel(); refreshPreview(); }; });
+      panel.querySelectorAll('[data-sink]').forEach(function (b) { b.onclick = function () { opt.ink = b.dataset.sink; bindPanel(); refreshPreview(); }; });
+      if ($('sharePickPhoto')) $('sharePickPhoto').onclick = function () { if ($('sharePhotoFile')) $('sharePhotoFile').click(); };
+    }
+
+    var h = '<h3>分享图工坊</h3>' +
+      '<div class="share-preview-box"><canvas id="shareLiveCv"></canvas></div>' +
+      '<input type="file" id="sharePhotoFile" accept="image/*" style="display:none">' +
+      '<div class="share-tabs" id="shareTabs">' +
+        [['tpl', '模板'], ['bg', '背景'], ['data', '数据'], ['style', '样式']].map(function (it) {
+          return '<button class="' + (opt.tab === it[0] ? 'on' : '') + '" data-stab="' + it[0] + '">' + it[1] + '</button>';
+        }).join('') +
+      '</div>' +
+      '<div class="share-panel" id="sharePanel"></div>' +
+      '<div class="share-actions">' +
+        '<button class="btn-wide" id="shareSend">分享到微信 / 抖音…</button>' +
+        '<button class="btn-ghost" id="shareSave">保存相册</button>' +
+      '</div>';
+    openSheet(h);
+
+    if ($('sharePhotoFile')) {
+      $('sharePhotoFile').onchange = function (e) {
+        var f = e.target.files && e.target.files[0];
+        if (!f) return;
+        var fr = new FileReader();
+        fr.onload = function () {
+          var im = new Image();
+          im.onload = function () { opt.photoImg = im; opt.bg = 'photo'; bindPanel(); refreshPreview(); };
+          im.src = fr.result;
+        };
+        fr.readAsDataURL(f);
+      };
+    }
+    $('shareTabs').querySelectorAll('[data-stab]').forEach(function (b) {
+      b.onclick = function () {
+        opt.tab = b.dataset.stab;
+        $('shareTabs').querySelectorAll('[data-stab]').forEach(function (x) { x.classList.toggle('on', x.dataset.stab === opt.tab); });
+        bindPanel();
+      };
+    });
+    $('shareSend').onclick = function () { exportHD('share'); };
+    $('shareSave').onclick = function () { exportHD('save'); };
+    bindPanel();
+    refreshPreview();
   }
 
   function stamp() {
@@ -4550,15 +4869,12 @@
     h += '<button class="btn-ghost" id="tdVis">' + (visNow ? '在地图上隐藏' : '在地图上显示') + '</button>' +
       '<button class="btn-wide" id="tdNav">沿这条轨迹导航</button>' +
       '<button class="btn-ghost" id="tdOffline">下载沿线离线地图</button>' +
-      '<button class="btn-ghost" id="tdShare">分享图工坊（含透明贴纸）</button>' +
-      '<button class="btn-ghost" id="tdTrackback">原路返航（反向偏航导航）</button>' +
-      '<button class="btn-ghost" id="tdReverse">反转轨迹方向（反穿）</button>' +
-      '<div class="toggle-row" id="tdSimplify"><div class="grow"><b>轨迹抽稀平滑</b><small>' +
-        (t.simplified ? ('已开启 · ' + (t.origPoints ? t.origPoints.length + ' → ' : '') + t.points.length + ' 点（关闭可无损还原）')
-                      : '剔除 GPS 抖动毛刺，随时可撤回') +
-      '</small></div><span class="toggle-pill ' + (t.simplified ? 'on' : '') + '"></span></div>' +
+      '<button class="btn-ghost" id="tdShare">分享图工坊</button>' +
+      '<button class="btn-ghost" id="tdTrackback">原路返航</button>' +
+      '<button class="btn-ghost" id="tdReverse">反转轨迹方向</button>' +
+      '<div class="toggle-row toggle-center" id="tdSimplify"><b>轨迹平滑</b><span class="toggle-pill ' + (t.simplified ? 'on' : '') + '"></span></div>' +
       '<button class="btn-ghost" id="tdView">在地图上查看</button>' +
-      '<button class="btn-ghost" id="tdTrim">裁剪轨迹（截取某段里程）</button>' +
+      '<button class="btn-ghost" id="tdTrim">裁剪轨迹</button>' +
       '<button class="btn-ghost" id="tdCut">删除中间一段</button>' +
       '<button class="btn-ghost" id="tdPlay">回放</button>' +
       '<button class="btn-ghost" id="tdRank">同路线排行</button>' +

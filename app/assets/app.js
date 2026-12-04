@@ -1754,7 +1754,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 9.7.1</div>';
+    h += '<div class="aboutLine">山脊 · 版本 9.7.2</div>';
 
     openSheet(h, true);
     S.inDetail = null;
@@ -4485,8 +4485,7 @@
       return '<div class="st"><b>' + value + '</b><small>' + label + (unit ? ' ' + unit : '') + '</small></div>';
     }
 
-    var h = '<div class="backRow" id="tdBack">‹ <b>轨迹列表</b></div>' +
-      '<h3 style="display:flex;align-items:center;gap:8px">' +
+    var h = '<h3 style="display:flex;align-items:center;gap:8px">' +
       '<span class="colorDot" style="margin:0;background:' + color + '"></span>' +
       '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
       Geo.esc(t.name) + '</span></h3>';
@@ -4558,7 +4557,7 @@
         (t.simplified ? ('已开启 · ' + (t.origPoints ? t.origPoints.length + ' → ' : '') + t.points.length + ' 点（关闭可无损还原）')
                       : '剔除 GPS 抖动毛刺，随时可撤回') +
       '</small></div><span class="toggle-pill ' + (t.simplified ? 'on' : '') + '"></span></div>' +
-      '<button class="btn-wide" id="tdView">在地图上查看</button>' +
+      '<button class="btn-ghost" id="tdView">在地图上查看</button>' +
       '<button class="btn-ghost" id="tdTrim">裁剪轨迹（截取某段里程）</button>' +
       '<button class="btn-ghost" id="tdCut">删除中间一段</button>' +
       '<button class="btn-ghost" id="tdPlay">回放</button>' +
@@ -4580,8 +4579,8 @@
       }
       if (xs.length < 2) return;
       var cv = $('eleChart');
-      drawChart(cv, xs, ys, { color: color, fill1: 'rgba(78,161,255,.35)', fill2: 'rgba(78,161,255,0)' });
-      cv._xs = xs; cv._ys = ys; cv._pts = epts; cv._kind = 'ele';
+      cv._xs = xs; cv._ys = ys; cv._pts = epts; cv._kind = 'ele'; cv._hoverIdx = null;
+      drawChart(cv, xs, ys, { kind: 'ele', color: color, fill1: 'rgba(78,161,255,.35)', fill2: 'rgba(78,161,255,0)' });
       bindChart(cv);
       $('chartTitle').textContent = '海拔剖面';
       $('chartVal').textContent = st.hi != null ? Math.round(st.lo) + '–' + Math.round(st.hi) + ' 米' : '';
@@ -4612,6 +4611,7 @@
       }
       if (xs.length < 2) { toast('配速数据不足'); return; }
       var cv = $('eleChart');
+      cv._kind = 'pace'; cv._hoverIdx = null;
       drawChart(cv, xs, ys, { color: '#ff9f2e', fill1: 'rgba(255,159,46,.30)', fill2: 'rgba(255,159,46,0)' });
       cv._xs = xs; cv._ys = ys; cv._pts = epts; cv._kind = 'pace';
       bindChart(cv);
@@ -4638,6 +4638,7 @@
       }
       if (xs.length < 2) { toast('没有心率数据'); return; }
       var cv = $('eleChart');
+      cv._kind = 'hr'; cv._hoverIdx = null;
       drawChart(cv, xs, ys, { color: '#ff4d4f', fill1: 'rgba(255,77,79,.30)', fill2: 'rgba(255,77,79,0)' });
       cv._xs = xs; cv._ys = ys; cv._pts = epts; cv._kind = 'hr';
       bindChart(cv);

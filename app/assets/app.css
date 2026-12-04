@@ -3764,3 +3764,246 @@ body.light .cel-preview-wrap { background: #f3f5f4; }
 .cel-hero b { font-size: 40px; font-weight: 800; color: var(--txt); letter-spacing: -0.02em; }
 .cel-hero span { font-size: 13px; color: var(--dim); margin-left: 5px; }
 .cel-stats { margin-bottom: 14px !important; }
+
+
+/* =========================================================
+   山脊 v9.7.2 — 全站 UI 精修 & 三主题浅色模式系统重构
+   ========================================================= */
+
+/* 1. 图表框舒适内边距（彻底解决文字碰框） */
+.chartBox {
+  padding: 12px 14px 10px !important;
+  border-radius: 16px !important;
+}
+.chartBox .chartHead {
+  margin-bottom: 8px !important;
+  padding: 0 !important;
+}
+
+/* 2. .toggle-row 标题与副标题严格上下分行 */
+.toggle-row .grow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.toggle-row .grow b {
+  display: block !important;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--txt);
+  line-height: 1.3;
+}
+.toggle-row .grow small {
+  display: block !important;
+  font-size: 12px;
+  color: var(--dim);
+  line-height: 1.4;
+}
+
+/* 3. 主按钮去掉多余霓虹绿光，保持沉稳户外质感 */
+.btn-wide {
+  box-shadow: none !important;
+}
+
+/* 4. 详情页固定吸顶页头在所有主题下保持不透明底，防止滚动文字从 × 底下穿透 */
+#sheet.page .sheet-body > h3:first-child {
+  background: var(--panel, #171b1d) !important;
+}
+body.style-forest #sheet.page .sheet-body > h3:first-child {
+  background: rgba(15, 29, 22, 0.94) !important;
+}
+body.style-tactical #sheet.page .sheet-body > h3:first-child {
+  background: rgba(19, 22, 24, 0.94) !important;
+}
+
+/* =========================================================
+   三主题浅色模式统一高质感重调 (RIDGE / 深森林绿 / FIELD OPS)
+   ========================================================= */
+body.light {
+  --bg: #f3f4f1;
+  --panel: #f3f4f1;
+  --panel-2: #ffffff;
+  --txt: #181d1f;
+  --dim: #5d666a;
+  --glass: rgba(255, 255, 255, 0.94);
+  --glass-bg: rgba(255, 255, 255, 0.94);
+  --glass-strong-bg: rgba(255, 255, 255, 0.97);
+  --glass-border: rgba(20, 28, 32, 0.11);
+  --glass-hairline: rgba(20, 28, 32, 0.09);
+  --cta-bg: #48583c;
+  --cta-text: #ffffff;
+  --accent: #48583c;
+}
+body.light.style-forest {
+  --bg: #f1f5f2;
+  --panel: #f1f5f2;
+  --cta-bg: #234d38;
+  --cta-text: #ffffff;
+  --accent: #234d38;
+}
+body.light.style-tactical {
+  --bg: #f4f3ef;
+  --panel: #f4f3ef;
+  --cta-bg: #2b3135;
+  --cta-text: #ffffff;
+  --accent: #9a621c;
+}
+
+/* 浅色模式全屏页底色与吸顶页头 */
+body.light #sheet,
+body.light #sheet.page {
+  background-color: var(--bg) !important;
+  color: var(--txt) !important;
+}
+body.light #sheet.page .sheet-body > h3:first-child,
+body.light #sheet.page .sheet-body > .wx-head:first-child {
+  background: rgba(243, 244, 241, 0.96) !important;
+  color: var(--txt) !important;
+  border-bottom-color: var(--glass-hairline) !important;
+}
+body.light.style-forest #sheet.page .sheet-body > h3:first-child,
+body.light.style-forest #sheet.page .sheet-body > .wx-head:first-child {
+  background: rgba(241, 245, 242, 0.96) !important;
+}
+body.light.style-tactical #sheet.page .sheet-body > h3:first-child,
+body.light.style-tactical #sheet.page .sheet-body > .wx-head:first-child {
+  background: rgba(244, 243, 239, 0.96) !important;
+}
+
+/* 浅色模式所有卡片/列表行/搜索框/统计格统一纯净白实底 + 细腻边框 */
+body.light .row,
+body.light .toolCard,
+body.light .overview > div,
+body.light .searchBox,
+body.light .searchBox input,
+body.light .dlg-input,
+body.light .fin-input,
+body.light .provRow,
+body.light .tb-fold,
+body.light .st,
+body.light .wx-hero,
+body.light .wx-sun,
+body.light .wx-cell,
+body.light .wx-hr-item,
+body.light .chartBox,
+body.light .om-summary,
+body.light .dl-zbox,
+body.light .toggle-row,
+body.light .btn-ghost,
+body.light .fin-card {
+  background: #ffffff !important;
+  color: var(--txt) !important;
+  border-color: rgba(20, 28, 32, 0.10) !important;
+  box-shadow: 0 1px 3px rgba(20, 28, 32, 0.04) !important;
+}
+body.light .searchBox input { border: none !important; box-shadow: none !important; }
+body.light .row small,
+body.light .toolCard small,
+body.light .overview > div small,
+body.light .st small,
+body.light .aboutLine,
+body.light .grpHead,
+body.light .section {
+  color: var(--dim) !important;
+}
+body.light .row .act {
+  background: #f1f3f2 !important;
+  color: var(--txt) !important;
+  border: 1px solid rgba(20, 28, 32, 0.08) !important;
+}
+
+/* 浅色模式分段容器 & 选中态高对比（彻底消除浅灰底白字！） */
+body.light .dataTabs,
+body.light .seg {
+  background: #e8ebe9 !important;
+  border: 1px solid rgba(20, 28, 32, 0.08) !important;
+}
+body.light .dataTabs button,
+body.light .seg button {
+  color: #465054 !important;
+  background: transparent !important;
+}
+body.light .dataTabs button.on {
+  background: #ffffff !important;
+  color: var(--txt) !important;
+  box-shadow: 0 1px 4px rgba(20, 28, 32, 0.10) !important;
+}
+body.light .chip,
+body.light .segBtn,
+body.light .provBtn {
+  background: #ffffff !important;
+  color: #364044 !important;
+  border: 1px solid rgba(20, 28, 32, 0.12) !important;
+}
+body.light .chip.on,
+body.light .segBtn.on,
+body.light .provBtn.on,
+body.light .seg button.on,
+body.light .cb-pills button.on {
+  background: var(--cta-bg) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+}
+body.light .btn-wide,
+body.light .fin-btn-primary {
+  background: var(--cta-bg) !important;
+  color: #ffffff !important;
+}
+body.light .btn-ghost.danger {
+  color: #d9382e !important;
+  border-color: rgba(217, 56, 46, 0.28) !important;
+}
+
+/* 浅色模式底部导航栏、顶栏、浮层控件清爽白底 */
+body.light #bottomNav {
+  background: rgba(255, 255, 255, 0.96) !important;
+  border: 1px solid rgba(20, 28, 32, 0.10) !important;
+  box-shadow: 0 6px 20px rgba(20, 28, 32, 0.10) !important;
+}
+body.light #bottomNav .nav-item {
+  color: #5a6468 !important;
+}
+body.light #bottomNav .nav-item.active {
+  background: #eef1ee !important;
+  color: var(--txt) !important;
+}
+body.light .sheet-close {
+  background: #ffffff !important;
+  color: var(--txt) !important;
+  border: 1px solid rgba(20, 28, 32, 0.12) !important;
+}
+body.light .dl-zbtn,
+body.light .cel-logo {
+  background: #f1f3f2 !important;
+  color: var(--txt) !important;
+  border-color: rgba(20, 28, 32, 0.12) !important;
+}
+body.light .cb-pills button {
+  background: #f1f3f2 !important;
+  color: #364044 !important;
+}
+body.light .sp .bar {
+  background: rgba(20, 28, 32, 0.08) !important;
+}
+body.light .om-badge {
+  background: rgba(72, 88, 60, 0.12) !important;
+  color: var(--cta-bg) !important;
+}
+body.light .kind-tag {
+  background: rgba(154, 98, 28, 0.14) !important;
+  color: #8a5414 !important;
+}
+
+/* 补强森林绿与 FIELD OPS 浅色模式列表行与搜索框纯白实底 */
+body.light.style-forest .row,
+body.light.style-tactical .row,
+body.light.style-ridge .row,
+body.light .searchBox,
+body.light .searchInp,
+body.light input[type="search"],
+body.light .sig-summary {
+  background: #ffffff !important;
+  border-color: rgba(20, 28, 32, 0.10) !important;
+}

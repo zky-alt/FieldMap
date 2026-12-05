@@ -1776,6 +1776,37 @@ public class MainActivity extends Activity implements GpsService.Listener {
             try { return getSharedPreferences("ridge_prefs", MODE_PRIVATE).getBoolean("lock_card_on", true); } catch (Throwable ignored) {}
             return true;
         }
+        @JavascriptInterface public void openAppPermissions() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        Intent mi = new Intent("miui.intent.action.APP_PERM_EDITOR");
+                        mi.setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity");
+                        mi.putExtra("extra_pkgname", getPackageName());
+                        mi.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(mi);
+                        return;
+                    } catch (Throwable ignored) {}
+                    try {
+                        Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                        i.setData(android.net.Uri.parse("package:" + getPackageName()));
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(i);
+                    } catch (Throwable ignored) {}
+                }
+            });
+        }
+        @JavascriptInterface public void previewLockCard() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        Intent li = new Intent(MainActivity.this, LockScreenActivity.class);
+                        li.putExtra("preview", true);
+                        startActivity(li);
+                    } catch (Throwable ignored) {}
+                }
+            });
+        }
         @JavascriptInterface public int getSatCount() {
             return satCount;
         }

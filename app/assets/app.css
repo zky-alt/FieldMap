@@ -6195,3 +6195,364 @@ body.light .rp-chips-row .rp-alt-chip {
   border-color: var(--accent, #70A77B) !important;
   box-shadow: 0 0 0 1px var(--accent, #70A77B) !important;
 }
+
+
+/* ============================================================================
+   v9.9.2: Zero-Artifact Map Rotation + Compact RecPanel + Collapsed Mini Strip
+   ============================================================================ */
+
+/* 1. Oversized centered square #map (120vmax x 120vmax) — zero black corners at any angle, 1:1 sharp */
+#map {
+  position: fixed !important;
+  left: 50% !important;
+  top: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 120vmax !important;
+  height: 120vmax !important;
+  margin-left: -60vmax !important;
+  margin-top: -60vmax !important;
+  transform-origin: center center !important;
+  transition: transform 0.22s linear;
+  will-change: transform;
+}
+#map.map-rotating {
+  transition: none !important;
+}
+
+/* External horizontal scale bar host (never rotates with #map) */
+#scaleHost {
+  position: fixed;
+  top: calc(var(--safeT) + 78px);
+  left: var(--scale-left, 196px);
+  z-index: 590;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  transition: opacity 0.2s ease;
+}
+@media (max-width: 390px) {
+  #scaleHost {
+    top: calc(var(--safeT) + 72px);
+    left: var(--scale-left, 184px);
+  }
+}
+body.full-map #scaleHost { opacity: 0 !important; }
+#scaleHost .leaflet-control-scale {
+  position: static !important;
+  margin: 0 !important;
+  float: none !important;
+}
+#compassBox.rot-on {
+  border-color: var(--accent, #70A77B) !important;
+  box-shadow: 0 0 0 1px var(--accent, #70A77B) !important;
+}
+
+/* 2. Sync .rp-dot color across ALL 4 themes (override legacy body.style-tactical .rp-dot) */
+body .rec-panel .rp-dot,
+body.style-tactical .rec-panel .rp-dot,
+body.style-forest .rec-panel .rp-dot,
+body.style-ridge .rec-panel .rp-dot,
+body.style-light .rec-panel .rp-dot {
+  background: #70A77B !important;
+  box-shadow: 0 0 6px rgba(112, 167, 123, 0.5) !important;
+}
+body.rec-paused .rec-panel .rp-dot,
+body.rec-paused.style-tactical .rec-panel .rp-dot,
+body.rec-paused.style-forest .rec-panel .rp-dot,
+body.rec-paused.style-ridge .rec-panel .rp-dot,
+body.rec-paused.style-light .rec-panel .rp-dot,
+body .rec-panel.is-paused .rp-dot {
+  background: #D4B66C !important;
+  box-shadow: 0 0 6px rgba(212, 182, 108, 0.5) !important;
+}
+
+/* 3. Compact Expanded Recording Panel (~280px instead of ~405px, zero text clipping) */
+.rec-panel {
+  padding: 6px 12px calc(10px + var(--safeB)) !important;
+}
+.rp-grab-row {
+  padding: 1px 0 4px !important;
+}
+.rp-head {
+  min-height: 28px !important;
+  margin-bottom: 3px !important;
+}
+.rp-mine-btn, .rp-fold-btn {
+  height: 26px !important;
+  font-size: 11.5px !important;
+  padding: 0 9px !important;
+}
+.rp-fold-btn {
+  width: 28px !important;
+  padding: 0 !important;
+}
+.rp-chips-row {
+  margin-bottom: 4px !important;
+  gap: 6px !important;
+}
+.rp-chips-row .rp-alt-chip,
+.rp-chips-row .rp-hr-chip {
+  height: 21px !important;
+  font-size: 11px !important;
+  padding: 0 8px !important;
+}
+
+/* Compact Page 0 (Elevation chart) */
+.rp-chart-wrap {
+  min-height: 118px !important;
+  padding: 7px 10px 8px !important;
+}
+.rp-chart-head {
+  margin-bottom: 4px !important;
+  font-size: 11px !important;
+}
+.rp-ele-canvas {
+  min-height: 82px !important;
+  height: 82px !important;
+}
+
+/* Compact Page 1 (5-metric overview) */
+.rp-metrics.rp-metrics-5 {
+  padding: 2px 0 !important;
+  gap: 4px !important;
+}
+.rp-metrics-5 .rp-side-col {
+  gap: 6px !important;
+}
+.rp-metrics-5 .rp-side-col .rp-stat {
+  gap: 1px !important;
+  padding: 2px 1px !important;
+}
+.rp-metrics-5 .rp-side-col .rp-stat b {
+  font-size: 15.5px !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+}
+.rp-metrics-5 .rp-side-col .rp-stat small {
+  font-size: 10.5px !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+}
+.rp-metrics-5 .rp-stat.hero b {
+  font-size: 32px !important;
+  line-height: 1.05 !important;
+  white-space: nowrap !important;
+}
+.rp-metrics-5 .rp-stat.hero small {
+  font-size: 11px !important;
+  margin-top: 2px !important;
+  white-space: nowrap !important;
+}
+
+/* Compact Page 2 (3x3 9-slot grid — shrinks pager ceiling from ~210px to ~146px) */
+.rp-p2-head {
+  margin-bottom: 3px !important;
+  min-height: 22px !important;
+}
+.rp-p2-cfg {
+  height: 22px !important;
+  padding: 0 8px !important;
+  font-size: 11px !important;
+  gap: 4px !important;
+}
+.rp-pro-grid-9 .rp-pro-cell {
+  padding: 5px 3px !important;
+  min-height: 38px !important;
+  gap: 1px !important;
+}
+.rp-pro-grid-9 .rp-pro-cell b {
+  font-size: 13px !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  max-width: 100% !important;
+}
+.rp-pro-grid-9 .rp-pro-cell small {
+  font-size: 9.5px !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  max-width: 100% !important;
+}
+
+/* Compact Dots & 4-Button Action Bar */
+.rp-dots {
+  margin: 5px 0 4px !important;
+  padding: 0 !important;
+}
+.rp-actions {
+  padding-top: 8px !important;
+  margin-top: 2px !important;
+  gap: 6px !important;
+}
+.rp-act {
+  gap: 4px !important;
+}
+.rp-ico {
+  width: 44px !important;
+  height: 44px !important;
+}
+.rp-ico.hold,
+.rp-act.hold-pause .rp-ico,
+.rp-act.hold-pause .rp-ico.hold,
+body.style-tactical .rp-act.hold-pause .rp-ico,
+body.style-tactical .rp-act.hold-pause .rp-ico.hold {
+  width: 46px !important;
+  height: 46px !important;
+}
+.rp-act em {
+  font-size: 11px !important;
+  white-space: nowrap !important;
+}
+
+/* 4. Ultra-Slim Collapsed Mode (~135px total — 85% of screen free for map!) */
+.rp-mini-strip {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 4px 6px;
+  gap: 4px;
+}
+.rec-panel.collapsed .rp-mini-strip {
+  display: flex !important;
+}
+.rec-panel.collapsed .rp-pager,
+.rec-panel.collapsed .rp-dots,
+.rec-panel.collapsed .rp-chips-row,
+.rec-panel.collapsed .rp-actions {
+  display: none !important;
+}
+.rp-ms-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 1px;
+}
+.rp-ms-item b {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--txt);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.rp-ms-item:first-child b {
+  color: var(--accent, #70A77B);
+}
+.rec-panel.is-paused .rp-ms-item:first-child b {
+  color: #D4B66C;
+}
+.rp-ms-item small {
+  font-size: 10px;
+  color: var(--dim);
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.rp-ms-sep {
+  width: 1px;
+  height: 22px;
+  background: var(--glass-hairline, rgba(255,255,255,0.1));
+  flex-shrink: 0;
+}
+.rec-panel.collapsed .rp-mini-bar {
+  margin-top: 2px !important;
+  padding-top: 6px !important;
+  border-top: 1px solid var(--glass-hairline, rgba(255,255,255,0.09)) !important;
+}
+.rec-panel.collapsed .rp-mini-pill {
+  height: 36px !important;
+  font-size: 12.5px !important;
+}
+
+/* 5. Settings Lock-Card Action Pills */
+.st-lock-acts {
+  display: flex;
+  gap: 8px;
+  padding: 0 2px 10px;
+}
+.st-lock-btn {
+  flex: 1;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-hairline, rgba(255,255,255,0.12));
+  background: rgba(255,255,255,0.06);
+  color: var(--txt);
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+}
+body.light .st-lock-btn {
+  background: rgba(15,23,42,0.05);
+  border-color: rgba(15,23,42,0.12);
+}
+.st-lock-btn.accent {
+  border-color: rgba(112,167,123,0.45);
+  color: #70A77B;
+  background: rgba(112,167,123,0.12);
+}
+
+/* v9.9.2b: Lock .rp-pager ceiling to ~144px so expanded #recPanel is crisp ~295px (~32%) */
+.rp-chips-row {
+  padding: 0 2px 2px !important;
+  margin-bottom: 2px !important;
+}
+.rp-pager {
+  align-items: center !important;
+}
+.rp-page {
+  justify-content: center !important;
+  padding: 0 2px !important;
+}
+.rp-chart-wrap {
+  flex: none !important;
+  min-height: 0 !important;
+  height: 124px !important;
+  padding: 6px 10px 7px !important;
+}
+.rp-ele-canvas {
+  flex: none !important;
+  min-height: 0 !important;
+  height: 86px !important;
+}
+.rp-metrics.rp-metrics-5 {
+  min-height: 0 !important;
+  padding: 2px 0 !important;
+}
+.rp-p2-head {
+  margin-bottom: 3px !important;
+  min-height: 22px !important;
+}
+.rp-pro-grid-9 {
+  gap: 1px !important;
+}
+.rp-pro-grid-9 .rp-pro-cell {
+  padding: 4px 3px !important;
+  min-height: 36px !important;
+}
+.rp-actions {
+  padding-top: 7px !important;
+  margin-top: 1px !important;
+}
+.rp-ico {
+  width: 42px !important;
+  height: 42px !important;
+}
+.rp-ico.hold,
+.rp-act.hold-pause .rp-ico,
+.rp-act.hold-pause .rp-ico.hold,
+body.style-tactical .rp-act.hold-pause .rp-ico,
+body.style-tactical .rp-act.hold-pause .rp-ico.hold {
+  width: 44px !important;
+  height: 44px !important;
+}

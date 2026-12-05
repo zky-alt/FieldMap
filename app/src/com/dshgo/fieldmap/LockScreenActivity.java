@@ -3,6 +3,8 @@ package com.dshgo.fieldmap;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -20,6 +22,7 @@ import android.widget.TextView;
 public class LockScreenActivity extends Activity {
 
     private Handler handler;
+    private boolean isPreview = false;
     private ImageView cardImg;
     private TextView tvStatus;
     private TextView btnPause;
@@ -45,6 +48,7 @@ public class LockScreenActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        isPreview = getIntent() != null && getIntent().getBooleanExtra("preview", false);
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true);
             setTurnScreenOn(false);
@@ -169,9 +173,46 @@ public class LockScreenActivity extends Activity {
         return tv;
     }
 
+    private Bitmap renderPreviewBitmap() {
+        int W = 640, H = 220;
+        Bitmap bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(Color.parseColor("#161C19"));
+        c.drawRoundRect(0, 0, W, H, 20, 20, p);
+        p.setColor(Color.parseColor("#70A77B"));
+        p.setTextSize(22f);
+        p.setFakeBoldText(true);
+        c.drawText("山脊 · 锁屏卡片预览", 28, 44, p);
+        p.setColor(Color.parseColor("#EEF2F0"));
+        p.setTextSize(62f);
+        c.drawText("6.84", 28, 128, p);
+        p.setColor(Color.argb(170, 238, 242, 240));
+        p.setTextSize(22f);
+        p.setFakeBoldText(false);
+        c.drawText("公里", 168, 126, p);
+        c.drawText("用时 01:42:18   ·   爬升 +486m", 28, 178, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setColor(Color.parseColor("#D4B66C"));
+        p.setStrokeWidth(5f);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        c.drawLine(430, 165, 472, 130, p);
+        c.drawLine(472, 130, 514, 142, p);
+        c.drawLine(514, 142, 560, 82, p);
+        c.drawLine(560, 82, 606, 62, p);
+        return bmp;
+    }
+
     private void refreshCard() {
         GpsService gs = GpsService.cur;
         if (gs == null || !gs.recording) {
+            if (isPreview) {
+                tvStatus.setText("预览模式");
+                tvStatus.setTextColor(Color.parseColor("#70A77B"));
+                btnPause.setText("暂停");
+                cardImg.setImageBitmap(renderPreviewBitmap());
+                return;
+            }
             finish();
             return;
         }

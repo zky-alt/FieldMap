@@ -66,18 +66,32 @@ public class GpsService extends Service implements LocationListener, SensorEvent
         try {
             screenOnRx = new BroadcastReceiver() {
                 @Override public void onReceive(Context ctx, Intent intent) {
-                    if (!recording) return;
+                    if (!recording || intent == null) return;
                     boolean enabled = getSharedPreferences("ridge_prefs", MODE_PRIVATE).getBoolean("lock_card_on", true);
                     if (!enabled) return;
-                    KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-                    if (km != null && km.isKeyguardLocked()) {
+                    String act = intent.getAction();
+                    boolean shouldShow = false;
+                    if (Intent.ACTION_SCREEN_OFF.equals(act)) {
+                        shouldShow = true;
+                    } else if (Intent.ACTION_SCREEN_ON.equals(act)) {
+                        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+                        shouldShow = (km != null && km.isKeyguardLocked());
+                    }
+                    if (shouldShow) {
                         Intent li = new Intent(ctx, LockScreenActivity.class);
-                        li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                        li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
                         try { startActivity(li); } catch (Throwable ignored) {}
                     }
                 }
             };
-            registerReceiver(screenOnRx, new IntentFilter(Intent.ACTION_SCREEN_ON));
+            IntentFilter flt = new IntentFilter();
+            flt.addAction(Intent.ACTION_SCREEN_OFF);
+            flt.addAction(Intent.ACTION_SCREEN_ON);
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(screenOnRx, flt, Context.RECEIVER_EXPORTED);
+            } else {
+                registerReceiver(screenOnRx, flt);
+            }
         } catch (Throwable ignored) {}
         if (sm != null) pressureSensor = sm.getDefaultSensor(Sensor.TYPE_PRESSURE);
     }

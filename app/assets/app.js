@@ -75,7 +75,11 @@
       zoomControl: false, attributionControl: false, preferCanvas: true,
       maxZoom: 19, minZoom: 3, zoomSnap: 0.5, inertia: true
     }).setView([35.0, 105.0], 4);
-    L.control.scale({ position: 'bottomleft', imperial: false, maxWidth: 96 }).addTo(S.map);
+    var _scCtrl = L.control.scale({ position: 'bottomleft', imperial: false, maxWidth: 96 }).addTo(S.map);
+    try {
+      var _sh = $('scaleHost');
+      if (_sh && _scCtrl && _scCtrl._container) _sh.appendChild(_scCtrl._container);
+    } catch (e) {}
     var savedBase = 'sat';
     try {
       var sb = localStorage.getItem('last_base_src');
@@ -1093,6 +1097,10 @@
     var slR = slotVals[S_RP_SLOT_R] || slotVals.time;
     var slR2 = slotVals[S_RP_SLOT_R2] || slotVals.spd;
     if ($('rpDist')) $('rpDist').textContent = kmTxt;
+    if ($('rpMiniDist')) $('rpMiniDist').textContent = kmTxt;
+    if ($('rpMiniTime')) $('rpMiniTime').textContent = slotVals.time ? slotVals.time.val : '00:00:00';
+    if ($('rpMiniPace')) $('rpMiniPace').textContent = slL ? slL.val : "--'--''";
+    if ($('rpMiniPaceLbl')) $('rpMiniPaceLbl').textContent = slL ? slL.lbl.replace(/\(.*?\)/g, '') : '平均配速';
     if ($('rpGain')) $('rpGain').textContent = slL.val;
     if ($('rpSlotLLbl')) $('rpSlotLLbl').textContent = slL.lbl.replace(/\(.*?\)/g, '') + ' ▾';
     if ($('rpSlotL2Val')) $('rpSlotL2Val').textContent = slL2.val;
@@ -1969,7 +1977,8 @@
     h += '<div class="row" id="stWarnHrMax"><div class="grow"><b>设置心率提醒上限</b><small>建议按个人最大心率的 85%–90% 设定</small></div><span class="chev">' + wHrMax + ' bpm ›</span></div>';
     var lockCardOn = (NATIVE && typeof N.isLockCardEnabled === 'function') ? !!N.isLockCardEnabled() : (localStorage.getItem('lock_card_on') !== '0');
     h += '<div class="section">记录与播报</div>';
-    h += '<div class="row" id="stLockCard"><div class="grow"><b>锁屏户外大卡片</b><small>记录时亮屏自动展示大字数据与路线简图（需开系统「锁屏显示」权限）</small></div><span class="chev">' + (lockCardOn ? '已开启' : '已关闭') + '</span></div>';
+    h += '<div class="row" id="stLockCard"><div class="grow"><b>锁屏户外大卡片</b><small>小米需开「锁屏显示」与「后台弹出界面」权限</small></div><span class="chev">' + (lockCardOn ? '已开启' : '已关闭') + '</span></div>';
+    h += '<div class="st-lock-acts"><button type="button" class="st-lock-btn accent" id="stLockPermBtn">去开系统权限</button><button type="button" class="st-lock-btn" id="stLockPrevBtn">立即预览卡片</button></div>';
     h += '<div class="row" id="stVoice"><div class="grow"><b>' +
       (S.voice ? '语音播报已开启' : '语音播报已关闭') + '</b><small>转弯提示、每公里里程与心率预警</small></div>' +
       '<span class="chev">' + (S.voice ? '开' : '关') + '</span></div>';
@@ -1978,7 +1987,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 9.7.10</div>';
+    h += '<div class="aboutLine">山脊 · 版本 9.9.2</div>';
 
     openSheet(h, true);
     S.inDetail = null;
@@ -2123,6 +2132,14 @@
       if (NATIVE && typeof N.setLockCardEnabled === 'function') N.setLockCardEnabled(nxt);
       toast(nxt ? '已开启锁屏户外大卡片' : '已关闭锁屏户外大卡片');
       renderSettings();
+    });
+    on('stLockPermBtn', function () {
+      if (NATIVE && typeof N.openAppPermissions === 'function') N.openAppPermissions();
+      else toast('请在手机系统设置 → 应用管理 → 山脊 → 权限管理中开启');
+    });
+    on('stLockPrevBtn', function () {
+      if (NATIVE && typeof N.previewLockCard === 'function') N.previewLockCard();
+      else toast('请在安卓 App 内预览锁屏运动卡片');
     });
     on('stVoice', function () {
       S.voice = !S.voice;
@@ -10844,59 +10861,171 @@
   if ($('rpCockpitBtn')) $('rpCockpitBtn').onclick = function (e) { e.stopPropagation(); openCockpit(); };
 
 
-  /* ---------- v9.9.1: 地图旋转（点指北针切换：正北朝上 ↔ 随朝向旋转） ---------- */
-  var S_MAP_ROTATE = false;
-  var _mapRotUnwrapped = 0;
+  /* ---------- v9.9.2: 零黑角地图旋转 + 反旋转跟手拖拽 + 正北模式双指自由拧转 ---------- */
+  var S_MAP_ROTATE = false;      // 随手机朝向自动旋转
+  var _mapRotUnwrapped = 0;      // 当前地图 CSS 旋转角度（度，连续展开防 360° 跳变）
   var _mapRotHasDeg = false;
 
-  function applyMapRotation(deg) {
+  function normAngle360(a) { return ((a % 360) + 360) % 360; }
+  function isPrecisionMode() {
+    return (typeof DRAW_ROUTE !== 'undefined' && DRAW_ROUTE.on) || !!S.measure || (typeof ROUTE !== 'undefined' && ROUTE.on);
+  }
+
+  function applyMapDeg(deg, instant) {
     var mEl = $('map');
     if (!mEl) return;
-    if (!S_MAP_ROTATE) {
+    if (instant) mEl.classList.add('map-rotating');
+    else mEl.classList.remove('map-rotating');
+    _mapRotUnwrapped = deg;
+    if (Math.abs(deg) < 0.05) {
       mEl.style.transform = '';
-      _mapRotHasDeg = false;
-      return;
+      _mapRotUnwrapped = 0;
+    } else {
+      mEl.style.transform = 'rotate(' + deg.toFixed(2) + 'deg)';
     }
-    var target = -((deg % 360 + 360) % 360);
+    // 同步指北针表盘：红色 N 始终指向地图上的真北方向
+    var cb = $('compassBox');
+    var nDeg = normAngle360(_mapRotUnwrapped);
+    var isTilted = (nDeg > 1.5 && nDeg < 358.5);
+    if (cb) {
+      cb.classList.toggle('rot-on', S_MAP_ROTATE || isTilted);
+      var rose = cb.querySelector('.rose');
+      if (rose && (S_MAP_ROTATE || isTilted)) {
+        rose.style.transform = 'rotate(' + _mapRotUnwrapped.toFixed(1) + 'deg)';
+      } else if (rose && !S_MAP_ROTATE && !isTilted) {
+        rose.style.transform = '';
+      }
+    }
+  }
+
+  function applyMapHeading(headingDeg) {
+    var target = -normAngle360(headingDeg);
     if (!_mapRotHasDeg) { _mapRotUnwrapped = target; _mapRotHasDeg = true; }
     else {
       var diff = ((target - (_mapRotUnwrapped % 360) + 540) % 360) - 180;
       _mapRotUnwrapped += diff;
     }
-    mEl.style.transform = 'rotate(' + _mapRotUnwrapped.toFixed(1) + 'deg) scale(1.38)';
+    applyMapDeg(_mapRotUnwrapped, false);
+  }
+
+  function resetMapNorth(silent) {
+    S_MAP_ROTATE = false;
+    _mapRotHasDeg = false;
+    // 取最短路径平滑回正北 0°
+    var rem = ((_mapRotUnwrapped % 360) + 540) % 360 - 180;
+    if (Math.abs(rem) < 0.5) {
+      applyMapDeg(0, true);
+    } else {
+      var target = _mapRotUnwrapped - rem;
+      applyMapDeg(target, false);
+      setTimeout(function () {
+        if (!S_MAP_ROTATE && Math.abs(((_mapRotUnwrapped % 360) + 540) % 360 - 180) < 1) {
+          applyMapDeg(0, true);
+        }
+      }, 260);
+    }
+    if (!silent) toast('地图已恢复正北朝上');
   }
 
   function setMapRotateMode(on, silent) {
-    S_MAP_ROTATE = !!on;
-    var cb = $('compassBox');
-    if (cb) cb.classList.toggle('rot-on', S_MAP_ROTATE);
-    if (!S_MAP_ROTATE) {
-      applyMapRotation(0);
-      if (!silent) toast('地图已恢复正北朝上');
-    } else {
-      applyMapRotation(typeof S.heading === 'number' ? S.heading : 0);
-      if (!silent) toast('已开启地图随朝向旋转（再点指北针回正北）');
+    if (!on) { resetMapNorth(silent); return; }
+    S_MAP_ROTATE = true;
+    _mapRotHasDeg = false;
+    applyMapHeading(typeof S.heading === 'number' && isFinite(S.heading) ? S.heading : 0);
+    if (!silent) toast('已开启地图随朝向旋转（再点指北针回正北）');
+  }
+
+  // Hook Leaflet 拖拽：当画面旋转 R 度时，将屏幕拖动向量反旋转 -R 度，保证单指拖拽与惯性完全跟手
+  function hookRotatedDrag() {
+    if (!S.map || !S.map.dragging || !S.map.dragging._draggable) return;
+    var dr = S.map.dragging._draggable;
+    if (dr._ridgeRotHooked) return;
+    dr._ridgeRotHooked = true;
+    dr.on('predrag', function () {
+      var ang = _mapRotUnwrapped;
+      if (Math.abs(ang % 360) < 0.1) return;
+      var dx = dr._newPos.x - dr._startPos.x;
+      var dy = dr._newPos.y - dr._startPos.y;
+      var rad = (-ang) * Math.PI / 180;
+      var c = Math.cos(rad), s = Math.sin(rad);
+      dr._newPos.x = dr._startPos.x + (dx * c - dy * s);
+      dr._newPos.y = dr._startPos.y + (dx * s + dy * c);
+    });
+  }
+
+  // 双指拧转（正北模式下也可用，带 7° 防误触死区，不影响双指缩放）
+  function bindTwoFingerRotate() {
+    var mEl = $('map');
+    if (!mEl || mEl._ridgeTwistBound) return;
+    mEl._ridgeTwistBound = true;
+    var tw = { active: false, unlocked: false, startAng: 0, startDeg: 0, deadOff: 0 };
+    function touchAngle(t0, t1) {
+      return Math.atan2(t1.clientY - t0.clientY, t1.clientX - t0.clientX) * 180 / Math.PI;
     }
+    mEl.addEventListener('touchstart', function (e) {
+      if (e.touches && e.touches.length === 2 && !isPrecisionMode()) {
+        tw.active = true;
+        tw.unlocked = false;
+        tw.startAng = touchAngle(e.touches[0], e.touches[1]);
+        tw.startDeg = _mapRotUnwrapped;
+        tw.deadOff = 0;
+      } else {
+        tw.active = false;
+      }
+    }, { passive: true });
+    mEl.addEventListener('touchmove', function (e) {
+      if (!tw.active || !e.touches || e.touches.length !== 2 || isPrecisionMode()) return;
+      var curAng = touchAngle(e.touches[0], e.touches[1]);
+      var delta = ((curAng - tw.startAng + 540) % 360) - 180;
+      if (!tw.unlocked) {
+        if (Math.abs(delta) < 7) return;
+        tw.unlocked = true;
+        tw.deadOff = delta > 0 ? 7 : -7;
+        S_MAP_ROTATE = false; // 手动双指旋转时切出自动随朝向
+        _mapRotHasDeg = false;
+      }
+      applyMapDeg(tw.startDeg + (delta - tw.deadOff), true);
+    }, { passive: true });
+    function endTwist(e) {
+      if (!e.touches || e.touches.length < 2) {
+        tw.active = false;
+        tw.unlocked = false;
+        var el = $('map');
+        if (el) el.classList.remove('map-rotating');
+      }
+    }
+    mEl.addEventListener('touchend', endTwist, { passive: true });
+    mEl.addEventListener('touchcancel', endTwist, { passive: true });
   }
 
   (function bindCompassRotate() {
     var cb = $('compassBox');
-    if (!cb) return;
-    cb.addEventListener('click', function () {
-      if ((typeof DRAW_ROUTE !== 'undefined' && DRAW_ROUTE.on) || S.measure || (typeof ROUTE !== 'undefined' && ROUTE.on)) {
-        setMapRotateMode(false, true);
-        toast('精确选点模式下保持正北朝上');
-        return;
-      }
-      setMapRotateMode(!S_MAP_ROTATE);
-    });
+    if (cb) {
+      cb.addEventListener('click', function () {
+        if (isPrecisionMode()) {
+          resetMapNorth(true);
+          toast('精确选点模式下保持正北朝上');
+          return;
+        }
+        var nDeg = normAngle360(_mapRotUnwrapped);
+        var isTilted = (nDeg > 1.5 && nDeg < 358.5);
+        if (S_MAP_ROTATE || isTilted) {
+          resetMapNorth(false);
+        } else {
+          setMapRotateMode(true, false);
+        }
+      });
+    }
     setInterval(function () {
-      if (!S_MAP_ROTATE) return;
-      if ((typeof DRAW_ROUTE !== 'undefined' && DRAW_ROUTE.on) || S.measure || (typeof ROUTE !== 'undefined' && ROUTE.on)) {
-        setMapRotateMode(false, true);
+      hookRotatedDrag();
+      bindTwoFingerRotate();
+      if (isPrecisionMode()) {
+        var nDeg = normAngle360(_mapRotUnwrapped);
+        if (S_MAP_ROTATE || (nDeg > 1.5 && nDeg < 358.5)) resetMapNorth(true);
         return;
       }
-      if (typeof S.heading === 'number' && isFinite(S.heading)) applyMapRotation(S.heading);
+      if (!S_MAP_ROTATE) return;
+      if (typeof S.heading === 'number' && isFinite(S.heading)) applyMapHeading(S.heading);
     }, 220);
   })();
 

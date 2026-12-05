@@ -154,8 +154,6 @@
     <div class="rp-status">
       <i class="rp-dot" id="rpDot"></i>
       <b id="rpStateTxt">徒步记录中</b>
-      <span class="rp-alt-chip" id="rpAltChip">海拔 —</span>
-      <span class="rp-hr-chip hidden" id="rpHrChip">— bpm</span>
     </div>
     <div class="rp-head-right">
       <button class="rp-mine-btn" id="rpCockpitBtn" aria-label="全屏户外仪表盘">大屏</button>
@@ -164,6 +162,10 @@
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
     </div>
+  </div>
+  <div class="rp-chips-row">
+    <span class="rp-alt-chip" id="rpAltChip">海拔 —</span>
+    <span class="rp-hr-chip hidden" id="rpHrChip">— bpm</span>
   </div>
 
   <div class="rp-pager" id="rpPager">
@@ -206,15 +208,25 @@
         </div>
       </div>
     </div>
-    <!-- 右页 (2)：专业高程与体能（3x2精密网格） -->
+    <!-- 右页 (2)：专业 3x3 九宫格自定义指标 -->
     <div class="rp-page">
-      <div class="rp-pro-grid">
-        <div class="rp-pro-cell"><b id="rpLoss">-0m</b><small>累计下降</small></div>
-        <div class="rp-pro-cell"><b id="rpMaxAlt">—</b><small>最高海拔</small></div>
-        <div class="rp-pro-cell"><b id="rpPace">--'--''</b><small>平均配速</small></div>
-        <div class="rp-pro-cell"><b id="rpSpd">0.0</b><small>实时速度 km/h</small></div>
-        <div class="rp-pro-cell"><b id="rpVam">—</b><small>爬升率 VAM</small></div>
-        <div class="rp-pro-cell"><b id="rpAcc">—</b><small>GPS 精度</small></div>
+      <div class="rp-p2-head">
+        <span>专业数据（点击格子可自定义）</span>
+        <button type="button" class="rp-p2-cfg" id="rpProCfg" aria-label="自定义 9 格指标">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          配置
+        </button>
+      </div>
+      <div class="rp-pro-grid rp-pro-grid-9" id="rpProGrid">
+        <div class="rp-pro-cell" data-p2="0"><b id="rpP2V0">-0m</b><small id="rpP2L0">累计下降</small></div>
+        <div class="rp-pro-cell" data-p2="1"><b id="rpP2V1">—</b><small id="rpP2L1">最高海拔</small></div>
+        <div class="rp-pro-cell" data-p2="2"><b id="rpP2V2">—</b><small id="rpP2L2">爬升率</small></div>
+        <div class="rp-pro-cell" data-p2="3"><b id="rpP2V3">00:00</b><small id="rpP2L3">移动时间</small></div>
+        <div class="rp-pro-cell" data-p2="4"><b id="rpP2V4">—</b><small id="rpP2L4">剩余距离</small></div>
+        <div class="rp-pro-cell" data-p2="5"><b id="rpP2V5">—</b><small id="rpP2L5">剩余爬升</small></div>
+        <div class="rp-pro-cell" data-p2="6"><b id="rpP2V6">—</b><small id="rpP2L6">日落倒计时</small></div>
+        <div class="rp-pro-cell" data-p2="7"><b id="rpP2V7">—</b><small id="rpP2L7">气压趋势</small></div>
+        <div class="rp-pro-cell" data-p2="8"><b id="rpP2V8">—</b><small id="rpP2L8">GPS 精度</small></div>
       </div>
     </div>
   </div>

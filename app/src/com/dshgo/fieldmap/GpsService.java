@@ -7,6 +7,11 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -62,6 +67,11 @@ public class GpsService extends Service implements LocationListener, SensorEvent
         else if ("pause".equals(a)) { pause(); }
         else if ("resume".equals(a)) { resume(); }
         else if ("stop".equals(a)) { finishFromNotification(); return START_NOT_STICKY; }
+        else if ("quick_wpt".equals(a)) {
+            if (MainActivity.inst != null) {
+                MainActivity.inst.js("window.onQuickWptFromLock&&window.onQuickWptFromLock()");
+            }
+        }
         else if (!recording) probe = true;
         startForeground(1, buildNotification(notifText()));
         if (sm != null && pressureSensor != null) {
@@ -92,7 +102,124 @@ public class GpsService extends Service implements LocationListener, SensorEvent
         if (!recording) return "正在定位";
         String km = String.format(java.util.Locale.US, "%.2f 公里", totalDistM / 1000.0);
         if (paused) return "已暂停 · " + fmtElapsed(activeElapsedMs()) + " · " + km;
-        return "正在记录 · " + km + " · " + points.length() + " 点";
+        return "正在记录 · " + km + " · 用时 " + fmtElapsed(activeElapsedMs());
+    }
+
+    private long lastCardTs = 0L;
+    private Bitmap cachedCardBmp = null;
+
+    Bitmap renderLiveActivityBitmap() {
+        long now = System.currentTimeMillis();
+        if (cachedCardBmp != null && !cachedCardBmp.isRecycled() && (now - lastCardTs) < 2800L) {
+            return cachedCardBmp;
+        }
+        try {
+            int W = 640, H = 220;
+            Bitmap bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            c.drawColor(Color.parseColor("#161B18"));
+
+            // Subtle tactical grid lines
+            Paint gridP = new Paint(Paint.ANTI_ALIAS_FLAG);
+            gridP.setColor(Color.argb(26, 166, 163, 140));
+            gridP.setStrokeWidth(1f);
+            for (int x = 320; x < W; x += 40) c.drawLine(x, 14, x, H - 14, gridP);
+            for (int y = 24; y < H; y += 40) c.drawLine(320, y, W - 16, y, gridP);
+
+            // Divider line between metrics (left) and mini-track map (right)
+            Paint divP = new Paint(Paint.ANTI_ALIAS_FLAG);
+            divP.setColor(Color.argb(42, 255, 255, 255));
+            divP.setStrokeWidth(1.2f);
+            c.drawLine(308, 22, 308, H - 22, divP);
+
+            // Left half: live metrics
+            Paint lblP = new Paint(Paint.ANTI_ALIAS_FLAG);
+            lblP.setColor(Color.argb(150, 232, 236, 233));
+            lblP.setTextSize(20f);
+
+            Paint heroP = new Paint(Paint.ANTI_ALIAS_FLAG);
+            heroP.setColor(Color.parseColor("#D4B66C"));
+            heroP.setTextSize(56f);
+            heroP.setFakeBoldText(true);
+
+            Paint subP = new Paint(Paint.ANTI_ALIAS_FLAG);
+            subP.setColor(Color.parseColor("#EEF2F0"));
+            subP.setTextSize(28f);
+            subP.setFakeBoldText(true);
+
+            String kmVal = String.format(java.util.Locale.US, "%.2f", totalDistM / 1000.0);
+            c.drawText(paused ? "已暂停 · 里程 (km)" : "实时记录 · 里程 (km)", 24, 46, lblP);
+            c.drawText(kmVal, 24, 114, heroP);
+            c.drawText("用时 " + fmtElapsed(activeElapsedMs()), 24, 164, subP);
+            String altStr = "海拔 —";
+            if (points.length() > 0) {
+                JSONObject lastP = points.optJSONObject(points.length() - 1);
+                if (lastP != null && lastP.has("al")) {
+                    altStr = "海拔 " + Math.round(lastP.optDouble("al", 0)) + " m";
+                }
+            }
+            c.drawText(altStr, 24, 198, lblP);
+
+            // Right half: simplified live vector track mini-map
+            int n = points.length();
+            float mapL = 330, mapT = 24, mapR = W - 24, mapB = H - 24;
+            if (n >= 2) {
+                double minLa = 999, maxLa = -999, minLo = 999, maxLo = -999;
+                int step = Math.max(1, n / 120);
+                for (int i = 0; i < n; i += step) {
+                    JSONObject p = points.optJSONObject(i);
+                    if (p == null) continue;
+                    double la = p.optDouble("la", Double.NaN), lo = p.optDouble("lo", Double.NaN);
+                    if (Double.isNaN(la) || Double.isNaN(lo)) continue;
+                    if (la < minLa) minLa = la; if (la > maxLa) maxLa = la;
+                    if (lo < minLo) minLo = lo; if (lo > maxLo) maxLo = lo;
+                }
+                double spanLa = Math.max(0.0005, maxLa - minLa);
+                double spanLo = Math.max(0.0005, maxLo - minLo);
+                double scale = Math.min((mapR - mapL) / spanLo, (mapB - mapT) / spanLa);
+                float offX = (float) (mapL + ((mapR - mapL) - spanLo * scale) / 2.0);
+                float offY = (float) (mapT + ((mapB - mapT) - spanLa * scale) / 2.0);
+
+                Path path = new Path();
+                float sx = 0, sy = 0, ex = 0, ey = 0;
+                boolean started = false;
+                for (int i = 0; i < n; i += step) {
+                    JSONObject p = points.optJSONObject(i);
+                    if (p == null) continue;
+                    double la = p.optDouble("la", Double.NaN), lo = p.optDouble("lo", Double.NaN);
+                    if (Double.isNaN(la) || Double.isNaN(lo)) continue;
+                    float x = (float) (offX + (lo - minLo) * scale);
+                    float y = (float) (offY + (maxLa - la) * scale);
+                    if (!started) { path.moveTo(x, y); sx = x; sy = y; started = true; }
+                    else path.lineTo(x, y);
+                    ex = x; ey = y;
+                }
+                Paint trkP = new Paint(Paint.ANTI_ALIAS_FLAG);
+                trkP.setStyle(Paint.Style.STROKE);
+                trkP.setStrokeWidth(5.5f);
+                trkP.setStrokeCap(Paint.Cap.ROUND);
+                trkP.setStrokeJoin(Paint.Join.ROUND);
+                trkP.setColor(Color.parseColor("#D4B66C"));
+                c.drawPath(path, trkP);
+
+                Paint dotP = new Paint(Paint.ANTI_ALIAS_FLAG);
+                dotP.setColor(Color.parseColor("#70A77B"));
+                c.drawCircle(sx, sy, 7f, dotP);
+                dotP.setColor(Color.parseColor("#FF5C5C"));
+                c.drawCircle(ex, ey, 8.5f, dotP);
+                dotP.setStyle(Paint.Style.STROKE);
+                dotP.setStrokeWidth(2.5f);
+                dotP.setColor(Color.WHITE);
+                c.drawCircle(ex, ey, 8.5f, dotP);
+            } else {
+                c.drawText("等待轨迹点绘制路线简图…", 354, 118, lblP);
+            }
+            cachedCardBmp = bmp;
+            lastCardTs = now;
+            return bmp;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     Notification buildNotification(String text) {
@@ -107,10 +234,29 @@ public class GpsService extends Service implements LocationListener, SensorEvent
                 PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, "gps") : new Notification.Builder(this);
-        b.setContentTitle(recording ? (paused ? "山脊 · 已暂停" : "山脊 · 轨迹记录中") : "山脊")
+        b.setContentTitle(recording ? (paused ? "山脊 · 已暂停" : "山脊 · 户外记录中") : "山脊")
          .setContentText(text)
          .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+         .setVisibility(Notification.VISIBILITY_PUBLIC)
          .setContentIntent(pi).setOngoing(true);
+        if (recording) {
+            int pFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+            Intent itToggle = new Intent(this, GpsService.class).setAction(paused ? "resume" : "pause");
+            PendingIntent piToggle = PendingIntent.getService(this, 101, itToggle, pFlags);
+            b.addAction(0, paused ? "继续记录" : "暂停", piToggle);
+
+            Intent itWpt = new Intent(this, GpsService.class).setAction("quick_wpt");
+            PendingIntent piWpt = PendingIntent.getService(this, 102, itWpt, pFlags);
+            b.addAction(0, "快捷打点", piWpt);
+
+            Bitmap cardBmp = renderLiveActivityBitmap();
+            if (cardBmp != null) {
+                b.setStyle(new Notification.BigPictureStyle()
+                    .bigPicture(cardBmp)
+                    .setBigContentTitle(paused ? "山脊 · 已暂停" : "山脊 · 实时活动")
+                    .setSummaryText(text));
+            }
+        }
         if (recording && !paused) {
             b.setShowWhen(true).setUsesChronometer(true)
              .setWhen(System.currentTimeMillis() - activeElapsedMs());

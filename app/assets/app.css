@@ -6556,3 +6556,27 @@ body.style-tactical .rp-act.hold-pause .rp-ico.hold {
   width: 44px !important;
   height: 44px !important;
 }
+
+
+/* ============================================================================
+   v9.9.3: Dead-Center Hold-Pause Ring + Per-Page Compact RecPanel Height
+   ============================================================================ */
+.rp-act.hold-pause .rp-ico.hold,
+body.style-tactical .rp-act.hold-pause .rp-ico.hold {
+  position: relative !important;
+  overflow: visible !important;
+}
+.rp-act.hold-pause .hold-ring,
+.rp-ico.hold .hold-ring {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  display: block !important;
+  transform: rotate(-90deg) !important;
+  pointer-events: none !important;
+}
+.rp-pager {
+  align-items: flex-start !important;
+  transition: height 0.18s ease !important;
+}

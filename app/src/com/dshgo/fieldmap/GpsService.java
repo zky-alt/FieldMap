@@ -5,10 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
-import android.app.KeyguardManager;
-import android.content.BroadcastReceiver;
 import android.content.Context;
-import android.content.IntentFilter;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -24,7 +21,10 @@ import android.location.LocationListener;
 import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.widget.RemoteViews;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -56,43 +56,38 @@ public class GpsService extends Service implements LocationListener, SensorEvent
 
     public static GpsService get() { return cur; }
 
-    private BroadcastReceiver screenOnRx = null;
+    double lastAltM = Double.NaN;
+    long lastQuickWptFlashUntil = 0L;
+    private final Handler notifHandler = new Handler(Looper.getMainLooper());
+    private String lastNotifKey = "";
+    private int lastSquarePtCount = -1;
+    private Bitmap cachedSquareBmp = null;
+
+    private final Runnable notifTicker = new Runnable() {
+        @Override public void run() {
+            if (recording && !paused) {
+                refreshNotification(false);
+                notifHandler.postDelayed(this, 1000L);
+            }
+        }
+    };
+
+    private void startNotifTicker() {
+        notifHandler.removeCallbacks(notifTicker);
+        if (recording && !paused) {
+            notifHandler.postDelayed(notifTicker, 1000L);
+        }
+    }
+
+    private void stopNotifTicker() {
+        notifHandler.removeCallbacks(notifTicker);
+    }
 
     @Override public void onCreate() {
         super.onCreate();
         cur = this;
         lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         sm = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
-        try {
-            screenOnRx = new BroadcastReceiver() {
-                @Override public void onReceive(Context ctx, Intent intent) {
-                    if (!recording || intent == null) return;
-                    boolean enabled = getSharedPreferences("ridge_prefs", MODE_PRIVATE).getBoolean("lock_card_on", true);
-                    if (!enabled) return;
-                    String act = intent.getAction();
-                    boolean shouldShow = false;
-                    if (Intent.ACTION_SCREEN_OFF.equals(act)) {
-                        shouldShow = true;
-                    } else if (Intent.ACTION_SCREEN_ON.equals(act)) {
-                        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-                        shouldShow = (km != null && km.isKeyguardLocked());
-                    }
-                    if (shouldShow) {
-                        Intent li = new Intent(ctx, LockScreenActivity.class);
-                        li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
-                        try { startActivity(li); } catch (Throwable ignored) {}
-                    }
-                }
-            };
-            IntentFilter flt = new IntentFilter();
-            flt.addAction(Intent.ACTION_SCREEN_OFF);
-            flt.addAction(Intent.ACTION_SCREEN_ON);
-            if (Build.VERSION.SDK_INT >= 33) {
-                registerReceiver(screenOnRx, flt, Context.RECEIVER_EXPORTED);
-            } else {
-                registerReceiver(screenOnRx, flt);
-            }
-        } catch (Throwable ignored) {}
         if (sm != null) pressureSensor = sm.getDefaultSensor(Sensor.TYPE_PRESSURE);
     }
 
@@ -103,9 +98,11 @@ public class GpsService extends Service implements LocationListener, SensorEvent
         else if ("resume".equals(a)) { resume(); }
         else if ("stop".equals(a)) { finishFromNotification(); return START_NOT_STICKY; }
         else if ("quick_wpt".equals(a)) {
+            lastQuickWptFlashUntil = System.currentTimeMillis() + 2200L;
             if (MainActivity.inst != null) {
                 MainActivity.inst.js("window.onQuickWptFromLock&&window.onQuickWptFromLock()");
             }
+            refreshNotification(true);
         }
         else if (!recording) probe = true;
         startForeground(1, buildNotification(notifText()));
@@ -257,55 +254,218 @@ public class GpsService extends Service implements LocationListener, SensorEvent
         }
     }
 
+    Bitmap renderMiniTrackSquare() {
+        int n;
+        synchronized (points) { n = points.length(); }
+        if (cachedSquareBmp != null && !cachedSquareBmp.isRecycled() && n == lastSquarePtCount) {
+            return cachedSquareBmp;
+        }
+        try {
+            int S = 220;
+            Bitmap bmp = Bitmap.createBitmap(S, S, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            c.drawColor(Color.parseColor("#111613"));
+
+            // Subtle tactical grid
+            Paint gp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            gp.setColor(Color.argb(26, 166, 178, 170));
+            gp.setStrokeWidth(1f);
+            for (int g = 44; g < S; g += 44) {
+                c.drawLine(g, 10, g, S - 10, gp);
+                c.drawLine(10, g, S - 10, g, gp);
+            }
+
+            double minLa = 90, maxLa = -90, minLo = 180, maxLo = -180;
+            int cnt = 0;
+            double[] las, los;
+            synchronized (points) {
+                cnt = points.length();
+                int step = Math.max(1, cnt / 120);
+                int outN = (cnt + step - 1) / step;
+                las = new double[outN];
+                los = new double[outN];
+                int k = 0;
+                for (int i = 0; i < cnt && k < outN; i += step) {
+                    JSONObject pt = points.optJSONObject(i);
+                    if (pt == null) continue;
+                    double la = pt.optDouble("la", Double.NaN);
+                    double lo = pt.optDouble("lo", Double.NaN);
+                    if (Double.isNaN(la) || Double.isNaN(lo)) continue;
+                    las[k] = la; los[k] = lo; k++;
+                    if (la < minLa) minLa = la; if (la > maxLa) maxLa = la;
+                    if (lo < minLo) minLo = lo; if (lo > maxLo) maxLo = lo;
+                }
+                cnt = k;
+            }
+
+            if (cnt >= 2) {
+                double spanLa = Math.max(maxLa - minLa, 0.0005);
+                double spanLo = Math.max(maxLo - minLo, 0.0005);
+                float pad = 24f;
+                float drawW = S - pad * 2f;
+                float drawH = S - pad * 2f;
+                double scale = Math.min(drawW / spanLo, drawH / spanLa);
+                float offX = (float) ((S - spanLo * scale) * 0.5);
+                float offY = (float) ((S - spanLa * scale) * 0.5);
+
+                Path path = new Path();
+                float sx = 0, sy = 0, ex = 0, ey = 0;
+                for (int i = 0; i < cnt; i++) {
+                    float x = offX + (float) ((los[i] - minLo) * scale);
+                    float y = S - offY - (float) ((las[i] - minLa) * scale);
+                    if (i == 0) { path.moveTo(x, y); sx = x; sy = y; }
+                    else path.lineTo(x, y);
+                    ex = x; ey = y;
+                }
+
+                Paint lineP = new Paint(Paint.ANTI_ALIAS_FLAG);
+                lineP.setStyle(Paint.Style.STROKE);
+                lineP.setColor(Color.parseColor(paused ? "#D4B66C" : "#70A77B"));
+                lineP.setStrokeWidth(6f);
+                lineP.setStrokeCap(Paint.Cap.ROUND);
+                lineP.setStrokeJoin(Paint.Join.ROUND);
+                c.drawPath(path, lineP);
+
+                // Start green dot
+                Paint dotP = new Paint(Paint.ANTI_ALIAS_FLAG);
+                dotP.setColor(Color.parseColor("#70A77B"));
+                c.drawCircle(sx, sy, 6f, dotP);
+
+                // Current position halo + core
+                dotP.setColor(Color.argb(80, 212, 182, 108));
+                c.drawCircle(ex, ey, 11f, dotP);
+                dotP.setColor(Color.parseColor("#EEF2F0"));
+                c.drawCircle(ex, ey, 6f, dotP);
+                dotP.setColor(Color.parseColor("#D4B66C"));
+                c.drawCircle(ex, ey, 3.5f, dotP);
+            } else {
+                // Waiting for track points: clean centered reticle
+                Paint rp = new Paint(Paint.ANTI_ALIAS_FLAG);
+                rp.setStyle(Paint.Style.STROKE);
+                rp.setColor(Color.argb(95, 112, 167, 123));
+                rp.setStrokeWidth(3f);
+                c.drawCircle(S / 2f, S / 2f, 34f, rp);
+                rp.setStyle(Paint.Style.FILL);
+                rp.setColor(Color.parseColor("#70A77B"));
+                c.drawCircle(S / 2f, S / 2f, 7f, rp);
+                Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
+                tp.setColor(Color.argb(150, 207, 216, 211));
+                tp.setTextSize(20f);
+                tp.setTextAlign(Paint.Align.CENTER);
+                c.drawText("轨迹绘制中", S / 2f, S - 24f, tp);
+            }
+
+            cachedSquareBmp = bmp;
+            lastSquarePtCount = n;
+            return bmp;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    String fmtAltText() {
+        if (Double.isNaN(lastAltM)) return "海拔 —";
+        return "海拔 " + Math.round(lastAltM) + "m";
+    }
+
+    String notifDirtyKey() {
+        String distNum = String.format(java.util.Locale.US, "%.2f", totalDistM / 1000.0);
+        String timeStr = fmtElapsed(activeElapsedMs());
+        String altStr = fmtAltText();
+        boolean wptFlash = System.currentTimeMillis() < lastQuickWptFlashUntil;
+        int ptCount;
+        synchronized (points) { ptCount = points.length(); }
+        return (recording ? "1" : "0") + "|" + (paused ? "1" : "0") + "|" + (wptFlash ? "W" : "N")
+                + "|" + distNum + "|" + timeStr + "|" + altStr + "|" + ptCount;
+    }
+
     Notification buildNotification(String text) {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        String chId = "gps_live";
+        String chId = "gps_sport_card_v2";
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel ch = new NotificationChannel(chId, "轨迹记录", NotificationManager.IMPORTANCE_DEFAULT);
+            NotificationChannel ch = new NotificationChannel(chId, "户外运动卡片", NotificationManager.IMPORTANCE_LOW);
             ch.setShowBadge(false);
             ch.setSound(null, null);
             ch.enableVibration(false);
             ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             nm.createNotificationChannel(ch);
         }
-        Intent it = new Intent(this, MainActivity.class);
+
         int pFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
-        PendingIntent pi = PendingIntent.getActivity(this, 0, it, pFlags);
+        Intent mainIt = new Intent(this, MainActivity.class);
+        mainIt.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent piMain = PendingIntent.getActivity(this, 200, mainIt, pFlags);
+
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, chId) : new Notification.Builder(this);
         b.setContentTitle(recording ? (paused ? "山脊 · 已暂停" : "山脊 · 户外记录中") : "山脊")
          .setContentText(text)
          .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+         .setCategory(Notification.CATEGORY_NAVIGATION)
          .setVisibility(Notification.VISIBILITY_PUBLIC)
          .setOnlyAlertOnce(true)
-         .setContentIntent(pi).setOngoing(true);
-        if (recording && !paused) {
-            b.setShowWhen(true).setUsesChronometer(true)
-             .setWhen(System.currentTimeMillis() - activeElapsedMs());
-        } else {
-            b.setUsesChronometer(false).setShowWhen(false);
+         .setOngoing(true)
+         .setContentIntent(piMain);
+        if (Build.VERSION.SDK_INT >= 29) {
+            b.setSilent(true);
         }
-        if (recording) {
-            Intent itToggle = new Intent(this, GpsService.class).setAction(paused ? "resume" : "pause");
-            b.addAction(0, paused ? "继续" : "暂停", PendingIntent.getService(this, 101, itToggle, pFlags));
-            Intent itWpt = new Intent(this, GpsService.class).setAction("quick_wpt");
-            b.addAction(0, "打点", PendingIntent.getService(this, 102, itWpt, pFlags));
-            Intent itStop = new Intent(this, GpsService.class).setAction("stop");
-            b.addAction(0, "结束", PendingIntent.getService(this, 103, itStop, pFlags));
+        if (Build.VERSION.SDK_INT >= 31) {
+            b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        }
 
-            Bitmap cardBmp = renderLiveActivityBitmap();
-            if (cardBmp != null) {
-                b.setStyle(new Notification.BigPictureStyle()
-                    .bigPicture(cardBmp)
-                    .setBigContentTitle(paused ? "山脊 · 已暂停" : "山脊 · 实时活动")
-                    .setSummaryText(text));
+        if (recording) {
+            String distNum = String.format(java.util.Locale.US, "%.2f", totalDistM / 1000.0);
+            String timeStr = fmtElapsed(activeElapsedMs());
+            String altStr = fmtAltText();
+            boolean wptFlash = System.currentTimeMillis() < lastQuickWptFlashUntil;
+            String statusCompact = wptFlash ? "山脊 · 已打点" : (paused ? "山脊 · 已暂停" : "山脊 · 记录中");
+            String statusBig = wptFlash ? "山脊 · 已打点" : (paused ? "山脊 · 已暂停" : "山脊 · 户外记录中");
+            int accentColor = Color.parseColor(paused ? "#D4B66C" : "#70A77B");
+
+            RemoteViews compactRv = new RemoteViews(getPackageName(), R.layout.notif_sport_compact);
+            compactRv.setTextViewText(R.id.nc_status, statusCompact);
+            compactRv.setTextViewText(R.id.nc_dist, distNum + " km");
+            compactRv.setTextColor(R.id.nc_dist, accentColor);
+            compactRv.setTextViewText(R.id.nc_time, timeStr);
+
+            RemoteViews bigRv = new RemoteViews(getPackageName(), R.layout.notif_sport_big);
+            bigRv.setTextViewText(R.id.nb_status, statusBig);
+            bigRv.setTextColor(R.id.nb_status, accentColor);
+            bigRv.setTextViewText(R.id.nb_dist, distNum);
+            bigRv.setTextViewText(R.id.nb_time, "用时 " + timeStr);
+            bigRv.setTextViewText(R.id.nb_alt, altStr);
+            bigRv.setTextViewText(R.id.nb_btn_pause, paused ? "继续" : "暂停");
+
+            Bitmap sqBmp = renderMiniTrackSquare();
+            if (sqBmp != null) {
+                bigRv.setImageViewBitmap(R.id.nb_track_img, sqBmp);
             }
+
+            Intent itToggle = new Intent(this, GpsService.class).setAction(paused ? "resume" : "pause");
+            PendingIntent piToggle = PendingIntent.getService(this, paused ? 202 : 201, itToggle, pFlags);
+            Intent itWpt = new Intent(this, GpsService.class).setAction("quick_wpt");
+            PendingIntent piWpt = PendingIntent.getService(this, 203, itWpt, pFlags);
+            PendingIntent piMap = PendingIntent.getActivity(this, 204, mainIt, pFlags);
+
+            bigRv.setOnClickPendingIntent(R.id.nb_btn_pause, piToggle);
+            bigRv.setOnClickPendingIntent(R.id.nb_btn_wpt, piWpt);
+            bigRv.setOnClickPendingIntent(R.id.nb_btn_map, piMap);
+
+            b.setCustomContentView(compactRv);
+            b.setCustomBigContentView(bigRv);
         }
         return b.build();
     }
 
     void refreshNotification() {
+        refreshNotification(true);
+    }
+
+    void refreshNotification(boolean force) {
         try {
+            String key = notifDirtyKey();
+            if (!force && key.equals(lastNotifKey)) return;
+            lastNotifKey = key;
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             nm.notify(1, buildNotification(notifText()));
         } catch (Throwable ignored) {}
@@ -314,7 +474,7 @@ public class GpsService extends Service implements LocationListener, SensorEvent
     void finishFromNotification() {
         JSONObject o = new JSONObject();
         try {
-            recording = false; paused = false;
+            recording = false; paused = false; stopNotifTicker();
             o.put("stopped", true).put("startedAt", startedAt)
              .put("points", points).put("endedAt", System.currentTimeMillis());
         } catch (Exception ignored) {}
@@ -337,12 +497,14 @@ public class GpsService extends Service implements LocationListener, SensorEvent
         probe = false;
         synchronized (points) { while (points.length() > 0) points.remove(points.length() - 1); }
         recording = true; paused = false; startedAt = System.currentTimeMillis();
-        pauseStartedAt = 0; pausedTotalMs = 0; totalDistM = 0.0; last = null;
+        pauseStartedAt = 0; pausedTotalMs = 0; totalDistM = 0.0; last = null; lastAltM = Double.NaN; lastNotifKey = ""; lastSquarePtCount = -1;
         notifyState();
+        startNotifTicker();
     }
 
     public void pause() {
         if (!paused) { paused = true; pauseStartedAt = System.currentTimeMillis(); }
+        stopNotifTicker();
         notifyState();
     }
     public void resume() {
@@ -351,10 +513,11 @@ public class GpsService extends Service implements LocationListener, SensorEvent
             pauseStartedAt = 0; paused = false; last = null;
         }
         notifyState();
+        startNotifTicker();
     }
 
     public String finish() {
-        recording = false; paused = false;
+        recording = false; paused = false; stopNotifTicker();
         JSONObject o = new JSONObject();
         try { o.put("startedAt", startedAt).put("points", points).put("endedAt", System.currentTimeMillis()); }
         catch (Exception ignored) {}
@@ -383,6 +546,7 @@ public class GpsService extends Service implements LocationListener, SensorEvent
 
     @Override public void onLocationChanged(Location l) {
         if (l == null) return;
+        if (l.hasAltitude()) lastAltM = l.getAltitude();
         boolean isGps = LocationManager.GPS_PROVIDER.equals(l.getProvider());
         long now = System.currentTimeMillis();
         if (isGps) lastGpsAt = now;
@@ -478,7 +642,7 @@ public class GpsService extends Service implements LocationListener, SensorEvent
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override public void onDestroy() {
-        try { if (screenOnRx != null) { unregisterReceiver(screenOnRx); screenOnRx = null; } } catch (Throwable ignored) {}
+        stopNotifTicker();
         try { lm.removeUpdates(this); } catch (Exception ignored) {}
         try { if (sm != null) sm.unregisterListener(this); } catch (Exception ignored) {}
         cur = null;

@@ -197,10 +197,16 @@ public class HRManager {
                 bpm = v[1] & 0xff;
                 idx = 2;
             }
+            int contactBits = flags & 0x06;
+            boolean contactOk = (contactBits != 0x04);
+            if (!contactOk || bpm <= 0 || bpm > 240) {
+                bpm = 0;
+            }
             lastBpm = bpm;
             JSONObject o = new JSONObject();
             try {
                 o.put("bpm", bpm);
+                o.put("contact", contactOk);
                 o.put("t", System.currentTimeMillis());
                 if ((flags & 0x10) != 0 && v.length >= idx + 2) {
                     int rr = ((v[idx] & 0xff) | ((v[idx + 1] & 0xff) << 8)) * 1000 / 1024;

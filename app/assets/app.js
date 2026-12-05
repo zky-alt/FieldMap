@@ -1042,6 +1042,7 @@
         if (pg && pg.clientWidth > 0) pg.scrollLeft = pg.clientWidth;
         var dots = document.querySelectorAll('#rpDots i');
         dots.forEach(function (d, i) { d.classList.toggle('on', i === 1); });
+        if (typeof syncRecPagerHeight === 'function') syncRecPagerHeight(1);
       });
     } else {
       document.body.style.removeProperty('--rp-h');
@@ -1078,7 +1079,7 @@
       spd:  { val: st.curSpd.toFixed(1), lbl: '实时速度 km/h' },
       maxAlt: { val: st.maxAl != null ? (Math.round(st.maxAl) + 'm') : '—', lbl: '最高海拔' },
       vam:  { val: ((ms / 3600000) >= 0.02 && st.gain >= 5) ? (Math.round(st.gain / (ms / 3600000)) + '') : '—', lbl: '爬升率 VAM' },
-      hr:   { val: (S.hr && S.hr.on && S.hr.bpm) ? String(S.hr.bpm) : '—', lbl: '实时心率 bpm' },
+      hr:   { val: isHrFresh() ? String(S.hr.bpm) : '—', lbl: '实时心率 bpm' },
       acc:  { val: (S.lastFix && S.lastFix.ac != null) ? ('±' + Math.round(S.lastFix.ac) + 'm') : '—', lbl: 'GPS 精度' },
       movTime:  { val: fmtHms(calcMovingMs()), lbl: '移动时间' },
       remDist:  { val: getNavMetrics().remDistTxt, lbl: '剩余距离 km' },
@@ -1153,7 +1154,7 @@
     if ($('rpAltChip')) $('rpAltChip').textContent = '海拔 ' + altTxt;
     var hrChip = $('rpHrChip');
     if (hrChip) {
-      if (S.hr && S.hr.on && S.hr.bpm) {
+      if (isHrFresh()) {
         hrChip.textContent = S.hr.bpm + ' bpm';
         hrChip.classList.remove('hidden');
       } else {
@@ -1977,7 +1978,7 @@
     h += '<div class="row" id="stWarnHrMax"><div class="grow"><b>设置心率提醒上限</b><small>建议按个人最大心率的 85%–90% 设定</small></div><span class="chev">' + wHrMax + ' bpm ›</span></div>';
     var lockCardOn = (NATIVE && typeof N.isLockCardEnabled === 'function') ? !!N.isLockCardEnabled() : (localStorage.getItem('lock_card_on') !== '0');
     h += '<div class="section">记录与播报</div>';
-    h += '<div class="row" id="stLockCard"><div class="grow"><b>锁屏户外大卡片</b><small>小米需开「锁屏显示」与「后台弹出界面」权限</small></div><span class="chev">' + (lockCardOn ? '已开启' : '已关闭') + '</span></div>';
+    h += '<div class="row" id="stLockCard"><div class="grow"><b>锁屏户外大卡片</b><small>基于常驻前台通知，仅需通知权限即可在锁屏看数据与快捷操作</small></div><span class="chev">' + (lockCardOn ? '已开启' : '已关闭') + '</span></div>';
     h += '<div class="st-lock-acts"><button type="button" class="st-lock-btn accent" id="stLockPermBtn">去开系统权限</button><button type="button" class="st-lock-btn" id="stLockPrevBtn">立即预览卡片</button></div>';
     h += '<div class="row" id="stVoice"><div class="grow"><b>' +
       (S.voice ? '语音播报已开启' : '语音播报已关闭') + '</b><small>转弯提示、每公里里程与心率预警</small></div>' +
@@ -1987,7 +1988,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 9.9.2</div>';
+    h += '<div class="aboutLine">山脊 · 版本 9.9.4</div>';
 
     openSheet(h, true);
     S.inDetail = null;
@@ -8059,16 +8060,37 @@
     }
   }
 
+  function isHrFresh() {
+    return !!(S.hr && S.hr.on && S.hr.bpm > 0 && S.hr.lastTs && (Date.now() - S.hr.lastTs) < 12000);
+  }
+  function clearStaleHrUI() {
+    S.hr.bpm = null;
+    S.hr.lastTs = 0;
+    if ($('hudHrRow')) $('hudHrRow').classList.add('hidden');
+    if ($('rpHrChip')) $('rpHrChip').classList.add('hidden');
+  }
+
   window.onHR = function (d) {
-    if (!d || !d.bpm) return;
+    if (!d) return;
+    if (d.contact === false || !d.bpm || d.bpm <= 0) {
+      clearStaleHrUI();
+      return;
+    }
     S.hr.bpm = d.bpm;
+    S.hr.lastTs = Date.now();
     S.hr.on = true;
-    $('hudHrRow').classList.remove('hidden');
-    $('hudHr').textContent = d.bpm;
+    if ($('hudHrRow')) $('hudHrRow').classList.remove('hidden');
+    if ($('hudHr')) $('hudHr').textContent = d.bpm;
     if (S.rec) S.hrLast = d.bpm;
     if (d.bpm >= S.hrAlert.high) hrAlert('心率偏高：' + d.bpm + ' bpm', 'high');
     else if (d.bpm <= S.hrAlert.low) hrAlert('心率偏低：' + d.bpm + ' bpm', 'low');
   };
+
+  setInterval(function () {
+    if (S.hr && S.hr.bpm && (!S.hr.lastTs || (Date.now() - S.hr.lastTs) >= 12000)) {
+      clearStaleHrUI();
+    }
+  }, 3000);
 
   var hrRetry = 0;
   function retryHRConnect() {
@@ -11035,6 +11057,29 @@
   window.addEventListener('unhandledrejection', function (e) {
     console.error('JS REJECT ' + (e.reason && e.reason.stack ? e.reason.stack : e.reason));
   });
+
+  function syncRecPagerHeight(forceIdx) {
+    var pg = $('rpPager');
+    if (!pg) return;
+    var pages = pg.querySelectorAll('.rp-page');
+    if (!pages.length) return;
+    var idx = (typeof forceIdx === 'number') ? forceIdx : (pg.clientWidth > 0 ? Math.round(pg.scrollLeft / pg.clientWidth) : 1);
+    idx = Math.max(0, Math.min(pages.length - 1, idx));
+    var h = Math.ceil(pages[idx].scrollHeight);
+    if (h > 40) pg.style.height = h + 'px';
+    if (typeof syncRecPanelHeight === 'function') setTimeout(syncRecPanelHeight, 200);
+  }
+  (function bindRecPagerAutoHeight() {
+    var pg = $('rpPager');
+    if (!pg || pg._ahBound) return;
+    pg._ahBound = true;
+    var tmr = null;
+    pg.addEventListener('scroll', function () {
+      if (tmr) clearTimeout(tmr);
+      tmr = setTimeout(function () { syncRecPagerHeight(); }, 70);
+    }, { passive: true });
+    window.addEventListener('resize', function () { syncRecPagerHeight(); });
+  })();
 
   /* ---------- 启动 ---------- */
   function boot() {

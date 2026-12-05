@@ -6580,3 +6580,22 @@ body.style-tactical .rp-act.hold-pause .rp-ico.hold {
   align-items: flex-start !important;
   transition: height 0.18s ease !important;
 }
+
+
+/* ============================================================================
+   v9.9.5: Remove Map Rotation — Restore Standard 100% Viewport #map
+   ============================================================================ */
+#map {
+  position: fixed !important;
+  inset: 0 !important;
+  left: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  margin: 0 !important;
+  transform: none !important;
+  transition: none !important;
+  will-change: auto !important;
+}

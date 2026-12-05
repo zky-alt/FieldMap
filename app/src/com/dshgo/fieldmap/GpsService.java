@@ -381,11 +381,9 @@ public class GpsService extends Service implements LocationListener, SensorEvent
 
     Notification buildNotification(String text) {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        // 通道 id 换到 v4：重要级别创建后不可改；v3(DEFAULT) 仍被 MIUI 归入「更多通知」折叠区，
-        // 提到 HIGH 才能进主通知区与锁屏（声音/震动已关闭，不会吵）
-        String chId = "gps_sport_card_v4";
+        String chId = "gps_sport_card_v2";
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel ch = new NotificationChannel(chId, "户外运动卡片", NotificationManager.IMPORTANCE_HIGH);
+            NotificationChannel ch = new NotificationChannel(chId, "户外运动卡片", NotificationManager.IMPORTANCE_LOW);
             ch.setShowBadge(false);
             ch.setSound(null, null);
             ch.enableVibration(false);
@@ -403,51 +401,58 @@ public class GpsService extends Service implements LocationListener, SensorEvent
         b.setContentTitle(recording ? (paused ? "山脊 · 已暂停" : "山脊 · 户外记录中") : "山脊")
          .setContentText(text)
          .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-         .setPriority(Notification.PRIORITY_DEFAULT)
          .setCategory(Notification.CATEGORY_NAVIGATION)
          .setVisibility(Notification.VISIBILITY_PUBLIC)
          .setOnlyAlertOnce(true)
          .setOngoing(true)
          .setContentIntent(piMain);
-        // 静音由通知渠道（sound=null, 无震动）保证；Notification.Builder 没有 setSilent
+        if (Build.VERSION.SDK_INT >= 29) {
+            b.setSilent(true);
+        }
         if (Build.VERSION.SDK_INT >= 31) {
             b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         }
 
         if (recording) {
-            // 用系统标准模板（BigTextStyle + Action），MIUI 上才能下拉展开；
-            // 自绘 RemoteViews 会失去系统的「展开」行为，只在锁屏显示紧凑样式。
             String distNum = String.format(java.util.Locale.US, "%.2f", totalDistM / 1000.0);
             String timeStr = fmtElapsed(activeElapsedMs());
             String altStr = fmtAltText();
             boolean wptFlash = System.currentTimeMillis() < lastQuickWptFlashUntil;
-            String status = wptFlash ? "山脊 · 已打点" : (paused ? "山脊 · 已暂停" : "山脊 · 记录中");
+            String statusCompact = wptFlash ? "山脊 · 已打点" : (paused ? "山脊 · 已暂停" : "山脊 · 记录中");
+            String statusBig = wptFlash ? "山脊 · 已打点" : (paused ? "山脊 · 已暂停" : "山脊 · 户外记录中");
+            int accentColor = Color.parseColor(paused ? "#D4B66C" : "#70A77B");
 
-            StringBuilder big = new StringBuilder();
-            big.append(distNum).append(" 公里 · 用时 ").append(timeStr).append('\n');
-            big.append(altStr).append(" · 点数 ").append(points.length()).append('\n');
-            big.append(paused ? "已暂停，点「继续」接着记录" : "记录中，点「暂停」可临时停止计时");
+            RemoteViews compactRv = new RemoteViews(getPackageName(), R.layout.notif_sport_compact);
+            compactRv.setTextViewText(R.id.nc_status, statusCompact);
+            compactRv.setTextViewText(R.id.nc_dist, distNum + " km");
+            compactRv.setTextColor(R.id.nc_dist, accentColor);
+            compactRv.setTextViewText(R.id.nc_time, timeStr);
+
+            RemoteViews bigRv = new RemoteViews(getPackageName(), R.layout.notif_sport_big);
+            bigRv.setTextViewText(R.id.nb_status, statusBig);
+            bigRv.setTextColor(R.id.nb_status, accentColor);
+            bigRv.setTextViewText(R.id.nb_dist, distNum);
+            bigRv.setTextViewText(R.id.nb_time, "用时 " + timeStr);
+            bigRv.setTextViewText(R.id.nb_alt, altStr);
+            bigRv.setTextViewText(R.id.nb_btn_pause, paused ? "继续" : "暂停");
+
+            Bitmap sqBmp = renderMiniTrackSquare();
+            if (sqBmp != null) {
+                bigRv.setImageViewBitmap(R.id.nb_track_img, sqBmp);
+            }
 
             Intent itToggle = new Intent(this, GpsService.class).setAction(paused ? "resume" : "pause");
             PendingIntent piToggle = PendingIntent.getService(this, paused ? 202 : 201, itToggle, pFlags);
             Intent itWpt = new Intent(this, GpsService.class).setAction("quick_wpt");
             PendingIntent piWpt = PendingIntent.getService(this, 203, itWpt, pFlags);
             PendingIntent piMap = PendingIntent.getActivity(this, 204, mainIt, pFlags);
-            Intent cardIt = new Intent(this, LockScreenActivity.class);
-            cardIt.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            PendingIntent piCard = PendingIntent.getActivity(this, 205, cardIt, pFlags);
 
-            b.setContentTitle(status)
-             .setContentText(distNum + " km · " + timeStr)
-             .setStyle(new Notification.BigTextStyle().bigText(big.toString()))
-             .addAction(new Notification.Action.Builder(
-                     android.R.drawable.ic_media_pause, paused ? "继续" : "暂停", piToggle).build())
-             .addAction(new Notification.Action.Builder(
-                     android.R.drawable.ic_menu_add, "快捷打点", piWpt).build())
-             .addAction(new Notification.Action.Builder(
-                     android.R.drawable.ic_menu_mylocation, "地图", piMap).build())
-             .addAction(new Notification.Action.Builder(
-                     android.R.drawable.ic_menu_view, "大卡片", piCard).build());
+            bigRv.setOnClickPendingIntent(R.id.nb_btn_pause, piToggle);
+            bigRv.setOnClickPendingIntent(R.id.nb_btn_wpt, piWpt);
+            bigRv.setOnClickPendingIntent(R.id.nb_btn_map, piMap);
+
+            b.setCustomContentView(compactRv);
+            b.setCustomBigContentView(bigRv);
         }
         return b.build();
     }

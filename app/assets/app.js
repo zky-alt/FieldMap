@@ -10283,113 +10283,313 @@
   }
   setInterval(checkSafetyAlerts, 5000);
 
-  /* ---------- v9.8.7: 全屏户外仪表盘 (战术数据大屏) ---------- */
+  /* ---------- v9.8.8: 全屏战术圆表盘户外仪表盘 (4套主题 + 浅岩灰阳光白表盘) ---------- */
   var _cockpitTimer = null;
 
-  function buildMiniEleSpark(pts) {
+  function polarXY(cx, cy, r, deg) {
+    var rad = (deg - 90) * Math.PI / 180;
+    return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
+  }
+  function svgArcPath(cx, cy, r, startDeg, endDeg) {
+    var p1 = polarXY(cx, cy, r, startDeg);
+    var p2 = polarXY(cx, cy, r, endDeg);
+    var large = (endDeg - startDeg) > 180 ? 1 : 0;
+    return 'M' + p1[0].toFixed(1) + ' ' + p1[1].toFixed(1) + ' A' + r + ' ' + r + ' 0 ' + large + ' 1 ' + p2[0].toFixed(1) + ' ' + p2[1].toFixed(1);
+  }
+  function buildTickMarks(cx, cy, rOut, rIn, startDeg, endDeg, count) {
+    var d = [];
+    for (var i = 0; i <= count; i++) {
+      var a = startDeg + (endDeg - startDeg) * (i / count);
+      var len = (i % 5 === 0) ? (rOut - rIn + 3) : (rOut - rIn);
+      var p1 = polarXY(cx, cy, rOut, a);
+      var p2 = polarXY(cx, cy, rOut - len, a);
+      d.push('M' + p1[0].toFixed(1) + ' ' + p1[1].toFixed(1) + 'L' + p2[0].toFixed(1) + ' ' + p2[1].toFixed(1));
+    }
+    return d.join(' ');
+  }
+
+  function buildBigArcGauge(opts) {
+    var frac = Math.max(0, Math.min(1, opts.frac || 0));
+    var sDeg = -135, eDeg = 135;
+    var valDeg = sDeg + (eDeg - sDeg) * Math.max(0.02, frac);
+    var ticks = buildTickMarks(80, 80, 66, 61, sDeg, eDeg, 30);
+    var bgArc = svgArcPath(80, 80, 72, sDeg, eDeg);
+    var fgArc = svgArcPath(80, 80, 72, sDeg, valDeg);
+    var gid = opts.gradId || 'gAlt';
+    return '<div class="cp-big-dial"><svg viewBox="0 0 160 160">' +
+      '<defs><linearGradient id="' + gid + '" x1="0%" y1="100%" x2="100%" y2="0%">' +
+        '<stop offset="0%" stop-color="' + opts.c1 + '"/><stop offset="100%" stop-color="' + opts.c2 + '"/>' +
+      '</linearGradient></defs>' +
+      '<path d="' + bgArc + '" fill="none" stroke="var(--cp-track)" stroke-width="6.5" stroke-linecap="round"/>' +
+      '<path d="' + fgArc + '" fill="none" stroke="url(#' + gid + ')" stroke-width="6.5" stroke-linecap="round"/>' +
+      '<path d="' + ticks + '" fill="none" stroke="var(--cp-dim)" stroke-width="1" opacity="0.45"/>' +
+      '<text x="80" y="45" text-anchor="middle" fill="var(--cp-dim)" font-size="11" font-weight="600">' + Geo.esc(opts.label) + '</text>' +
+      '<text x="80" y="88" text-anchor="middle" fill="' + (opts.valColor || 'var(--cp-txt)') + '" font-size="31" font-weight="800" style="font-variant-numeric:tabular-nums">' + Geo.esc(opts.val) + '</text>' +
+      '<text x="80" y="106" text-anchor="middle" fill="var(--cp-dim)" font-size="11">' + Geo.esc(opts.unit) + '</text>' +
+      '<text x="36" y="120" text-anchor="middle" fill="var(--cp-dim)" font-size="9" opacity="0.7">' + Geo.esc(opts.minLbl) + '</text>' +
+      '<text x="124" y="120" text-anchor="middle" fill="var(--cp-dim)" font-size="9" opacity="0.7">' + Geo.esc(opts.maxLbl) + '</text>' +
+      '<text x="80" y="138" text-anchor="middle" fill="var(--cp-dim)" font-size="10">' + Geo.esc(opts.foot) + '</text>' +
+    '</svg></div>';
+  }
+
+  function buildCompassDial(deg) {
+    var d = ((Math.round(deg || 0) % 360) + 360) % 360;
+    var dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    var dirTxt = dirs[Math.round(d / 45) % 8] + ' ' + d + '°';
+    var ticks = buildTickMarks(60, 60, 54, 50, 0, 345, 23);
+    return '<div class="cp-sm-dial"><svg viewBox="0 0 120 120">' +
+      '<path d="' + ticks + '" fill="none" stroke="var(--cp-dim)" stroke-width="1" opacity="0.4"/>' +
+      '<text x="60" y="21" text-anchor="middle" fill="var(--cp-green)" font-size="11" font-weight="800">N</text>' +
+      '<text x="102" y="64" text-anchor="middle" fill="var(--cp-dim)" font-size="10">E</text>' +
+      '<text x="18" y="64" text-anchor="middle" fill="var(--cp-dim)" font-size="10">W</text>' +
+      '<text x="60" y="109" text-anchor="middle" fill="var(--cp-dim)" font-size="9.5">S</text>' +
+      '<g transform="rotate(' + d + ' 60 52)"><polygon points="60,28 53,58 60,52 67,58" fill="var(--cp-green)"/></g>' +
+      '<text x="60" y="84" text-anchor="middle" fill="var(--cp-txt)" font-size="14" font-weight="700" style="font-variant-numeric:tabular-nums">' + dirTxt + '</text>' +
+      '<text x="60" y="96" text-anchor="middle" fill="var(--cp-dim)" font-size="8.5">航向</text>' +
+    '</svg></div>';
+  }
+
+  function buildSlopeDial(slopePct) {
+    var pct = (typeof slopePct === 'number' && isFinite(slopePct)) ? slopePct : 0;
+    var tilt = Math.max(-32, Math.min(32, -pct * 0.8));
+    var txt = (typeof slopePct === 'number' && isFinite(slopePct)) ? (pct.toFixed(1) + '%') : '—';
+    return '<div class="cp-sm-dial"><svg viewBox="0 0 120 120">' +
+      '<circle cx="60" cy="60" r="54" fill="none" stroke="var(--cp-track)" stroke-width="3.5"/>' +
+      '<text x="60" y="42" text-anchor="middle" fill="var(--cp-dim)" font-size="10">当前坡度</text>' +
+      '<text x="60" y="69" text-anchor="middle" fill="var(--cp-txt)" font-size="22" font-weight="800" style="font-variant-numeric:tabular-nums">' + txt + '</text>' +
+      '<g transform="rotate(' + tilt.toFixed(1) + ' 60 92)">' +
+        '<line x1="22" y1="92" x2="98" y2="92" stroke="var(--cp-green)" stroke-width="2.5" stroke-linecap="round"/>' +
+      '</g>' +
+    '</svg></div>';
+  }
+
+  function buildSpeedDial(kmh) {
+    var v = (typeof kmh === 'number' && isFinite(kmh)) ? Math.max(0, kmh) : 0;
+    var frac = Math.min(1, v / 12);
+    var bgArc = svgArcPath(60, 60, 53, -135, 135);
+    var fgArc = svgArcPath(60, 60, 53, -135, -135 + 270 * Math.max(0.03, frac));
+    return '<div class="cp-sm-dial"><svg viewBox="0 0 120 120">' +
+      '<path d="' + bgArc + '" fill="none" stroke="var(--cp-track)" stroke-width="5.5" stroke-linecap="round"/>' +
+      '<path d="' + fgArc + '" fill="none" stroke="var(--cp-green)" stroke-width="5.5" stroke-linecap="round"/>' +
+      '<text x="60" y="44" text-anchor="middle" fill="var(--cp-dim)" font-size="10">实时速度</text>' +
+      '<text x="60" y="72" text-anchor="middle" fill="var(--cp-txt)" font-size="23" font-weight="800" style="font-variant-numeric:tabular-nums">' + v.toFixed(1) + '</text>' +
+      '<text x="60" y="90" text-anchor="middle" fill="var(--cp-dim)" font-size="10">km/h</text>' +
+    '</svg></div>';
+  }
+
+  function buildCockpitEleChart(pts, curIdx) {
     var alts = [];
     (pts || []).forEach(function (p) { if (p && p.al != null && isFinite(p.al)) alts.push(p.al); });
-    if (alts.length < 2) return '<div style="font-size:11px;opacity:.5;padding:14px 0;text-align:center">开始记录轨迹后自动绘制实时海拔剖面</div>';
-    var step = Math.max(1, Math.floor(alts.length / 60));
+    if (alts.length < 2) {
+      return '<div style="font-size:11px;color:var(--cp-dim);padding:22px 0;text-align:center">开始记录或开启轨迹导航后自动绘制实时海拔剖面</div>';
+    }
+    var step = Math.max(1, Math.floor(alts.length / 70));
     var samp = [];
     for (var i = 0; i < alts.length; i += step) samp.push(alts[i]);
+    if (samp[samp.length - 1] !== alts[alts.length - 1]) samp.push(alts[alts.length - 1]);
     var mn = Math.min.apply(null, samp), mx = Math.max.apply(null, samp);
-    var span = Math.max(10, mx - mn);
-    var W = 320, H = 64;
+    var span = Math.max(20, mx - mn);
+    var W = 320, H = 78, L = 34, R = 6, T = 8, B = 8;
+    var pw = W - L - R, ph = H - T - B;
     var coords = samp.map(function (v, idx) {
-      var x = (idx / Math.max(1, samp.length - 1)) * W;
-      var y = H - 6 - ((v - mn) / span) * (H - 14);
-      return x.toFixed(1) + ',' + y.toFixed(1);
+      var x = L + (idx / Math.max(1, samp.length - 1)) * pw;
+      var y = T + ph - ((v - mn) / span) * ph;
+      return [x, y];
     });
-    var line = 'M' + coords.join(' L');
-    var area = line + ' L' + W + ',' + H + ' L0,' + H + ' Z';
-    return '<div class="cp-spark"><svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
-      '<defs><linearGradient id="cpEleG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#D4B66C" stop-opacity="0.35"/><stop offset="100%" stop-color="#D4B66C" stop-opacity="0.02"/></linearGradient></defs>' +
-      '<path d="' + area + '" fill="url(#cpEleG)"/><path d="' + line + '" fill="none" stroke="#D4B66C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>';
+    var line = 'M' + coords.map(function (c) { return c[0].toFixed(1) + ',' + c[1].toFixed(1); }).join(' L');
+    var area = line + ' L' + (L + pw).toFixed(1) + ',' + (T + ph) + ' L' + L + ',' + (T + ph) + ' Z';
+    var midAlt = Math.round((mn + mx) / 2);
+    var dotIdx = curIdx != null ? Math.min(coords.length - 1, Math.max(0, Math.round((curIdx / Math.max(1, alts.length - 1)) * (coords.length - 1)))) : (coords.length - 1);
+    var dc = coords[dotIdx];
+    return '<svg class="cp-ele-svg" viewBox="0 0 ' + W + ' ' + H + '">' +
+      '<defs><linearGradient id="cpEleFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--cp-green)" stop-opacity="0.34"/><stop offset="100%" stop-color="var(--cp-green)" stop-opacity="0.02"/></linearGradient></defs>' +
+      '<line x1="' + L + '" y1="' + T + '" x2="' + (L + pw) + '" y2="' + T + '" stroke="var(--cp-border)" stroke-dasharray="2 3"/>' +
+      '<line x1="' + L + '" y1="' + (T + ph / 2) + '" x2="' + (L + pw) + '" y2="' + (T + ph / 2) + '" stroke="var(--cp-border)" stroke-dasharray="2 3"/>' +
+      '<line x1="' + L + '" y1="' + (T + ph) + '" x2="' + (L + pw) + '" y2="' + (T + ph) + '" stroke="var(--cp-border)"/>' +
+      '<text x="' + (L - 4) + '" y="' + (T + 4) + '" text-anchor="end" fill="var(--cp-dim)" font-size="9">' + Math.round(mx) + '</text>' +
+      '<text x="' + (L - 4) + '" y="' + (T + ph / 2 + 3) + '" text-anchor="end" fill="var(--cp-dim)" font-size="9">' + midAlt + '</text>' +
+      '<text x="' + (L - 4) + '" y="' + (T + ph) + '" text-anchor="end" fill="var(--cp-dim)" font-size="9">' + Math.round(mn) + '</text>' +
+      '<path d="' + area + '" fill="url(#cpEleFill)"/>' +
+      '<path d="' + line + '" fill="none" stroke="var(--cp-green)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<line x1="' + dc[0].toFixed(1) + '" y1="' + dc[1].toFixed(1) + '" x2="' + dc[0].toFixed(1) + '" y2="' + (T + ph) + '" stroke="var(--cp-amber)" stroke-width="1.2" stroke-dasharray="3 2"/>' +
+      '<circle cx="' + dc[0].toFixed(1) + '" cy="' + dc[1].toFixed(1) + '" r="4" fill="var(--cp-dial-bg)" stroke="var(--cp-amber)" stroke-width="2.2"/>' +
+    '</svg>';
+  }
+
+  function fmtHMSExact(ms) {
+    var s = Math.max(0, Math.floor(ms / 1000));
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
   }
 
   function renderCockpitBody() {
     var body = $('cpBody');
     if (!body) return;
     var isRec = !!(S.rec && S.rec.on);
-    var pill = $('cpLivePill');
-    if (pill) {
-      pill.textContent = isRec ? '记录中' : '实时监测';
-      pill.classList.toggle('rec', isRec);
-    }
     var ll = getLivePosLatLon();
     var sun = calcSunTimes(ll[0], ll[1], new Date());
     var nav = getNavMetrics();
     var bt = getBaroTrend();
-    var distKm = isRec && S.rec.pts ? (Geo.trackDist(S.rec.pts) / 1000).toFixed(2) : '0.00';
     var elapsedMs = isRec && S.rec.start ? (Date.now() - S.rec.start) : 0;
+    var distKm = isRec && S.rec.pts ? (Geo.trackDist(S.rec.pts) / 1000) : 0;
+
     var curAlt = (S.lastFix && S.lastFix.al != null) ? Math.round(S.lastFix.al) : null;
-    if (curAlt == null && NATIVE && typeof N.demQuery === 'function') {
-      try { var dq = JSON.parse(N.demQuery(ll[0], ll[1]) || '{}'); if (typeof dq.alt === 'number') curAlt = Math.round(dq.alt); } catch (e) {}
+    var slopePct = null;
+    if (NATIVE && typeof N.demQuery === 'function') {
+      try {
+        var dq = JSON.parse(N.demQuery(ll[0], ll[1]) || '{}');
+        if (curAlt == null && typeof dq.alt === 'number') curAlt = Math.round(dq.alt);
+        if (typeof dq.slope === 'number' && isFinite(dq.slope)) slopePct = Math.tan(dq.slope * Math.PI / 180) * 100;
+      } catch (e) {}
     }
-    var gain = 0, loss = 0;
+
+    var gain = 0, loss = 0, maxAlt = curAlt;
     if (isRec && S.rec.pts && S.rec.pts.length > 1) {
       for (var i = 1; i < S.rec.pts.length; i++) {
         var a0 = S.rec.pts[i - 1].al, a1 = S.rec.pts[i].al;
+        if (a1 != null && (maxAlt == null || a1 > maxAlt)) maxAlt = Math.round(a1);
         if (a0 != null && a1 != null) { if (a1 > a0 + 2) gain += (a1 - a0); else if (a0 > a1 + 2) loss += (a0 - a1); }
       }
     }
-    var spdTxt = (S.lastFix && S.lastFix.sp != null) ? (S.lastFix.sp * 3.6).toFixed(1) : '0.0';
-    var wxWind = (S_WX_CACHE && S_WX_CACHE.windSpeed != null) ? (S_WX_CACHE.windSpeed + ' km/h · ' + (S_WX_CACHE.windDir || '')) : '未拉取气象';
-    var wxTemp = (S_WX_CACHE && S_WX_CACHE.temp != null) ? (S_WX_CACHE.temp + '°C（体感 ' + S_WX_CACHE.feelsLike + '°）') : '—';
-    var sunUrgent = !sun.afterSunset && sun.remainingMin <= 60;
+    var vam = (elapsedMs >= 60000 && gain >= 5) ? Math.round(gain / (elapsedMs / 3600000)) : 0;
+    var spdKmh = (S.lastFix && S.lastFix.sp != null) ? (S.lastFix.sp * 3.6) : 0;
+    var heading = (typeof S.heading === 'number' && isFinite(S.heading)) ? S.heading : 0;
 
-    var h = '';
-    h += '<div class="cp-card cp-hero">' +
-      '<div class="cp-hero-main">' +
-        '<small>' + (isRec ? '本次徒步里程' : '当前位置海拔') + '</small>' +
-        '<b>' + (isRec ? (distKm + '<i>km</i>') : ((curAlt != null ? curAlt : '—') + '<i>m</i>')) + '</b>' +
+    var hasHr = !!(S.hr && S.hr.on && S.hr.bpm);
+    var batPct = (NATIVE && typeof N.getBatteryPct === 'function') ? N.getBatteryPct() : -1;
+    var satCnt = (NATIVE && typeof N.getSatCount === 'function') ? N.getSatCount() : 0;
+    var accTxt = (S.lastFix && S.lastFix.ac != null) ? ('±' + Math.round(S.lastFix.ac) + ' m') : '待定位';
+    var gpsOk = !!(S.lastFix && S.lastFix.la != null);
+
+    // Exact HH:MM:SS sunset countdown
+    var nowD = new Date();
+    var setParts = sun.sunsetStr.split(':');
+    var setDate = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate(), parseInt(setParts[0], 10) || 18, parseInt(setParts[1], 10) || 0, 0);
+    var sunRemMs = setDate.getTime() - nowD.getTime();
+    var sunCdHMS = sunRemMs > 0 ? fmtHMSExact(sunRemMs) : '已日落';
+    var sunUrgent = sunRemMs > 0 && sunRemMs <= 3600000;
+
+    // 1. Top Tactical Header Bar
+    var h = '<div class="cp-topbar">' +
+      '<button type="button" class="cp-top-back" id="cpBackTop" aria-label="返回地图"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>' +
+      '<div class="cp-brand">' +
+        '<svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M3 19L10.5 6L15 13.5L17.5 10L21 19H3Z" fill="var(--cp-green)" opacity="0.9"/></svg>' +
+        '<div class="cp-brand-txt"><b>RIDGE</b><small>OUTDOOR DASHBOARD</small></div>' +
       '</div>' +
-      '<div class="cp-hero-side">' +
-        '<div class="cp-kv"><small>运动耗时</small><b>' + Geo.fmtDur(elapsedMs) + '</b></div>' +
-        '<div class="cp-kv"><small>实时速度</small><b>' + spdTxt + ' km/h</b></div>' +
+      '<div class="cp-gps-blk"><b><i class="cp-gps-dot ' + (gpsOk ? '' : 'off') + '"></i>' + (gpsOk ? 'GPS 已定位' : '搜索卫星') + '</b><small>' + (satCnt > 0 ? (satCnt + ' 卫星') : accTxt) + '</small></div>' +
+      '<div class="cp-dur-blk"><b>' + fmtHMSExact(elapsedMs) + '</b><small>运动时长</small></div>' +
+    '</div>';
+
+    // 2. Row 1: Big Altitude Gauge + VAM Col + Big HR (or Distance/Baro) Gauge
+    var altGauge = buildBigArcGauge({
+      gradId: 'gAlt', c1: '#6FA85A', c2: '#B5DF86',
+      label: '海拔', val: curAlt != null ? curAlt.toLocaleString('en-US') : '—', unit: 'm',
+      minLbl: '0', maxLbl: '3000',
+      foot: '最高 ' + (maxAlt != null ? (maxAlt + ' m') : '—'),
+      frac: curAlt != null ? Math.min(1, Math.max(0, curAlt / 3000)) : 0
+    });
+    var rightGauge = hasHr ? buildBigArcGauge({
+      gradId: 'gHr', c1: '#E5A14B', c2: '#E05749', valColor: 'var(--cp-amber)',
+      label: '心率', val: String(S.hr.bpm), unit: 'bpm',
+      minLbl: '50', maxLbl: '200',
+      foot: '实时心率监测',
+      frac: Math.min(1, Math.max(0, (S.hr.bpm - 50) / 150))
+    }) : buildBigArcGauge({
+      gradId: 'gDist', c1: '#D4B66C', c2: '#E89B4C', valColor: 'var(--cp-amber)',
+      label: isRec ? '里程' : '气压',
+      val: isRec ? distKm.toFixed(2) : ((S_WX_CACHE && S_WX_CACHE.pressure) ? String(S_WX_CACHE.pressure) : '1013'),
+      unit: isRec ? 'km' : 'hPa',
+      minLbl: isRec ? '0' : '960', maxLbl: isRec ? '30' : '1040',
+      foot: isRec ? ('配速 ' + (distKm > 0.05 ? fmtPace(distKm * 1000, elapsedMs) : '—')) : bt.status,
+      frac: isRec ? Math.min(1, distKm / 30) : 0.65
+    });
+
+    var vamBars = [22, 32, 40, 48, 56, 68, 82, 95].map(function (bh, idx) {
+      var op = (vam > 0) ? (0.35 + idx * 0.08) : 0.18;
+      return '<rect x="' + (idx * 7 + 2) + '" y="' + (28 - Math.round(bh * 0.26)) + '" width="4.5" height="' + Math.round(bh * 0.26) + '" rx="1.5" fill="var(--cp-green)" opacity="' + op.toFixed(2) + '"/>';
+    }).join('');
+
+    h += '<div class="cp-row-gauges">' +
+      altGauge +
+      '<div class="cp-vam-col">' +
+        '<small>爬升率</small>' +
+        '<div><b>' + vam + '</b><em>m/h</em></div>' +
+        '<svg viewBox="0 0 60 30" width="58" height="28">' + vamBars + '</svg>' +
+      '</div>' +
+      rightGauge +
+    '</div>';
+
+    // 3. Row 2: Compass + Tilting Slope Horizon + Speed
+    h += '<div class="cp-row-smalls">' +
+      buildCompassDial(heading) +
+      buildSlopeDial(slopePct) +
+      buildSpeedDial(spdKmh) +
+    '</div>';
+
+    // 4. Row 3: Navigation Info + Off-Track Card
+    var offNum = nav.on ? parseInt(nav.offTxt, 10) : 0;
+    var offWarn = nav.on && offNum >= 50;
+    h += '<div class="cp-row-nav">' +
+      '<div class="cp-panel">' +
+        '<div class="cp-p-head"><b>导航信息</b><span>' + (nav.on ? ('剩余 ' + nav.remDistTxt + ' km') : '未开启循迹') + '</span></div>' +
+        '<div class="cp-nav-4">' +
+          '<div><b>' + distKm.toFixed(2) + '</b><small>累计 km</small></div>' +
+          '<div><b>' + Math.round(gain) + ' m</b><small>累计爬升</small></div>' +
+          '<div><b>' + Math.round(loss) + ' m</b><small>累计下降</small></div>' +
+          '<div><b>' + nav.etaTxt + '</b><small>预计抵达</small></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="cp-panel cp-off-card">' +
+        '<div class="cp-p-head" style="justify-content:center;margin-bottom:2px"><b>偏离路线</b></div>' +
+        '<div class="cp-off-val ' + (offWarn ? 'warn' : '') + '">' + (nav.on ? (offNum + '<i>m</i>') : '—') + '</div>' +
+        '<div class="cp-off-bar"><i style="width:' + (nav.on ? Math.min(100, Math.max(12, offNum)) : 18) + '%"></i></div>' +
       '</div>' +
     '</div>';
 
-    h += '<div class="cp-card">' +
-      '<div class="wx-sun-top">' +
-        '<b class="' + (sunUrgent ? 'urgent' : '') + '">' + Geo.esc(sun.headline) + '</b>' +
-        '<small>天黑 ' + sun.duskStr + '</small>' +
-      '</div>' +
-      '<div class="wx-sun-bar"><i class="' + (sunUrgent ? 'urgent' : '') + '" style="width:' + Math.round(sun.progress * 100) + '%"></i></div>' +
-      '<div class="wx-sun-foot">' +
-        '<span>风速：' + Geo.esc(wxWind) + '</span>' +
-        '<span>气温：' + Geo.esc(wxTemp) + '</span>' +
-      '</div>' +
+    // 5. Row 4: Elevation Profile Chart
+    var profPts = (nav.on && S.nav && S.nav.track && S.nav.track.points) ? S.nav.track.points : (isRec && S.rec.pts ? S.rec.pts : []);
+    var startAlt = profPts.length && profPts[0].al != null ? (Math.round(profPts[0].al) + ' m') : '—';
+    var endAlt = profPts.length && profPts[profPts.length - 1].al != null ? (Math.round(profPts[profPts.length - 1].al) + ' m') : '—';
+    h += '<div class="cp-panel">' +
+      '<div class="cp-p-head"><b>海拔剖面</b><span>' + (nav.on ? ('剩余爬升 ' + nav.remGainTxt + ' m') : ('累计爬升 +' + Math.round(gain) + ' m')) + '</span></div>' +
+      buildCockpitEleChart(profPts, null) +
+      '<div class="cp-ele-foot"><span>起点 ' + startAlt + '</span><b>当前 ' + (curAlt != null ? (curAlt + ' m') : '—') + '</b><span>终点 ' + endAlt + '</span></div>' +
     '</div>';
 
-    if (nav.on) {
-      h += '<div class="cp-sec-lbl">循迹导航</div>' +
-        '<div class="cp-grid-4">' +
-          '<div class="cp-cell cp-nav-card"><small>剩余距离</small><b>' + nav.remDistTxt + '<i>km</i></b><em>预计抵达 ' + nav.etaTxt + '</em></div>' +
-          '<div class="cp-cell cp-nav-card"><small>剩余爬升</small><b>' + nav.remGainTxt + '<i>m</i></b><em>偏航距离 ' + nav.offTxt + '</em></div>' +
-        '</div>';
-    }
+    // 6. Row 5: Bottom Triple Cards (Environment | Sunset Countdown | Device Status)
+    var tStr = (S_WX_CACHE && S_WX_CACHE.temp != null) ? (S_WX_CACHE.temp + '°C') : '—';
+    var flStr = (S_WX_CACHE && S_WX_CACHE.feelsLike != null) ? (S_WX_CACHE.feelsLike + '°C') : '—';
+    var wMsStr = (S_WX_CACHE && S_WX_CACHE.windSpeed != null) ? ((Number(S_WX_CACHE.windSpeed) / 3.6).toFixed(1) + ' m/s') : '—';
+    var humStr = (S_WX_CACHE && S_WX_CACHE.humidity != null) ? (S_WX_CACHE.humidity + '%') : '—';
 
-    h += '<div class="cp-sec-lbl">地形与环境遥测</div>' +
-      '<div class="cp-grid-4">' +
-        '<div class="cp-cell"><small>当前海拔 / 落差</small><b>' + (curAlt != null ? curAlt : '—') + '<i>m</i></b><em>距起点 ' + getEleDiffTxt() + '</em></div>' +
-        '<div class="cp-cell"><small>累计爬升 / 下降</small><b>+' + Math.round(gain) + '<i>m</i></b><em>累计下降 -' + Math.round(loss) + 'm</em></div>' +
-        '<div class="cp-cell"><small>当前坡度</small><b>' + getLiveSlopeTxt() + '</b><em>移动时长 ' + Geo.fmtDur(calcMovingMs()) + '</em></div>' +
-        '<div class="cp-cell"><small>气压趋势</small><b>' + bt.shortTxt + '</b><em>' + bt.status + '</em></div>' +
-      '</div>';
-
-    h += '<div class="cp-card"><div class="cp-sec-lbl" style="margin:0 0 6px;padding:0">海拔剖面趋势</div>' +
-      buildMiniEleSpark(isRec ? S.rec.pts : []) + '</div>';
-
-    var hrTxt = (S.hr && S.hr.on && S.hr.bpm) ? ('心率 ' + S.hr.bpm + ' bpm') : '心率 未连';
-    var accTxt = (S.lastFix && S.lastFix.ac != null) ? ('GPS ±' + Math.round(S.lastFix.ac) + 'm') : 'GPS 待定位';
-    h += '<div class="cp-foot-pill">' +
-      '<span>' + ll[0].toFixed(4) + ', ' + ll[1].toFixed(4) + '</span>' +
-      '<span>' + hrTxt + ' · ' + accTxt + '</span>' +
+    h += '<div class="cp-row-bot">' +
+      '<div class="cp-panel">' +
+        '<div class="cp-p-head" style="margin-bottom:4px"><b>环境信息</b></div>' +
+        '<div class="cp-env-2x2">' +
+          '<div><b>' + tStr + '</b><small>气温</small></div>' +
+          '<div><b>' + flStr + '</b><small>体感</small></div>' +
+          '<div><b>' + wMsStr + '</b><small>风速</small></div>' +
+          '<div><b>' + humStr + '</b><small>湿度</small></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="cp-panel" style="display:flex;flex-direction:column;justify-content:space-between">' +
+        '<div class="cp-p-head" style="margin-bottom:0"><b>日落倒计时</b></div>' +
+        '<div class="cp-sun-big ' + (sunUrgent ? 'urgent' : '') + '">' + sunCdHMS + '</div>' +
+        '<div class="cp-sun-sub">' + sun.sunsetStr + ' 日落</div>' +
+      '</div>' +
+      '<div class="cp-panel" style="display:flex;flex-direction:column;justify-content:space-between">' +
+        '<div class="cp-p-head" style="margin-bottom:0"><b>设备状态</b></div>' +
+        '<div class="cp-bat-row">' +
+          '<svg viewBox="0 0 28 16" width="24" height="14" fill="none"><rect x="1" y="2" width="22" height="12" rx="3" stroke="var(--cp-green)" stroke-width="1.6"/><rect x="3.5" y="4.5" width="' + Math.round(17 * ((batPct >= 0 ? batPct : 80) / 100)) + '" height="7" rx="1.2" fill="var(--cp-green)"/><rect x="24.5" y="5.5" width="2.2" height="5" rx="1" fill="var(--cp-green)"/></svg>' +
+          '<b>' + (batPct >= 0 ? (batPct + '%') : '—') + '</b>' +
+        '</div>' +
+        '<div class="cp-dev-2"><div><b>' + (satCnt > 0 ? satCnt : '—') + '</b>卫星</div><div><b>' + accTxt + '</b>精度</div></div>' +
+      '</div>' +
     '</div>';
 
     body.innerHTML = h;
+    var btTop = $('cpBackTop');
+    if (btTop) btTop.onclick = closeCockpit;
   }
 
   function openCockpit() {
@@ -10398,7 +10598,7 @@
     cp.classList.add('on');
     renderCockpitBody();
     if (_cockpitTimer) clearInterval(_cockpitTimer);
-    _cockpitTimer = setInterval(renderCockpitBody, 1500);
+    _cockpitTimer = setInterval(renderCockpitBody, 1000);
   }
 
   function closeCockpit() {

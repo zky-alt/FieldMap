@@ -47,6 +47,8 @@ public class MainActivity extends Activity implements GpsService.Listener {
     boolean jsAlive = false;
     static MainActivity inst;
         volatile String pendingKmzImagesJson = "{}";
+        volatile int satCount = 0;
+        android.location.GnssStatus.Callback gnssCallback = null;
     volatile String pendingBtPayload = "";
     volatile android.bluetooth.BluetoothServerSocket btServerSock = null;
     volatile boolean btListening = false;
@@ -216,6 +218,21 @@ public class MainActivity extends Activity implements GpsService.Listener {
         web.loadUrl("file:///android_asset/index.html");
         keepScreenAlive(true);
         registerNetMonitor();
+        try {
+            if (Build.VERSION.SDK_INT >= 24 && checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                android.location.LocationManager lm = (android.location.LocationManager) getSystemService(Context.LOCATION_SERVICE);
+                if (lm != null) {
+                    gnssCallback = new android.location.GnssStatus.Callback() {
+                        @Override public void onSatelliteStatusChanged(android.location.GnssStatus status) {
+                            int used = 0, total = status.getSatelliteCount();
+                            for (int i = 0; i < total; i++) if (status.usedInFix(i)) used++;
+                            satCount = used > 0 ? used : total;
+                        }
+                    };
+                    lm.registerGnssStatusCallback(gnssCallback, new Handler(Looper.getMainLooper()));
+                }
+            }
+        } catch (Throwable ignored) {}
         handleIncomingIntent(getIntent());
     }
 
@@ -1735,6 +1752,19 @@ public class MainActivity extends Activity implements GpsService.Listener {
                 try { moveTaskToBack(true); } catch (Throwable ignored) {}
             }});
         }
+        @JavascriptInterface public int getBatteryPct() {
+            try {
+                android.os.BatteryManager bm = (android.os.BatteryManager) getSystemService(Context.BATTERY_SERVICE);
+                if (bm != null) {
+                    int pct = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                    if (pct >= 0 && pct <= 100) return pct;
+                }
+            } catch (Throwable ignored) {}
+            return -1;
+        }
+        @JavascriptInterface public int getSatCount() {
+            return satCount;
+        }
         @JavascriptInterface public String appInfo() {
             return "{\"sdk\":" + Build.VERSION.SDK_INT + ",\"device\":" + JSONObject.quote(Build.MODEL) + "}";
         }
@@ -1751,6 +1781,13 @@ public class MainActivity extends Activity implements GpsService.Listener {
         } catch (Throwable ignored) {}
         try { if (tts != null) { tts.stop(); tts.shutdown(); } } catch (Throwable ignored) {}
         try { if (hr != null) hr.disconnect(); } catch (Throwable ignored) {}
+        try {
+            if (Build.VERSION.SDK_INT >= 24 && gnssCallback != null) {
+                android.location.LocationManager lm = (android.location.LocationManager) getSystemService(Context.LOCATION_SERVICE);
+                if (lm != null) lm.unregisterGnssStatusCallback(gnssCallback);
+                gnssCallback = null;
+            }
+        } catch (Throwable ignored) {}
         inst = null;
         super.onDestroy();
     }

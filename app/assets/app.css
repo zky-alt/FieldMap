@@ -5755,3 +5755,170 @@ body.style-light .cp-sec-lbl { color: rgba(26,31,28,0.54); }
   font-variant-numeric: tabular-nums;
 }
 body.style-light .cp-foot-pill { background: #F7F6F0; border-color: rgba(26,31,28,0.10); }
+
+
+/* ============================================================================
+   v9.8.8 Tactical Circular-Gauge Outdoor Cockpit (4-Theme + Sunlight White Dial)
+   ============================================================================ */
+.cockpit {
+  --cp-bg: #111513;
+  --cp-card: rgba(20, 25, 22, 0.84);
+  --cp-dial-bg: rgba(12, 16, 14, 0.90);
+  --cp-border: rgba(255, 255, 255, 0.10);
+  --cp-txt: #F1F4F2;
+  --cp-dim: rgba(241, 244, 242, 0.56);
+  --cp-track: rgba(255, 255, 255, 0.11);
+  --cp-green: #8CC46E;
+  --cp-amber: #E5A14B;
+  --cp-red: #E06354;
+  --cp-blue: #6FB3E0;
+  background-color: var(--cp-bg) !important;
+  color: var(--cp-txt) !important;
+  padding: calc(var(--safeT) + 8px) 12px calc(var(--safeB) + 12px) !important;
+}
+body.style-tactical:not(.style-light) .cockpit {
+  --cp-bg: #181D1A;
+  --cp-card: rgba(25, 30, 27, 0.86);
+  background-image: var(--tactical-bg-img, none);
+}
+body.style-forest:not(.style-light) .cockpit {
+  --cp-bg: #111D17;
+  --cp-card: rgba(18, 31, 24, 0.86);
+  --cp-green: #82C98A;
+}
+body.style-light .cockpit {
+  --cp-bg: #E9E8DF;
+  --cp-card: #F7F6F0;
+  --cp-dial-bg: #FAF9F4;
+  --cp-border: rgba(26, 31, 28, 0.12);
+  --cp-txt: #1A1F1C;
+  --cp-dim: rgba(26, 31, 28, 0.58);
+  --cp-track: rgba(26, 31, 28, 0.12);
+  --cp-green: #556D3F;
+  --cp-amber: #C47A1E;
+  --cp-red: #C44738;
+  --cp-blue: #2F75A6;
+}
+.cp-head {
+  display: none !important;
+}
+.cp-body {
+  padding-top: 0 !important;
+  gap: 8px !important;
+}
+/* Top Tactical Header Bar */
+.cp-topbar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px; border-radius: 14px;
+  background: var(--cp-card); border: 1px solid var(--cp-border);
+}
+.cp-top-back {
+  width: 32px; height: 32px; border-radius: 8px;
+  border: 1px solid var(--cp-border); background: rgba(128,128,128,0.08);
+  color: var(--cp-txt); display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.cp-brand { display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0; }
+.cp-brand-txt b { display: block; font-size: 13.5px; letter-spacing: 0.8px; line-height: 1.1; }
+.cp-brand-txt small { display: block; font-size: 8.5px; color: var(--cp-dim); letter-spacing: 0.6px; margin-top: 1px; }
+.cp-gps-blk { text-align: right; padding-right: 8px; border-right: 1px solid var(--cp-border); }
+.cp-gps-blk b { display: flex; align-items: center; justify-content: flex-end; gap: 4px; font-size: 11px; font-weight: 600; }
+.cp-gps-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cp-green); display: inline-block; }
+.cp-gps-dot.off { background: var(--cp-dim); }
+.cp-gps-blk small { display: block; font-size: 10px; color: var(--cp-dim); font-variant-numeric: tabular-nums; }
+.cp-dur-blk { text-align: right; min-width: 68px; }
+.cp-dur-blk b { display: block; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.cp-dur-blk small { display: block; font-size: 9.5px; color: var(--cp-dim); }
+
+/* Row 1: Twin Big Gauges + Center Narrow VAM */
+.cp-row-gauges {
+  display: grid; grid-template-columns: 1fr 78px 1fr; gap: 8px; align-items: stretch;
+}
+.cp-big-dial {
+  position: relative; aspect-ratio: 1 / 1;
+  border-radius: 50%; background: var(--cp-dial-bg);
+  border: 1px solid var(--cp-border);
+  box-shadow: inset 0 2px 14px rgba(0,0,0,0.22);
+  display: flex; align-items: center; justify-content: center;
+}
+body.style-light .cp-big-dial { box-shadow: inset 0 2px 8px rgba(0,0,0,0.06), 0 2px 8px rgba(0,0,0,0.05); }
+.cp-big-dial svg { width: 100%; height: 100%; display: block; }
+.cp-vam-col {
+  background: var(--cp-card); border: 1px solid var(--cp-border);
+  border-radius: 14px; padding: 8px 6px;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  text-align: center;
+}
+.cp-vam-col small { font-size: 10px; color: var(--cp-dim); }
+.cp-vam-col b { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.cp-vam-col em { font-style: normal; font-size: 10px; color: var(--cp-dim); }
+
+/* Row 2: Triple Small Circular Dials */
+.cp-row-smalls {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+}
+.cp-sm-dial {
+  position: relative; aspect-ratio: 1 / 1;
+  border-radius: 50%; background: var(--cp-dial-bg);
+  border: 1px solid var(--cp-border);
+  box-shadow: inset 0 2px 10px rgba(0,0,0,0.20);
+  display: flex; align-items: center; justify-content: center;
+}
+body.style-light .cp-sm-dial { box-shadow: inset 0 1px 6px rgba(0,0,0,0.05), 0 2px 6px rgba(0,0,0,0.04); }
+.cp-sm-dial svg { width: 100%; height: 100%; display: block; }
+
+/* Row 3: Navigation Info + Off-Track Card */
+.cp-row-nav {
+  display: grid; grid-template-columns: 1fr 96px; gap: 8px;
+}
+.cp-panel {
+  background: var(--cp-card); border: 1px solid var(--cp-border);
+  border-radius: 14px; padding: 10px 11px;
+}
+.cp-p-head {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 11px; color: var(--cp-dim); margin-bottom: 8px;
+}
+.cp-p-head b { color: var(--cp-txt); font-weight: 600; font-size: 11.5px; display: inline-flex; align-items: center; gap: 5px; }
+.cp-nav-4 {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; text-align: center;
+}
+.cp-nav-4 div { border-right: 1px solid var(--cp-border); padding-right: 3px; }
+.cp-nav-4 div:last-child { border-right: 0; padding-right: 0; }
+.cp-nav-4 b { display: block; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cp-nav-4 small { display: block; font-size: 9.5px; color: var(--cp-dim); margin-top: 2px; }
+.cp-off-card {
+  display: flex; flex-direction: column; justify-content: space-between; text-align: center;
+}
+.cp-off-val { font-size: 24px; font-weight: 700; color: var(--cp-green); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.cp-off-val.warn { color: var(--cp-red); }
+.cp-off-val i { font-style: normal; font-size: 12px; margin-left: 2px; }
+.cp-off-bar { height: 4px; border-radius: 99px; background: var(--cp-track); overflow: hidden; margin-top: 4px; }
+.cp-off-bar i { display: block; height: 100%; background: var(--cp-green); border-radius: 99px; }
+
+/* Row 4: Elevation Profile */
+.cp-ele-svg { width: 100%; height: 84px; display: block; }
+.cp-ele-foot {
+  display: flex; justify-content: space-between; font-size: 10px;
+  color: var(--cp-dim); margin-top: 4px; font-variant-numeric: tabular-nums;
+}
+.cp-ele-foot b { color: var(--cp-txt); font-weight: 600; }
+
+/* Row 5: Triple Bottom Cards */
+.cp-row-bot {
+  display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 8px;
+}
+.cp-env-2x2 {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px;
+}
+.cp-env-2x2 b { display: block; font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cp-env-2x2 small { display: block; font-size: 9.5px; color: var(--cp-dim); }
+.cp-sun-big {
+  font-size: 20px; font-weight: 700; color: var(--cp-amber);
+  font-variant-numeric: tabular-nums; text-align: center; margin: 8px 0 4px;
+}
+.cp-sun-big.urgent { color: var(--cp-red); }
+.cp-sun-sub { font-size: 10.5px; color: var(--cp-dim); text-align: center; font-variant-numeric: tabular-nums; }
+.cp-bat-row { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; }
+.cp-bat-row b { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cp-dev-2 { display: flex; justify-content: space-between; font-size: 10px; color: var(--cp-dim); font-variant-numeric: tabular-nums; }
+.cp-dev-2 b { display: block; font-size: 12px; color: var(--cp-txt); }

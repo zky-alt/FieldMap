@@ -406,9 +406,7 @@ public class GpsService extends Service implements LocationListener, SensorEvent
          .setOnlyAlertOnce(true)
          .setOngoing(true)
          .setContentIntent(piMain);
-        if (Build.VERSION.SDK_INT >= 29) {
-            b.setSilent(true);
-        }
+        // 静音由通知渠道 IMPORTANCE_LOW 保证（Notification.Builder 没有 setSilent）
         if (Build.VERSION.SDK_INT >= 31) {
             b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         }

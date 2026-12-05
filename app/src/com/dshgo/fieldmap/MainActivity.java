@@ -372,6 +372,12 @@ public class MainActivity extends Activity implements GpsService.Listener {
         });
     }
 
+    void toast(final String m) {
+        runOnUiThread(new Runnable() {
+            public void run() { Toast.makeText(MainActivity.this, m, Toast.LENGTH_SHORT).show(); }
+        });
+    }
+
     boolean hasLocPerm() {
         return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }

@@ -612,7 +612,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
                     in.close();
                     byte[] raw = bo.toByteArray();
                     if (low.endsWith(".hgt")) {
-                        File dst = new File(DemReader.dir(MainActivity.this), name.replaceAll("[^\w.]", "_"));
+                        File dst = new File(DemReader.dir(MainActivity.this), name.replaceAll("[^\\w.]", "_"));
                         FileOutputStream fo = new FileOutputStream(dst);
                         fo.write(raw); fo.close();
                         toast("已导入本地 DEM 高程文件：" + dst.getName());
@@ -620,7 +620,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
                         return;
                     }
                     if (low.endsWith(".mbtiles")) {
-                        File dst = new File(Mbtiles.dir(MainActivity.this), name.replaceAll("[^\w\u4e00-\u9fa5.]", "_"));
+                        File dst = new File(Mbtiles.dir(MainActivity.this), name.replaceAll("[^\\w\\u4e00-\\u9fa5.]", "_"));
                         FileOutputStream fo = new FileOutputStream(dst);
                         fo.write(raw); fo.close();
                         js("window.onMbtiles&&window.onMbtiles(" + Mbtiles.list(MainActivity.this).toString() + ")");

@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#14191b">
+<title>山脊</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="style-ridge">
+<div id="map"></div>
+<div id="crosshair" class="crosshair hidden" aria-hidden="true">
+  <svg viewBox="0 0 40 40" width="38" height="38" fill="none">
+    <circle cx="20" cy="20" r="9" stroke="currentColor" stroke-width="1.4" opacity="0.85"/>
+    <line x1="20" y1="2" x2="20" y2="12" stroke="currentColor" stroke-width="1.6"/>
+    <line x1="20" y1="28" x2="20" y2="38" stroke="currentColor" stroke-width="1.6"/>
+    <line x1="2" y1="20" x2="12" y2="20" stroke="currentColor" stroke-width="1.6"/>
+    <line x1="28" y1="20" x2="38" y2="20" stroke="currentColor" stroke-width="1.6"/>
+    <circle cx="20" cy="20" r="2" fill="#FC4C02"/>
+  </svg>
+</div>
+<div id="moveWptBar" class="move-wpt-bar hidden">
+  <span id="moveWptHint">拖动地图将准星对准新位置</span>
+  <div class="move-wpt-btns">
+    <button id="moveWptCancel">取消</button>
+    <button id="moveWptOk" class="ok">确认移动</button>
+  </div>
+</div>
+
+<!-- Ridge field header -->
+<header id="topbar">
+  <div class="brand-lockup">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 512 512" width="24" height="24" aria-hidden="true">
+        <defs><mask id="ridgeBrandMask"><rect width="512" height="512" fill="#fff"/><polyline points="178,402 362,318 164,258 312,186" fill="none" stroke="#000" stroke-width="26" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="6"/></mask></defs>
+        <polygon points="232,96 286,204 304,200 374,316 408,396 106,396" fill="currentColor" mask="url(#ridgeBrandMask)"/>
+      </svg>
+    </span>
+    <div class="brand-copy"><b id="tTitle">山脊</b><span id="tSub">高德卫星</span></div>
+  </div>
+  <div class="top-actions">
+  <button class="pill-seg" id="btnSearch" aria-label="搜索地点" title="搜索地点">
+    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+  </button>
+  <button class="pill wx-pill" id="btnWeather" aria-label="气象">
+    <span class="ico" id="wxPillIco"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></span>
+    <em id="wxPillTxt">天气</em>
+  </button>
+    <button class="pill-seg" id="btnSettings" aria-label="设置">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.56V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.7 15a1.7 1.7 0 0 0-1.56-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.7 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.1a1.7 1.7 0 0 0 1.56 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </div>
+</header>
+
+<!-- Map instrument dock -->
+<div id="rightStack">
+  <div class="map-dock-group">
+  <div class="fab compass" id="compassBox">
+    <div class="rose">
+      <span class="n">N</span>
+      <div class="needle"><i class="red"></i><i class="grey"></i></div>
+    </div>
+  </div>
+  <div class="zoom-badge" id="zoomBadge" title="当前缩放级别">14.0</div>
+  <button class="fab" id="btnFullMap" aria-label="全屏看图" title="全屏看图">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+  </button>
+  <button class="fab" id="btnLayers" aria-label="底图与叠加层">
+    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>
+  </button>
+  </div>
+  <div class="map-dock-group map-dock-actions">
+  <button class="fab" id="btnLocate" aria-label="定位">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>
+  </button>
+  <button class="fab" id="btnImport" aria-label="导入与新建">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+  <button class="fab hidden" id="btnPhoto" aria-label="拍照">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 8.5h2.6l1.4-2h8l1.4 2H20a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z"/>
+      <circle cx="12" cy="13.2" r="3.4"/>
+    </svg>
+  </button>
+  </div>
+</div>
+
+<!-- Track Point Inspector Floating Glass Card -->
+<div id="trkInfoCard" class="trk-info-card hidden">
+  <div class="tic-head">
+    <b id="ticTitle">轨迹片段</b>
+    <div class="tic-btns">
+      <button id="ticDetail">详情</button>
+      <button id="ticClose">✕</button>
+    </div>
+  </div>
+  <div class="tic-body" id="ticBody"></div>
+</div>
+
+<!-- Waypoint Lightweight Floating Quick Pill -->
+<div id="wptQuickPill" class="wpt-quick-pill hidden">
+  <button class="wqp-btn" id="wqpPhoto" aria-label="附件照片">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5h2.6l1.4-2h8l1.4 2H20a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.2"/></svg>
+  </button>
+  <span class="wqp-div"></span>
+  <button class="wqp-name" id="wqpEdit">路点名称</button>
+  <span class="wqp-div"></span>
+  <button class="wqp-btn accent" id="wqpNav" aria-label="导航">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+  </button>
+  <button class="wqp-close" id="wqpClose" aria-label="关闭">✕</button>
+</div>
+
+<div id="navBanner">
+  <div class="navInfo">
+    <b id="navRemain">—</b>
+    <small id="navOff">沿轨迹导航中</small>
+    <small id="navHint" style="display:none"></small>
+  </div>
+  <button id="navStop">结束</button>
+  <div id="navProg" class="nav-prog"><i id="navProgFill"></i></div>
+</div>
+
+<!-- Legacy HUD kept hidden when recPanel is active for compatibility -->
+<div id="hud" class="hidden">
+  <div class="hud-row"><span id="hudDist">0.00</span><small>公里</small></div>
+  <div class="hud-row"><span id="hudTime">00:00</span><small>用时</small></div>
+  <div class="hud-row"><span id="hudAlt">—</span><small>海拔</small></div>
+  <div class="hud-row hidden" id="hudHrRow"><span id="hudHr">—</span><small>心率</small></div>
+</div>
+
+<div id="coordChip"></div>
+<div id="scaleHost" aria-hidden="true"></div>
+
+<!-- Idle Bottom Bar: Single Centered Start Record Pill -->
+<div id="bottomBar">
+  <div class="recRow">
+    <button id="btnPause" class="pauseBtn hidden" aria-label="暂停">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+        <rect x="7" y="5.5" width="3.6" height="13" rx="1.6"/>
+        <rect x="13.4" y="5.5" width="3.6" height="13" rx="1.6"/>
+      </svg>
+    </button>
+    <button id="btnRecord" class="rec"><span class="dot"></span><b>开始记录</b></button>
+  </div>
+</div>
+
+<!-- 2bulu-Inspired Apple Liquid Glass Recording Dashboard (Shown when Recording / Paused) -->
+<div id="recPanel" class="rec-panel hidden">
+  <div class="rp-grab-row" id="rpToggle" aria-label="展开或收起记录面板">
+    <span class="rp-grab"></span>
+  </div>
+  <div class="rp-head">
+    <div class="rp-status">
+      <i class="rp-dot" id="rpDot"></i>
+      <b id="rpStateTxt">徒步记录中</b>
+    </div>
+    <div class="rp-head-right">
+      <button class="rp-mine-btn" id="rpCockpitBtn" aria-label="全屏户外仪表盘">仪表</button>
+      <button class="rp-mine-btn" id="rpMineBtn" aria-label="我的轨迹与路点">我的</button>
+      <button class="rp-fold-btn" id="rpFoldBtn" aria-label="收起或展开">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="rp-chips-row">
+    <span class="rp-alt-chip" id="rpAltChip">海拔 —</span>
+    <span class="rp-hr-chip hidden" id="rpHrChip">— bpm</span>
+  </div>
+  <div class="rp-mini-strip" id="rpMiniStrip">
+    <div class="rp-ms-item"><b id="rpMiniDist">0.00</b><small>里程 km</small></div>
+    <div class="rp-ms-sep"></div>
+    <div class="rp-ms-item"><b id="rpMiniTime">00:00:00</b><small>用时</small></div>
+    <div class="rp-ms-sep"></div>
+    <div class="rp-ms-item"><b id="rpMiniPace">--'--''</b><small id="rpMiniPaceLbl">平均配速</small></div>
+  </div>
+
+  <div class="rp-pager" id="rpPager">
+    <!-- 左页 (0)：实时海拔剖面曲线 -->
+    <div class="rp-page">
+      <div class="rp-chart-wrap">
+        <div class="rp-chart-head">
+          <span>实时海拔剖面</span>
+          <em id="rpEleMeta">等待高程点…</em>
+        </div>
+        <canvas id="rpEleCanvas" class="rp-ele-canvas"></canvas>
+      </div>
+    </div>
+    <!-- 中页 (1 · 默认主屏)：累计爬升 / 里程 / 运动耗时 -->
+    <div class="rp-page">
+      <div class="rp-metrics rp-metrics-5">
+        <div class="rp-side-col">
+          <div class="rp-stat rp-tappable" id="rpSlotL" title="点击切换指标">
+            <b id="rpGain">--'--''</b>
+            <small id="rpSlotLLbl">平均配速 ▾</small>
+          </div>
+          <div class="rp-stat rp-tappable" id="rpSlotL2" title="点击切换指标">
+            <b id="rpSlotL2Val">+0m</b>
+            <small id="rpSlotL2Lbl">累计爬升 ▾</small>
+          </div>
+        </div>
+        <div class="rp-stat hero">
+          <b id="rpDist">0.00</b>
+          <small>里程(公里)</small>
+        </div>
+        <div class="rp-side-col">
+          <div class="rp-stat rp-tappable" id="rpSlotR" title="点击切换指标">
+            <b id="rpTime">00:00:00</b>
+            <small id="rpSlotRLbl">运动耗时 ▾</small>
+          </div>
+          <div class="rp-stat rp-tappable" id="rpSlotR2" title="点击切换指标">
+            <b id="rpSlotR2Val">0.0</b>
+            <small id="rpSlotR2Lbl">实时速度 ▾</small>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- 右页 (2)：专业 3x3 九宫格自定义指标 -->
+    <div class="rp-page">
+      <div class="rp-p2-head">
+        <span></span>
+        <button type="button" class="rp-p2-cfg" id="rpProCfg" aria-label="自定义 9 格指标">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          配置
+        </button>
+      </div>
+      <div class="rp-pro-grid rp-pro-grid-9" id="rpProGrid">
+        <div class="rp-pro-cell" data-p2="0"><b id="rpP2V0">-0m</b><small id="rpP2L0">累计下降</small></div>
+        <div class="rp-pro-cell" data-p2="1"><b id="rpP2V1">—</b><small id="rpP2L1">最高海拔</small></div>
+        <div class="rp-pro-cell" data-p2="2"><b id="rpP2V2">—</b><small id="rpP2L2">爬升率</small></div>
+        <div class="rp-pro-cell" data-p2="3"><b id="rpP2V3">00:00</b><small id="rpP2L3">移动时间</small></div>
+        <div class="rp-pro-cell" data-p2="4"><b id="rpP2V4">—</b><small id="rpP2L4">剩余距离</small></div>
+        <div class="rp-pro-cell" data-p2="5"><b id="rpP2V5">—</b><small id="rpP2L5">剩余爬升</small></div>
+        <div class="rp-pro-cell" data-p2="6"><b id="rpP2V6">—</b><small id="rpP2L6">日落倒计时</small></div>
+        <div class="rp-pro-cell" data-p2="7"><b id="rpP2V7">—</b><small id="rpP2L7">气压趋势</small></div>
+        <div class="rp-pro-cell" data-p2="8"><b id="rpP2V8">—</b><small id="rpP2L8">GPS 精度</small></div>
+      </div>
+    </div>
+  </div>
+  <div class="rp-dots" id="rpDots">
+    <i data-pg="0"></i>
+    <i class="on" data-pg="1"></i>
+    <i data-pg="2"></i>
+  </div>
+
+  <!-- Action Row: Recording State (Hold-to-Pause prevents accidental taps) -->
+    <!-- Collapsed Quick Action Bar (Generous 2-Button Outdoor Bar) -->
+  <div class="rp-mini-bar" id="rpMiniActs">
+    <button class="rp-mini-pill photo" id="rpMiniPhoto" aria-label="快速拍摄">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5h2.6l1.4-2h8l1.4 2H20a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.2"/></svg>
+      <span>拍摄</span>
+    </button>
+    <button class="rp-mini-pill hold-mini" id="rpMiniPause" aria-label="长按暂停或继续">
+      <span class="mini-fill"></span>
+      <span class="mini-content">
+        <span class="mini-glyph" id="rpMiniPauseIco"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><rect x="7" y="5.5" width="3.6" height="13" rx="1.4"/><rect x="13.4" y="5.5" width="3.6" height="13" rx="1.4"/></svg></span>
+        <span id="rpMiniPauseTxt">长按暂停</span>
+      </span>
+    </button>
+  </div>
+
+  <div class="rp-actions" id="rpActsRec">
+    <button class="rp-act" id="rpWpt">
+      <span class="rp-ico"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 1 1 13 0c0 5.2-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.2"/></svg></span>
+      <em>打点</em>
+    </button>
+    <button class="rp-act primary" id="rpPhoto">
+      <span class="rp-ico cam"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5h2.6l1.4-2h8l1.4 2H20a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.4"/></svg></span>
+      <em>拍摄</em>
+    </button>
+    <button class="rp-act" id="rpTools">
+      <span class="rp-ico"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/></svg></span>
+      <em>工具</em>
+    </button>
+    <button class="rp-act hold-pause" id="rpHoldPause">
+      <span class="rp-ico hold">
+        <svg class="hold-ring" viewBox="0 0 56 56" width="56" height="56"><circle class="hold-bg" cx="28" cy="28" r="25"/><circle class="hold-fg" cx="28" cy="28" r="25"/></svg>
+        <svg class="hold-glyph" viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><rect x="7" y="5.5" width="3.6" height="13" rx="1.6"/><rect x="13.4" y="5.5" width="3.6" height="13" rx="1.6"/></svg>
+      </span>
+      <em>长按暂停</em>
+    </button>
+  </div>
+
+  <!-- Action Row: Paused State (Matches 2bulu Paused Layout: Settings | Resume | Stop | Photo) -->
+  <div class="rp-actions hidden" id="rpActsPaused">
+    <button class="rp-act" id="rpSet">
+      <span class="rp-ico"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.56V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.7 15a1.7 1.7 0 0 0-1.56-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.7 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.1a1.7 1.7 0 0 0 1.56 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>
+      <em>设置</em>
+    </button>
+    <button class="rp-act" id="rpResume">
+      <span class="rp-ico resume"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M8 5.5l11 6.5-11 6.5z"/></svg></span>
+      <em>继续</em>
+    </button>
+    <button class="rp-act" id="rpStop">
+      <span class="rp-ico stop"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
+      <em>结束</em>
+    </button>
+    <button class="rp-act" id="rpPhoto2">
+      <span class="rp-ico cam"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5h2.6l1.4-2h8l1.4 2H20a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.4"/></svg></span>
+      <em>拍摄</em>
+    </button>
+  </div>
+</div>
+
+<div id="sheet" class="sheet">
+  <div class="grab"></div>
+  <button id="sheetClose" class="sheet-close" aria-label="返回地图"><span></span><span></span></button>
+  <div class="sheet-body" id="sheetBody"></div>
+</div>
+<div id="mask"></div>
+<div id="toast"></div>
+<!-- Live Map Track Color Mode Switcher + Dynamic Legend -->
+<div id="colorBar" class="color-bar hidden">
+  <div id="cbLegend" class="cb-legend hidden"></div>
+  <div class="cb-row">
+    <div class="cb-pills" id="cbPills">
+      <button data-cb="single">单色</button>
+      <button data-cb="ele">海拔</button>
+      <button data-cb="speed">速度</button>
+      <button data-cb="slope">坡度</button>
+      <button data-cb="sig">信号</button>
+    </div>
+    <button class="cb-act" id="cbDetail">详情</button>
+    <button class="cb-close" id="cbClose" aria-label="关闭">✕</button>
+  </div>
+</div>
+
+<!-- Dedicated Bottom Playback Control Bar (Zero Top/Right Occlusion) -->
+<div id="playBar" class="play-bar hidden">
+  <div class="pb-top">
+    <span class="pb-meta" id="pbMeta">0.00 / 0.00 km</span>
+    <div class="pb-track"><i id="pbFill"></i></div>
+    <span class="pb-pct" id="pbPct">0%</span>
+  </div>
+  <div class="pb-acts">
+    <button class="pb-btn" id="pbToggle">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><rect x="6.5" y="5" width="3.8" height="14" rx="1.2"/><rect x="13.7" y="5" width="3.8" height="14" rx="1.2"/></svg>
+      <span id="pbToggleTxt">暂停</span>
+    </button>
+    <button class="pb-btn pb-spd" id="pbSpeed">1×</button>
+    <button class="pb-btn pb-stop" id="pbStop">
+      <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>
+      <span>结束</span>
+    </button>
+  </div>
+</div>
+
+<nav id="bottomNav" class="bottom-nav" aria-label="主导航">
+  <button id="navMap" class="nav-item active" aria-label="地图">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15m6-12v15"/></svg><span>地图</span>
+  </button>
+  <button id="btnTools" class="nav-item" aria-label="户外工具箱">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16v12H4zM8 8V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v3M4 13h16"/><path d="M10 13v2h4v-2"/></svg><span>工具</span>
+  </button>
+  <button id="btnData" class="nav-item" aria-label="我的数据">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"/><path d="M4 6h12M8 10h8M8 14h6"/></svg><span>我的</span>
+  </button>
+</nav>
+<button id="btnExitFull" class="exit-full hidden" aria-label="退出全屏">
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>
+  <span>还原界面</span>
+</button>
+
+
+
+<div id="drawRouteBar" class="draw-route-bar">
+  <div class="dr-meta">
+    <b id="drTitle">手绘攻略路线</b>
+    <small id="drStats">点地图或点「准星落点」添加途经点</small>
+  </div>
+  <div class="dr-btns">
+    <button type="button" id="drAddCenter">准星落点</button>
+    <button type="button" id="drUndo">撤销</button>
+    <button type="button" id="drLoop">闭合环线</button>
+    <button type="button" id="drSave" class="primary">保存</button>
+    <button type="button" id="drCancel">退出</button>
+  </div>
+</div>
+
+
+<!-- v9.8.7 Non-blocking Top Safety Alert Banner -->
+<div id="safetyAlertBanner" class="safety-banner">
+  <div class="sb-ico" id="sbIco">!</div>
+  <div class="sb-txt">
+    <b id="sbTitle">安全提醒</b>
+    <small id="sbSub"></small>
+  </div>
+  <button type="button" id="sbDismiss">知道了</button>
+</div>
+
+<!-- v9.8.7 Full-Screen Outdoor Telemetry Cockpit -->
+<div id="cockpit" class="cockpit">
+  <div class="cp-head">
+    <button type="button" class="cp-back" id="cpClose" aria-label="返回地图">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+    <div class="cp-title">
+      <b>户外仪表盘</b>
+      <small id="cpSub">实时环境与轨迹遥测</small>
+    </div>
+    <span class="cp-live-pill" id="cpLivePill">待机</span>
+  </div>
+  <div class="cp-body" id="cpBody"></div>
+</div>
+
+<div id="viewer">
+  <div class="vw-top">
+    <button id="vwClose">✕</button>
+    <span id="vwInfo">1.0×</span>
+  </div>
+  <div class="vw-stage"><img id="vwImg" alt=""></div>
+  <div class="vw-tools">
+    <button id="vwCrop">裁剪</button>
+    <button id="vwText">加文字</button>
+    <button id="vwReset">复原</button>
+    <button id="vwSave">存到相册</button>
+  </div>
+  <div class="vw-cropbar" id="vwCropBar">
+    <div class="cropPresets">
+      <button data-ratio="1">1:1</button>
+      <button data-ratio="1.3333">4:3</button>
+      <button data-ratio="1.7778">16:9</button>
+      <button data-ratio="0">全宽</button>
+    </div>
+    <div class="cropActions">
+      <span>拖动可微调</span>
+      <button id="vwCropOk">确定裁剪</button>
+      <button id="vwCropCancel">取消</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- Apple Liquid Glass Finish Hike Summary Modal -->
+<div id="finishModal" class="fin-modal">
+  <div class="fin-card">
+    <div class="fin-head">
+      <b>完成本次徒步</b>
+      <small>核对轨迹数据并命名保存</small>
+    </div>
+    <div class="fin-stats">
+      <div><b id="finDist">0.00</b><small>里程 km</small></div>
+      <div><b id="finTime">00:00:00</b><small>运动耗时</small></div>
+      <div><b id="finGain">+0m</b><small>累计爬升</small></div>
+    </div>
+    <input id="finName" class="fin-input" type="text" placeholder="给这条轨迹起个名字" />
+    <button id="finSave" class="fin-btn-primary">保存轨迹</button>
+    <div class="fin-sub-row">
+      <button id="finCancel" class="fin-btn-sec">继续暂停</button>
+      <button id="finDiscard" class="fin-btn-danger">丢弃记录</button>
+    </div>
+  </div>
+</div>
+
+<!-- Centered Post-Save Celebration & Share Modal -->
+<div id="celebrateModal" class="fin-modal">
+  <div class="fin-card cel-card">
+    <div class="cel-top">
+      <div class="cel-brand">
+        <span class="cel-logo" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 29 15.5 11l5.2 8 3.7-5.8L36 29H4Z"/><path d="m10.5 29 5-7.5 3.2 4.5 3-4.3 7.8 7.3"/>
+          </svg>
+        </span>
+        <b>山脊</b><em>RIDGE</em>
+      </div>
+      <span id="celBadge" class="cel-badge hidden">个人新纪录</span>
+    </div>
+    <div class="cel-quote" id="celQuote">又完成了一次出发，山风记得你的脚步。</div>
+    <div class="cel-preview-wrap"><canvas id="celCanvas" width="560" height="220"></canvas></div>
+    <div class="cel-hero"><b id="celDist">0.00</b><span>公里</span></div>
+    <div class="fin-stats cel-stats">
+      <div><b id="celTime">00:00</b><small>运动用时</small></div>
+      <div><b id="celGain">+0m</b><small>累计爬升</small></div>
+      <div><b id="celPace">—</b><small>平均配速</small></div>
+    </div>
+    <button id="celShare" class="fin-btn-primary">去做分享图</button>
+    <div class="fin-sub-row">
+      <button id="celDetail" class="fin-btn-sec">看完整详情</button>
+      <button id="celClose" class="fin-btn-sec">先回地图</button>
+    </div>
+  </div>
+</div>
+
+<div id="dialog">
+  <div class="dlg">
+    <div class="dlg-head"><b class="dlg-title"></b><span class="dlg-msg"></span></div>
+    <input class="dlg-input" type="text" />
+    <div class="dlg-btns">
+      <button class="dlg-no">取消</button>
+      <button class="dlg-yes">确定</button>
+    </div>
+  </div>
+</div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="geo.js"></script>
+<script src="db.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

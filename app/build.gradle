@@ -1,0 +1,57 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.dshgo.fieldmap'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.dshgo.fieldmap'
+        minSdk 24
+        targetSdk 34
+        versionCode 995
+        versionName '9.9.4'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['src']
+            assets.srcDirs = ['assets']
+            res.srcDirs = ['res']
+        }
+    }
+
+    signingConfigs {
+        stable {
+            storeFile file("../shanji-release.jks")
+            storePassword 'shanji2026'
+            keyAlias 'shanji'
+            keyPassword 'shanji2026'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.stable
+        }
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.stable
+        }
+    }
+
+    lint {
+        abortOnError false
+    }
+}
+
+dependencies {
+    implementation files('libs/brouter-core.jar')
+}

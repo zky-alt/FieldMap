@@ -408,12 +408,13 @@ public class GpsService extends Service implements LocationListener, SensorEvent
          .setOnlyAlertOnce(true)
          .setOngoing(true)
          .setContentIntent(piMain);
-        // 静音由通知渠道 IMPORTANCE_LOW 保证（Notification.Builder 没有 setSilent）
+        // 静音由通知渠道（sound=null, 无震动）保证；Notification.Builder 没有 setSilent
         if (Build.VERSION.SDK_INT >= 31) {
             b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         }
 
         if (recording) {
+          try {
             String distNum = String.format(java.util.Locale.US, "%.2f", totalDistM / 1000.0);
             String timeStr = fmtElapsed(activeElapsedMs());
             String altStr = fmtAltText();
@@ -453,6 +454,10 @@ public class GpsService extends Service implements LocationListener, SensorEvent
 
             b.setCustomContentView(compactRv);
             b.setCustomBigContentView(bigRv);
+          } catch (Throwable t) {
+            // 自定义卡片失败也不能影响前台服务，退回普通通知（锁屏仍可见标题+数值）
+            android.util.Log.w("GpsService", "custom card failed: " + t);
+          }
         }
         return b.build();
     }

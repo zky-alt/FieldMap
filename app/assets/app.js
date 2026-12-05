@@ -10283,7 +10283,7 @@
   }
   setInterval(checkSafetyAlerts, 5000);
 
-  /* ---------- v9.8.8: 全屏战术圆表盘户外仪表盘 (4套主题 + 浅岩灰阳光白表盘) ---------- */
+  /* ---------- v9.8.9: 全屏战术圆表盘户外仪表盘 (满配微图标 + 金属质感 + 快捷控栏) ---------- */
   var _cockpitTimer = null;
 
   function polarXY(cx, cy, r, deg) {
@@ -10312,23 +10312,26 @@
     var frac = Math.max(0, Math.min(1, opts.frac || 0));
     var sDeg = -135, eDeg = 135;
     var valDeg = sDeg + (eDeg - sDeg) * Math.max(0.02, frac);
-    var ticks = buildTickMarks(80, 80, 66, 61, sDeg, eDeg, 30);
+    var ticks = buildTickMarks(80, 80, 65, 60, sDeg, eDeg, 30);
     var bgArc = svgArcPath(80, 80, 72, sDeg, eDeg);
     var fgArc = svgArcPath(80, 80, 72, sDeg, valDeg);
     var gid = opts.gradId || 'gAlt';
+    var glowCls = opts.amberGlow ? 'cp-arc-glow-amber' : 'cp-arc-glow';
     return '<div class="cp-big-dial"><svg viewBox="0 0 160 160">' +
       '<defs><linearGradient id="' + gid + '" x1="0%" y1="100%" x2="100%" y2="0%">' +
         '<stop offset="0%" stop-color="' + opts.c1 + '"/><stop offset="100%" stop-color="' + opts.c2 + '"/>' +
       '</linearGradient></defs>' +
+      '<circle cx="80" cy="80" r="76" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>' +
       '<path d="' + bgArc + '" fill="none" stroke="var(--cp-track)" stroke-width="6.5" stroke-linecap="round"/>' +
-      '<path d="' + fgArc + '" fill="none" stroke="url(#' + gid + ')" stroke-width="6.5" stroke-linecap="round"/>' +
+      '<path class="' + glowCls + '" d="' + fgArc + '" fill="none" stroke="url(#' + gid + ')" stroke-width="6.5" stroke-linecap="round"/>' +
       '<path d="' + ticks + '" fill="none" stroke="var(--cp-dim)" stroke-width="1" opacity="0.45"/>' +
-      '<text x="80" y="45" text-anchor="middle" fill="var(--cp-dim)" font-size="11" font-weight="600">' + Geo.esc(opts.label) + '</text>' +
-      '<text x="80" y="88" text-anchor="middle" fill="' + (opts.valColor || 'var(--cp-txt)') + '" font-size="31" font-weight="800" style="font-variant-numeric:tabular-nums">' + Geo.esc(opts.val) + '</text>' +
-      '<text x="80" y="106" text-anchor="middle" fill="var(--cp-dim)" font-size="11">' + Geo.esc(opts.unit) + '</text>' +
-      '<text x="36" y="120" text-anchor="middle" fill="var(--cp-dim)" font-size="9" opacity="0.7">' + Geo.esc(opts.minLbl) + '</text>' +
-      '<text x="124" y="120" text-anchor="middle" fill="var(--cp-dim)" font-size="9" opacity="0.7">' + Geo.esc(opts.maxLbl) + '</text>' +
-      '<text x="80" y="138" text-anchor="middle" fill="var(--cp-dim)" font-size="10">' + Geo.esc(opts.foot) + '</text>' +
+      (opts.iconSvg || '') +
+      '<text x="80" y="54" text-anchor="middle" fill="var(--cp-dim)" font-size="10.5" font-weight="600">' + Geo.esc(opts.label) + '</text>' +
+      '<text x="80" y="91" text-anchor="middle" fill="' + (opts.valColor || 'var(--cp-txt)') + '" font-size="30" font-weight="800" style="font-variant-numeric:tabular-nums">' + Geo.esc(opts.val) + '</text>' +
+      '<text x="80" y="108" text-anchor="middle" fill="var(--cp-dim)" font-size="10.5">' + Geo.esc(opts.unit) + '</text>' +
+      '<text x="36" y="121" text-anchor="middle" fill="var(--cp-dim)" font-size="8.5" opacity="0.72">' + Geo.esc(opts.minLbl) + '</text>' +
+      '<text x="124" y="121" text-anchor="middle" fill="var(--cp-dim)" font-size="8.5" opacity="0.72">' + Geo.esc(opts.maxLbl) + '</text>' +
+      '<text x="80" y="139" text-anchor="middle" fill="var(--cp-dim)" font-size="9.5">' + Geo.esc(opts.foot) + '</text>' +
     '</svg></div>';
   }
 
@@ -10338,28 +10341,36 @@
     var dirTxt = dirs[Math.round(d / 45) % 8] + ' ' + d + '°';
     var ticks = buildTickMarks(60, 60, 54, 50, 0, 345, 23);
     return '<div class="cp-sm-dial"><svg viewBox="0 0 120 120">' +
-      '<path d="' + ticks + '" fill="none" stroke="var(--cp-dim)" stroke-width="1" opacity="0.4"/>' +
+      '<path d="' + ticks + '" fill="none" stroke="var(--cp-dim)" stroke-width="1" opacity="0.42"/>' +
       '<text x="60" y="21" text-anchor="middle" fill="var(--cp-green)" font-size="11" font-weight="800">N</text>' +
       '<text x="102" y="64" text-anchor="middle" fill="var(--cp-dim)" font-size="10">E</text>' +
       '<text x="18" y="64" text-anchor="middle" fill="var(--cp-dim)" font-size="10">W</text>' +
       '<text x="60" y="109" text-anchor="middle" fill="var(--cp-dim)" font-size="9.5">S</text>' +
-      '<g transform="rotate(' + d + ' 60 52)"><polygon points="60,28 53,58 60,52 67,58" fill="var(--cp-green)"/></g>' +
-      '<text x="60" y="84" text-anchor="middle" fill="var(--cp-txt)" font-size="14" font-weight="700" style="font-variant-numeric:tabular-nums">' + dirTxt + '</text>' +
+      '<g class="cp-arc-glow" transform="rotate(' + d + ' 60 52)"><polygon points="60,27 52.5,57 60,51 67.5,57" fill="var(--cp-green)"/></g>' +
+      '<text x="60" y="84" text-anchor="middle" fill="var(--cp-txt)" font-size="13.5" font-weight="700" style="font-variant-numeric:tabular-nums">' + dirTxt + '</text>' +
       '<text x="60" y="96" text-anchor="middle" fill="var(--cp-dim)" font-size="8.5">航向</text>' +
     '</svg></div>';
   }
 
   function buildSlopeDial(slopePct) {
     var pct = (typeof slopePct === 'number' && isFinite(slopePct)) ? slopePct : 0;
-    var tilt = Math.max(-32, Math.min(32, -pct * 0.8));
+    var tilt = Math.max(-30, Math.min(30, -pct * 0.8));
     var txt = (typeof slopePct === 'number' && isFinite(slopePct)) ? (pct.toFixed(1) + '%') : '—';
     return '<div class="cp-sm-dial"><svg viewBox="0 0 120 120">' +
-      '<circle cx="60" cy="60" r="54" fill="none" stroke="var(--cp-track)" stroke-width="3.5"/>' +
-      '<text x="60" y="42" text-anchor="middle" fill="var(--cp-dim)" font-size="10">当前坡度</text>' +
-      '<text x="60" y="69" text-anchor="middle" fill="var(--cp-txt)" font-size="22" font-weight="800" style="font-variant-numeric:tabular-nums">' + txt + '</text>' +
-      '<g transform="rotate(' + tilt.toFixed(1) + ' 60 92)">' +
-        '<line x1="22" y1="92" x2="98" y2="92" stroke="var(--cp-green)" stroke-width="2.5" stroke-linecap="round"/>' +
+      '<defs>' +
+        '<clipPath id="cpSlopeClip"><circle cx="60" cy="60" r="51"/></clipPath>' +
+        '<linearGradient id="cpSlopeG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--cp-green)" stop-opacity="0.34"/><stop offset="100%" stop-color="var(--cp-green)" stop-opacity="0"/></linearGradient>' +
+      '</defs>' +
+      '<circle cx="60" cy="60" r="53" fill="none" stroke="var(--cp-track)" stroke-width="3.5"/>' +
+      '<g clip-path="url(#cpSlopeClip)" transform="rotate(' + tilt.toFixed(1) + ' 60 90)">' +
+        '<rect x="6" y="90" width="108" height="32" fill="url(#cpSlopeG)"/>' +
+        '<line class="cp-arc-glow" x1="16" y1="90" x2="104" y2="90" stroke="var(--cp-green)" stroke-width="2.4" stroke-linecap="round"/>' +
       '</g>' +
+      '<g transform="translate(52,20)" fill="none" stroke="var(--cp-green)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
+        '<polygon points="1,13 15,13 15,3" fill="var(--cp-green)" fill-opacity="0.22"/><line x1="1" y1="13" x2="15" y2="3"/>' +
+      '</g>' +
+      '<text x="60" y="48" text-anchor="middle" fill="var(--cp-dim)" font-size="9.5">当前坡度</text>' +
+      '<text x="60" y="74" text-anchor="middle" fill="var(--cp-txt)" font-size="21" font-weight="800" style="font-variant-numeric:tabular-nums">' + txt + '</text>' +
     '</svg></div>';
   }
 
@@ -10370,10 +10381,14 @@
     var fgArc = svgArcPath(60, 60, 53, -135, -135 + 270 * Math.max(0.03, frac));
     return '<div class="cp-sm-dial"><svg viewBox="0 0 120 120">' +
       '<path d="' + bgArc + '" fill="none" stroke="var(--cp-track)" stroke-width="5.5" stroke-linecap="round"/>' +
-      '<path d="' + fgArc + '" fill="none" stroke="var(--cp-green)" stroke-width="5.5" stroke-linecap="round"/>' +
-      '<text x="60" y="44" text-anchor="middle" fill="var(--cp-dim)" font-size="10">实时速度</text>' +
-      '<text x="60" y="72" text-anchor="middle" fill="var(--cp-txt)" font-size="23" font-weight="800" style="font-variant-numeric:tabular-nums">' + v.toFixed(1) + '</text>' +
-      '<text x="60" y="90" text-anchor="middle" fill="var(--cp-dim)" font-size="10">km/h</text>' +
+      '<path class="cp-arc-glow" d="' + fgArc + '" fill="none" stroke="var(--cp-green)" stroke-width="5.5" stroke-linecap="round"/>' +
+      '<g transform="translate(51,18)" fill="none" stroke="var(--cp-green)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
+        '<circle cx="11" cy="3.5" r="2" fill="var(--cp-green)" stroke="none"/>' +
+        '<path d="M5 10l3-2.5 3 1.5 2.5-2M9 9l-1.5 5 3.5 2M7.5 14l-3 2"/>' +
+      '</g>' +
+      '<text x="60" y="49" text-anchor="middle" fill="var(--cp-dim)" font-size="9.5">实时速度</text>' +
+      '<text x="60" y="75" text-anchor="middle" fill="var(--cp-txt)" font-size="22" font-weight="800" style="font-variant-numeric:tabular-nums">' + v.toFixed(1) + '</text>' +
+      '<text x="60" y="92" text-anchor="middle" fill="var(--cp-dim)" font-size="9.5">km/h</text>' +
     '</svg></div>';
   }
 
@@ -10381,7 +10396,7 @@
     var alts = [];
     (pts || []).forEach(function (p) { if (p && p.al != null && isFinite(p.al)) alts.push(p.al); });
     if (alts.length < 2) {
-      return '<div style="font-size:11px;color:var(--cp-dim);padding:22px 0;text-align:center">开始记录或开启轨迹导航后自动绘制实时海拔剖面</div>';
+      return '<div style="font-size:11px;color:var(--cp-dim);padding:18px 0;text-align:center">开始记录或开启轨迹导航后自动绘制实时海拔剖面</div>';
     }
     var step = Math.max(1, Math.floor(alts.length / 70));
     var samp = [];
@@ -10389,7 +10404,7 @@
     if (samp[samp.length - 1] !== alts[alts.length - 1]) samp.push(alts[alts.length - 1]);
     var mn = Math.min.apply(null, samp), mx = Math.max.apply(null, samp);
     var span = Math.max(20, mx - mn);
-    var W = 320, H = 78, L = 34, R = 6, T = 8, B = 8;
+    var W = 320, H = 74, L = 34, R = 6, T = 8, B = 8;
     var pw = W - L - R, ph = H - T - B;
     var coords = samp.map(function (v, idx) {
       var x = L + (idx / Math.max(1, samp.length - 1)) * pw;
@@ -10458,10 +10473,9 @@
     var hasHr = !!(S.hr && S.hr.on && S.hr.bpm);
     var batPct = (NATIVE && typeof N.getBatteryPct === 'function') ? N.getBatteryPct() : -1;
     var satCnt = (NATIVE && typeof N.getSatCount === 'function') ? N.getSatCount() : 0;
-    var accTxt = (S.lastFix && S.lastFix.ac != null) ? ('±' + Math.round(S.lastFix.ac) + ' m') : '待定位';
+    var accTxt = (S.lastFix && S.lastFix.ac != null) ? ('±' + Math.round(S.lastFix.ac) + 'm') : '待定位';
     var gpsOk = !!(S.lastFix && S.lastFix.la != null);
 
-    // Exact HH:MM:SS sunset countdown
     var nowD = new Date();
     var setParts = sun.sunsetStr.split(':');
     var setDate = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate(), parseInt(setParts[0], 10) || 18, parseInt(setParts[1], 10) || 0, 0);
@@ -10469,33 +10483,40 @@
     var sunCdHMS = sunRemMs > 0 ? fmtHMSExact(sunRemMs) : '已日落';
     var sunUrgent = sunRemMs > 0 && sunRemMs <= 3600000;
 
+    // Official Ridge Brand Logo SVG
+    var officialLogo = '<svg viewBox="0 0 512 512" width="24" height="24" style="color:var(--cp-green);flex-shrink:0">' +
+      '<defs><mask id="cpRidgeMask"><rect width="512" height="512" fill="#fff"/><polyline points="178,402 362,318 164,258 312,186" fill="none" stroke="#000" stroke-width="26" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="6"/></mask></defs>' +
+      '<polygon points="232,96 286,204 304,200 374,316 408,396 106,396" fill="currentColor" mask="url(#cpRidgeMask)"/>' +
+    '</svg>';
+
     // 1. Top Tactical Header Bar
     var h = '<div class="cp-topbar">' +
       '<button type="button" class="cp-top-back" id="cpBackTop" aria-label="返回地图"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>' +
-      '<div class="cp-brand">' +
-        '<svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M3 19L10.5 6L15 13.5L17.5 10L21 19H3Z" fill="var(--cp-green)" opacity="0.9"/></svg>' +
-        '<div class="cp-brand-txt"><b>RIDGE</b><small>OUTDOOR DASHBOARD</small></div>' +
-      '</div>' +
+      '<div class="cp-brand">' + officialLogo + '<div class="cp-brand-txt"><b>RIDGE</b><small>OUTDOOR DASHBOARD</small></div></div>' +
       '<div class="cp-gps-blk"><b><i class="cp-gps-dot ' + (gpsOk ? '' : 'off') + '"></i>' + (gpsOk ? 'GPS 已定位' : '搜索卫星') + '</b><small>' + (satCnt > 0 ? (satCnt + ' 卫星') : accTxt) + '</small></div>' +
       '<div class="cp-dur-blk"><b>' + fmtHMSExact(elapsedMs) + '</b><small>运动时长</small></div>' +
     '</div>';
 
-    // 2. Row 1: Big Altitude Gauge + VAM Col + Big HR (or Distance/Baro) Gauge
+    // 2. Row 1: Big Altitude Gauge + VAM Col + Big HR (or Distance/Baro) Gauge — with ALL micro-icons!
+    var altIcon = '<g transform="translate(68,24)" fill="var(--cp-dim)"><path d="M2 15L9 4l4 6 3-4 6 9H2z" opacity="0.85"/><path d="M9 4l2.2 3.3-1.4.8L9 7l-.9 1.1-1.2-.8L9 4z" fill="var(--cp-txt)"/></g>';
+    var hrIcon = '<g transform="translate(70,24)" fill="none" stroke="var(--cp-red)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15.5s-6.5-4.2-6.5-8.2A3.6 3.6 0 0 1 10 5a3.6 3.6 0 0 1 6.5 2.3c0 4-6.5 8.2-6.5 8.2z" fill="var(--cp-red)" fill-opacity="0.22"/></g>';
+    var baroIcon = '<g transform="translate(70,24)" fill="none" stroke="var(--cp-amber)" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="M10 10l3.2-3.2"/></g>';
+
     var altGauge = buildBigArcGauge({
-      gradId: 'gAlt', c1: '#6FA85A', c2: '#B5DF86',
+      gradId: 'gAlt', c1: '#6FA85A', c2: '#B5DF86', iconSvg: altIcon,
       label: '海拔', val: curAlt != null ? curAlt.toLocaleString('en-US') : '—', unit: 'm',
       minLbl: '0', maxLbl: '3000',
       foot: '最高 ' + (maxAlt != null ? (maxAlt + ' m') : '—'),
       frac: curAlt != null ? Math.min(1, Math.max(0, curAlt / 3000)) : 0
     });
     var rightGauge = hasHr ? buildBigArcGauge({
-      gradId: 'gHr', c1: '#E5A14B', c2: '#E05749', valColor: 'var(--cp-amber)',
+      gradId: 'gHr', c1: '#E5A14B', c2: '#E05749', valColor: 'var(--cp-amber)', amberGlow: true, iconSvg: hrIcon,
       label: '心率', val: String(S.hr.bpm), unit: 'bpm',
       minLbl: '50', maxLbl: '200',
       foot: '实时心率监测',
       frac: Math.min(1, Math.max(0, (S.hr.bpm - 50) / 150))
     }) : buildBigArcGauge({
-      gradId: 'gDist', c1: '#D4B66C', c2: '#E89B4C', valColor: 'var(--cp-amber)',
+      gradId: 'gDist', c1: '#D4B66C', c2: '#E89B4C', valColor: 'var(--cp-amber)', amberGlow: true, iconSvg: baroIcon,
       label: isRec ? '里程' : '气压',
       val: isRec ? distKm.toFixed(2) : ((S_WX_CACHE && S_WX_CACHE.pressure) ? String(S_WX_CACHE.pressure) : '1013'),
       unit: isRec ? 'km' : 'hPa',
@@ -10505,16 +10526,18 @@
     });
 
     var vamBars = [22, 32, 40, 48, 56, 68, 82, 95].map(function (bh, idx) {
-      var op = (vam > 0) ? (0.35 + idx * 0.08) : 0.18;
-      return '<rect x="' + (idx * 7 + 2) + '" y="' + (28 - Math.round(bh * 0.26)) + '" width="4.5" height="' + Math.round(bh * 0.26) + '" rx="1.5" fill="var(--cp-green)" opacity="' + op.toFixed(2) + '"/>';
+      var op = (vam > 0) ? (0.35 + idx * 0.08) : 0.22;
+      return '<rect x="' + (idx * 7 + 2) + '" y="' + (24 - Math.round(bh * 0.22)) + '" width="4.5" height="' + Math.round(bh * 0.22) + '" rx="1.5" fill="var(--cp-green)" opacity="' + op.toFixed(2) + '"/>';
     }).join('');
+    var vamTrendSvg = '<svg viewBox="0 0 36 18" width="32" height="16" fill="none" stroke="var(--cp-green)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 14 6 20 11 31 3"/><polyline points="24 3 31 3 31 10"/></svg>';
 
     h += '<div class="cp-row-gauges">' +
       altGauge +
       '<div class="cp-vam-col">' +
         '<small>爬升率</small>' +
         '<div><b>' + vam + '</b><em>m/h</em></div>' +
-        '<svg viewBox="0 0 60 30" width="58" height="28">' + vamBars + '</svg>' +
+        vamTrendSvg +
+        '<svg viewBox="0 0 60 26" width="56" height="24">' + vamBars + '</svg>' +
       '</div>' +
       rightGauge +
     '</div>';
@@ -10526,76 +10549,124 @@
       buildSpeedDial(spdKmh) +
     '</div>';
 
-    // 4. Row 3: Navigation Info + Off-Track Card
+    // 4. Row 3: Navigation Info (flag + 4 column icons) + Off-Track (crosshair icon)
+    var icoFlag = '<span class="cp-ico" style="color:var(--cp-green)"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V4h12l-2 4 2 4H4"/></svg></span>';
+    var icoTarget = '<span class="cp-ico" style="color:var(--cp-green)"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></span>';
+    var icoRoad = '<span class="cp-nav-ico"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 20L10 4M18 20L14 4M12 8v3M12 15v3"/></svg></span>';
+    var icoUp = '<span class="cp-nav-ico"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 15 12 9 18 15"/><line x1="12" y1="9" x2="12" y2="20"/></svg></span>';
+    var icoDn = '<span class="cp-nav-ico"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/><line x1="12" y1="4" x2="12" y2="15"/></svg></span>';
+    var icoClk = '<span class="cp-nav-ico"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><polyline points="12 8 12 12 15 14"/></svg></span>';
+
     var offNum = nav.on ? parseInt(nav.offTxt, 10) : 0;
     var offWarn = nav.on && offNum >= 50;
     h += '<div class="cp-row-nav">' +
       '<div class="cp-panel">' +
-        '<div class="cp-p-head"><b>导航信息</b><span>' + (nav.on ? ('剩余 ' + nav.remDistTxt + ' km') : '未开启循迹') + '</span></div>' +
+        '<div class="cp-p-head"><b>' + icoFlag + '导航信息</b><span>' + (nav.on ? ('剩余 ' + nav.remDistTxt + ' km ›') : '未开启循迹') + '</span></div>' +
         '<div class="cp-nav-4">' +
-          '<div><b>' + distKm.toFixed(2) + '</b><small>累计 km</small></div>' +
-          '<div><b>' + Math.round(gain) + ' m</b><small>累计爬升</small></div>' +
-          '<div><b>' + Math.round(loss) + ' m</b><small>累计下降</small></div>' +
-          '<div><b>' + nav.etaTxt + '</b><small>预计抵达</small></div>' +
+          '<div>' + icoRoad + '<b>' + distKm.toFixed(2) + '</b><small>累计 km</small></div>' +
+          '<div>' + icoUp + '<b>' + Math.round(gain) + ' m</b><small>累计爬升</small></div>' +
+          '<div>' + icoDn + '<b>' + Math.round(loss) + ' m</b><small>累计下降</small></div>' +
+          '<div>' + icoClk + '<b>' + nav.etaTxt + '</b><small>预计抵达</small></div>' +
         '</div>' +
       '</div>' +
       '<div class="cp-panel cp-off-card">' +
-        '<div class="cp-p-head" style="justify-content:center;margin-bottom:2px"><b>偏离路线</b></div>' +
+        '<div class="cp-p-head" style="justify-content:center;margin-bottom:2px"><b>' + icoTarget + '偏离路线</b></div>' +
         '<div class="cp-off-val ' + (offWarn ? 'warn' : '') + '">' + (nav.on ? (offNum + '<i>m</i>') : '—') + '</div>' +
         '<div class="cp-off-bar"><i style="width:' + (nav.on ? Math.min(100, Math.max(12, offNum)) : 18) + '%"></i></div>' +
       '</div>' +
     '</div>';
 
-    // 5. Row 4: Elevation Profile Chart
+    // 5. Row 4: Elevation Profile Chart (mountain icon)
+    var icoMtn = '<span class="cp-ico" style="color:var(--cp-green)"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M3 19L10 7l4 6 3-4 4 10H3z"/></svg></span>';
     var profPts = (nav.on && S.nav && S.nav.track && S.nav.track.points) ? S.nav.track.points : (isRec && S.rec.pts ? S.rec.pts : []);
     var startAlt = profPts.length && profPts[0].al != null ? (Math.round(profPts[0].al) + ' m') : '—';
     var endAlt = profPts.length && profPts[profPts.length - 1].al != null ? (Math.round(profPts[profPts.length - 1].al) + ' m') : '—';
     h += '<div class="cp-panel">' +
-      '<div class="cp-p-head"><b>海拔剖面</b><span>' + (nav.on ? ('剩余爬升 ' + nav.remGainTxt + ' m') : ('累计爬升 +' + Math.round(gain) + ' m')) + '</span></div>' +
+      '<div class="cp-p-head"><b>' + icoMtn + '海拔剖面</b><span>' + (nav.on ? ('剩余爬升 ' + nav.remGainTxt + ' m') : ('累计爬升 +' + Math.round(gain) + ' m')) + '</span></div>' +
       buildCockpitEleChart(profPts, null) +
       '<div class="cp-ele-foot"><span>起点 ' + startAlt + '</span><b>当前 ' + (curAlt != null ? (curAlt + ' m') : '—') + '</b><span>终点 ' + endAlt + '</span></div>' +
     '</div>';
 
-    // 6. Row 5: Bottom Triple Cards (Environment | Sunset Countdown | Device Status)
+    // 6. Row 5: Bottom Triple Cards — with ALL weather/sunset/device micro-icons!
+    var icoWx = '<span class="cp-ico" style="color:var(--cp-amber)"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="10" cy="10" r="4"/><path d="M10 3v1.5M4 10H2.5M5.5 5.5l1 1M13 18h5a3 3 0 0 0 0-6 4 4 0 0 0-7.5-1"/></svg></span>';
+    var icoWind = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="var(--cp-blue)" stroke-width="2" stroke-linecap="round"><path d="M3 9h12a2.5 2.5 0 1 0-2.5-2.5M3 14h15a2.5 2.5 0 1 1-2.5 2.5"/></svg>';
+    var icoDrop = '<svg viewBox="0 0 24 24" width="11" height="11" fill="var(--cp-blue)"><path d="M12 3s6 7.2 6 11a6 6 0 1 1-12 0c0-3.8 6-11 6-11z"/></svg>';
+    var icoSunset = '<span class="cp-ico" style="color:var(--cp-amber)"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 3v3M5.6 7.6l2 2M18.4 7.6l-2 2M3 16h18M7 16a5 5 0 0 1 10 0M6 20h12"/></svg></span>';
+    var icoBatSm = '<span class="cp-ico" style="color:var(--cp-green)"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="6" y="4" width="12" height="17" rx="2"/><line x1="10" y1="2" x2="14" y2="2"/></svg></span>';
+    var icoSat = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="var(--cp-dim)" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
+    var icoAcc = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="var(--cp-dim)" stroke-width="2"><polygon points="12 4 20 19 4 19"/></svg>';
+
     var tStr = (S_WX_CACHE && S_WX_CACHE.temp != null) ? (S_WX_CACHE.temp + '°C') : '—';
     var flStr = (S_WX_CACHE && S_WX_CACHE.feelsLike != null) ? (S_WX_CACHE.feelsLike + '°C') : '—';
-    var wMsStr = (S_WX_CACHE && S_WX_CACHE.windSpeed != null) ? ((Number(S_WX_CACHE.windSpeed) / 3.6).toFixed(1) + ' m/s') : '—';
+    var wMsStr = (S_WX_CACHE && S_WX_CACHE.windSpeed != null) ? ((Number(S_WX_CACHE.windSpeed) / 3.6).toFixed(1) + 'm/s') : '—';
     var humStr = (S_WX_CACHE && S_WX_CACHE.humidity != null) ? (S_WX_CACHE.humidity + '%') : '—';
 
     h += '<div class="cp-row-bot">' +
       '<div class="cp-panel">' +
-        '<div class="cp-p-head" style="margin-bottom:4px"><b>环境信息</b></div>' +
+        '<div class="cp-p-head" style="margin-bottom:4px"><b>' + icoWx + '环境信息</b></div>' +
         '<div class="cp-env-2x2">' +
           '<div><b>' + tStr + '</b><small>气温</small></div>' +
           '<div><b>' + flStr + '</b><small>体感</small></div>' +
-          '<div><b>' + wMsStr + '</b><small>风速</small></div>' +
-          '<div><b>' + humStr + '</b><small>湿度</small></div>' +
+          '<div><b class="cp-env-val">' + icoWind + wMsStr + '</b><small>风速</small></div>' +
+          '<div><b class="cp-env-val">' + icoDrop + humStr + '</b><small>湿度</small></div>' +
         '</div>' +
       '</div>' +
       '<div class="cp-panel" style="display:flex;flex-direction:column;justify-content:space-between">' +
-        '<div class="cp-p-head" style="margin-bottom:0"><b>日落倒计时</b></div>' +
+        '<div class="cp-p-head" style="margin-bottom:0"><b>' + icoSunset + '日落倒计时</b></div>' +
         '<div class="cp-sun-big ' + (sunUrgent ? 'urgent' : '') + '">' + sunCdHMS + '</div>' +
         '<div class="cp-sun-sub">' + sun.sunsetStr + ' 日落</div>' +
       '</div>' +
       '<div class="cp-panel" style="display:flex;flex-direction:column;justify-content:space-between">' +
-        '<div class="cp-p-head" style="margin-bottom:0"><b>设备状态</b></div>' +
+        '<div class="cp-p-head" style="margin-bottom:0"><b>' + icoBatSm + '设备状态</b></div>' +
         '<div class="cp-bat-row">' +
           '<svg viewBox="0 0 28 16" width="24" height="14" fill="none"><rect x="1" y="2" width="22" height="12" rx="3" stroke="var(--cp-green)" stroke-width="1.6"/><rect x="3.5" y="4.5" width="' + Math.round(17 * ((batPct >= 0 ? batPct : 80) / 100)) + '" height="7" rx="1.2" fill="var(--cp-green)"/><rect x="24.5" y="5.5" width="2.2" height="5" rx="1" fill="var(--cp-green)"/></svg>' +
           '<b>' + (batPct >= 0 ? (batPct + '%') : '—') + '</b>' +
         '</div>' +
-        '<div class="cp-dev-2"><div><b>' + (satCnt > 0 ? satCnt : '—') + '</b>卫星</div><div><b>' + accTxt + '</b>精度</div></div>' +
+        '<div class="cp-dev-2"><div><b class="cp-dev-val">' + icoSat + (satCnt > 0 ? satCnt : '—') + '</b>卫星</div><div><b class="cp-dev-val">' + icoAcc + accTxt + '</b>精度</div></div>' +
       '</div>' +
     '</div>';
 
+    // 7. Row 6: Bottom Coordinate Strip + 4-Button Quick Action Bar (fills bottom thumb zone cleanly!)
+    var coordStr = ll[0].toFixed(5) + ', ' + ll[1].toFixed(5);
+    h += '<div class="cp-coord-strip" id="cpCopyCoord"><span>当前 WGS-84 坐标</span><b>' + coordStr + ' · 复制</b></div>';
+    h += '<div class="cp-quick-bar">' +
+      '<button type="button" class="cp-qbtn ' + (isRec ? 'rec-on' : 'primary') + '" id="cpQRec">' +
+        (isRec ? '管理记录' : '开始记录') +
+      '</button>' +
+      '<button type="button" class="cp-qbtn" id="cpQWpt">打点</button>' +
+      '<button type="button" class="cp-qbtn" id="cpQPhoto">拍照</button>' +
+      '<button type="button" class="cp-qbtn" id="cpQMap">地图</button>' +
+    '</div>';
+
     body.innerHTML = h;
-    var btTop = $('cpBackTop');
-    if (btTop) btTop.onclick = closeCockpit;
+    if ($('cpBackTop')) $('cpBackTop').onclick = closeCockpit;
+    if ($('cpQMap')) $('cpQMap').onclick = closeCockpit;
+    if ($('cpCopyCoord')) $('cpCopyCoord').onclick = function () {
+      if (NATIVE && typeof N.copy === 'function') N.copy(coordStr);
+      toast('坐标已复制：' + coordStr);
+    };
+    if ($('cpQRec')) $('cpQRec').onclick = function () {
+      if (isRec) { closeCockpit(); }
+      else if ($('btnRecord')) { $('btnRecord').click(); renderCockpitBody(); }
+    };
+    if ($('cpQWpt')) $('cpQWpt').onclick = function () {
+      closeCockpit();
+      var llNow = getLivePosLatLon();
+      if (typeof openWptEditor === 'function') openWptEditor({ la: llNow[0], lo: llNow[1], al: curAlt }, true);
+    };
+    if ($('cpQPhoto')) $('cpQPhoto').onclick = function () {
+      if (NATIVE && typeof N.takePhoto === 'function') N.takePhoto();
+      else toast('仅 App 内可用');
+    };
   }
 
   function openCockpit() {
     var cp = $('cockpit');
     if (!cp) return;
     cp.classList.add('on');
+    if (!S_WX_CACHE && typeof refreshWxPill === 'function') {
+      try { refreshWxPill(); } catch (e) {}
+    }
     renderCockpitBody();
     if (_cockpitTimer) clearInterval(_cockpitTimer);
     _cockpitTimer = setInterval(renderCockpitBody, 1000);

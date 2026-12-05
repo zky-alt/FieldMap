@@ -381,10 +381,11 @@ public class GpsService extends Service implements LocationListener, SensorEvent
 
     Notification buildNotification(String text) {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        // 用新通道 id：通道重要级别创建后不可改，旧通道是 LOW，会被 MIUI 折叠进「不重要通知」
-        String chId = "gps_sport_card_v3";
+        // 通道 id 换到 v4：重要级别创建后不可改；v3(DEFAULT) 仍被 MIUI 归入「更多通知」折叠区，
+        // 提到 HIGH 才能进主通知区与锁屏（声音/震动已关闭，不会吵）
+        String chId = "gps_sport_card_v4";
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel ch = new NotificationChannel(chId, "户外运动卡片", NotificationManager.IMPORTANCE_DEFAULT);
+            NotificationChannel ch = new NotificationChannel(chId, "户外运动卡片", NotificationManager.IMPORTANCE_HIGH);
             ch.setShowBadge(false);
             ch.setSound(null, null);
             ch.enableVibration(false);

@@ -5604,9 +5604,9 @@
       '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
       Geo.esc(t.name) + '</span></h3>';
 
-    var isPlan = (t.kind === 'plan' || t.kind === 'route' || !!t.est);
+    var isPlan = (t.kind === 'plan' || !!t.est);
     var estDurMs = isPlan ? (dur > 0 ? dur : Math.round(((dist / 1000) / 3.8 + (st.gain || 0) / 600) * 3600000)) : dur;
-    if (t.kind === 'plan' || t.kind === 'route' || t.est) {
+    if (t.kind === 'plan' || !!t.est) {
       h += '<div class="plan-est-note"><b>攻略估算说明</b>：预计爬升来自离线地形高程，预计用时按徒步通用经验规则（3.8 km/h + 每爬升 600 m 加 1 小时）估算，仅供参考。</div>';
     }
     h += '<div class="stats stats-3x2">' +
@@ -8544,6 +8544,37 @@
     }, null, 1);
   }
 
+  var _remotePhotoQueue = {};
+  var _remotePhotoCount = 0;
+  function queueRemoteWptPhoto(w, trackId, url, ts) {
+    if (_remotePhotoCount >= 40) return;
+    _remotePhotoCount++;
+    var reqId = 'rp_' + ts + '_' + Math.floor(Math.random() * 10000);
+    _remotePhotoQueue[reqId] = { w: w, trackId: trackId, ts: ts };
+    try { N.fetchRemotePhoto(reqId, url); } catch (e) { delete _remotePhotoQueue[reqId]; }
+  }
+  window.onRemotePhoto = function (reqId, dataUri) {
+    var job = _remotePhotoQueue[reqId];
+    delete _remotePhotoQueue[reqId];
+    if (!job || !dataUri) return;
+    var w = job.w;
+    if (!w.thumb) { w.thumb = dataUri; DB.putWpt(w); }
+    var ph = {
+      id: 'ph_' + job.ts + '_' + Math.floor(Math.random() * 1000),
+      wptId: w.id,
+      trackId: job.trackId || '',
+      la: w.la, lo: w.lo,
+      t: w.t || job.ts,
+      note: w.name || '',
+      thumb: dataUri,
+      data: dataUri
+    };
+    S.photos.push(ph);
+    DB.putPhoto(ph);
+    drawWpts();
+    drawPhotos();
+  };
+
   window.onKmzProgress = function () {
     toast('正在流式解压 KMZ 轨迹与照片…');
   };
@@ -8622,12 +8653,19 @@
             }
           });
         }
+        var remoteUrls = (w.imgRefs || []).filter(function (u) { return /^https?:\/\//i.test(String(u || '')); });
         delete w.imgRefs;
         w.t = w.t || (baseTs + idx);
         S.wpts.push(w); DB.putWpt(w);
         lastWpt = w; addedW++;
+        if (remoteUrls.length && NATIVE && typeof N.fetchRemotePhoto === 'function') {
+          remoteUrls.slice(0, 3).forEach(function (u, ri) {
+            queueRemoteWptPhoto(w, lastTrack ? lastTrack.id : '', u, baseTs + idx * 10 + ri);
+          });
+        }
       });
       if (addedW > 0) drawWpts();
+      if (addedP > 0) drawPhotos();
       if (S_BATCH.on) {
         S_BATCH.tracks += addedT; S_BATCH.wpts += addedW; S_BATCH.files++;
         if (lastTrack) S_BATCH.lastTrack = lastTrack;
@@ -8898,7 +8936,14 @@
       var refs = [];
       var rawDesc = directChildText(el, 'description') || '';
       var re = /<img[^>]+src=["']([^"']+)["']/gi, m;
-      while ((m = re.exec(rawDesc)) !== null) refs.push(m[1]);
+      while ((m = re.exec(rawDesc)) !== null) if (refs.indexOf(m[1]) < 0) refs.push(m[1]);
+      var urlRe = /https?:\/\/[^\s"'<>]+\.(?:jpg|jpeg|png|webp)(?:\?[^\s"'<>]*)?/gi;
+      var um = rawDesc.match(urlRe);
+      if (um) um.forEach(function (u) { if (refs.indexOf(u) < 0) refs.push(u); });
+      allByLocal(el, 'link').forEach(function (lk) {
+        var href = lk.getAttribute('href') || '';
+        if (/\.(?:jpg|jpeg|png|webp)(?:\?|$)/i.test(href) && refs.indexOf(href) < 0) refs.push(href);
+      });
       var exts = allByLocal(el, 'Data').concat(allByLocal(el, 'SimpleData'));
       exts.forEach(function (d) {
         var txt = (d.textContent || '').trim();

@@ -556,7 +556,21 @@ public class MainActivity extends Activity implements GpsService.Listener {
                         name = (seg != null && !seg.trim().isEmpty()) ? seg : "import.gpx";
                     }
                     String low = name.toLowerCase();
-                    if (low.endsWith(".kmz")) {
+                    boolean isZipMagic = false;
+                    if (!low.endsWith(".kmz") && !low.endsWith(".mbtiles")) {
+                        try {
+                            InputStream probe = getContentResolver().openInputStream(uri);
+                            if (probe != null) {
+                                byte[] hdr = new byte[4];
+                                int nr = probe.read(hdr);
+                                probe.close();
+                                if (nr >= 4 && hdr[0] == 0x50 && hdr[1] == 0x4B && hdr[2] == 0x03 && hdr[3] == 0x04) {
+                                    isZipMagic = true;
+                                }
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                    if (low.endsWith(".kmz") || isZipMagic) {
                         js("window.onKmzProgress&&window.onKmzProgress()");
                         InputStream kin = getContentResolver().openInputStream(uri);
                         if (kin == null) { js("window.onFilePicked&&window.onFilePicked(null,null,'OPEN_FAILED')"); return; }
@@ -568,7 +582,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
                         }
                         String kmlB64 = kmz.optString("kml", "");
                         pendingKmzImagesJson = kmz.optJSONObject("images") != null ? kmz.optJSONObject("images").toString() : "{}";
-                        String outName = name.substring(0, name.length() - 4) + ".kml";
+                        String outName = low.endsWith(".kmz") ? (name.substring(0, name.length() - 4) + ".kml") : (name + ".kml");
                         js("window.onKmzReady?window.onKmzReady('" + kmlB64 + "'," + JSONObject.quote(outName) + "):window.onFilePicked&&window.onFilePicked('" + kmlB64 + "'," + JSONObject.quote(outName) + ")");
                         return;
                     }
@@ -1569,6 +1583,57 @@ public class MainActivity extends Activity implements GpsService.Listener {
         @JavascriptInterface public void btStopListen() {
             btListening = false;
             try { if (btServerSock != null) { btServerSock.close(); btServerSock = null; } } catch (Throwable ignored) {}
+        }
+        @JavascriptInterface public void fetchRemotePhoto(final String reqId, final String urlStr) {
+            if (urlStr == null || (!urlStr.startsWith("http://") && !urlStr.startsWith("https://"))) {
+                js("window.onRemotePhoto&&window.onRemotePhoto(" + JSONObject.quote(reqId) + ",null)");
+                return;
+            }
+            new Thread(new Runnable() {
+                public void run() {
+                    java.net.HttpURLConnection conn = null;
+                    try {
+                        conn = (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
+                        conn.setConnectTimeout(6000);
+                        conn.setReadTimeout(8000);
+                        conn.setInstanceFollowRedirects(true);
+                        conn.setRequestProperty("User-Agent", "Mozilla/5.0");
+                        if (conn.getResponseCode() >= 200 && conn.getResponseCode() < 300) {
+                            InputStream is = conn.getInputStream();
+                            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                            byte[] buf = new byte[8192];
+                            int n, tot = 0;
+                            while ((n = is.read(buf)) > 0) {
+                                tot += n;
+                                if (tot > 2 * 1024 * 1024) break;
+                                bos.write(buf, 0, n);
+                            }
+                            is.close();
+                            byte[] raw = bos.toByteArray();
+                            android.graphics.BitmapFactory.Options o1 = new android.graphics.BitmapFactory.Options();
+                            o1.inJustDecodeBounds = true;
+                            android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length, o1);
+                            int sample = 1;
+                            while (o1.outWidth / sample > 1280 || o1.outHeight / sample > 1280) sample *= 2;
+                            android.graphics.BitmapFactory.Options o2 = new android.graphics.BitmapFactory.Options();
+                            o2.inSampleSize = sample;
+                            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length, o2);
+                            if (bmp != null) {
+                                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out);
+                                bmp.recycle();
+                                String b64 = android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+                                js("window.onRemotePhoto&&window.onRemotePhoto(" + JSONObject.quote(reqId) + ",'data:image/jpeg;base64," + b64 + "')");
+                                return;
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    } finally {
+                        if (conn != null) conn.disconnect();
+                    }
+                    js("window.onRemotePhoto&&window.onRemotePhoto(" + JSONObject.quote(reqId) + ",null)");
+                }
+            }).start();
         }
         @JavascriptInterface public String popKmzImages() {
             String s = pendingKmzImagesJson;

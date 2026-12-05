@@ -887,7 +887,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
                         o.write(buf, 0, n);
                     }
                     res.put("kml", Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP));
-                } else if (imgCount < 150 && (low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".png") || low.endsWith(".webp")
+                } else if (imgCount < 300 && (low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".png") || low.endsWith(".webp")
                         || low.startsWith("files/") || low.startsWith("images/") || low.startsWith("media/"))) {
                     ByteArrayOutputStream o = new ByteArrayOutputStream();
                     int n, tot = 0;
@@ -914,11 +914,11 @@ public class MainActivity extends Activity implements GpsService.Listener {
                     String fullB64 = Base64.encodeToString(fullOut.toByteArray(), Base64.NO_WRAP);
                     int tw = bmp.getWidth(), th = bmp.getHeight();
                     String thumbB64 = fullB64;
-                    if (tw > 420 || th > 420) {
-                        float sc = Math.min(420f / tw, 420f / th);
+                    if (tw > 160 || th > 160) {
+                        float sc = Math.min(160f / tw, 160f / th);
                         android.graphics.Bitmap tb = android.graphics.Bitmap.createScaledBitmap(bmp, Math.max(1, Math.round(tw * sc)), Math.max(1, Math.round(th * sc)), true);
                         ByteArrayOutputStream thumbOut = new ByteArrayOutputStream();
-                        tb.compress(android.graphics.Bitmap.CompressFormat.JPEG, 76, thumbOut);
+                        tb.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, thumbOut);
                         thumbB64 = Base64.encodeToString(thumbOut.toByteArray(), Base64.NO_WRAP);
                         if (tb != bmp) tb.recycle();
                     }
@@ -927,10 +927,6 @@ public class MainActivity extends Activity implements GpsService.Listener {
                     item.put("thumb", thumbB64);
                     item.put("data", fullB64);
                     imgs.put(norm, item);
-                    imgs.put(low, item);
-                    String baseNm = norm.contains("/") ? norm.substring(norm.lastIndexOf('/') + 1) : norm;
-                    imgs.put(baseNm, item);
-                    imgs.put(baseNm.toLowerCase(), item);
                     imgCount++;
                 }
             }
@@ -1714,7 +1710,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
                             int n, tot = 0;
                             while ((n = is.read(buf)) > 0) {
                                 tot += n;
-                                if (tot > 2 * 1024 * 1024) break;
+                                if (tot > 6 * 1024 * 1024) break;
                                 bos.write(buf, 0, n);
                             }
                             is.close();
@@ -1723,16 +1719,27 @@ public class MainActivity extends Activity implements GpsService.Listener {
                             o1.inJustDecodeBounds = true;
                             android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length, o1);
                             int sample = 1;
-                            while (o1.outWidth / sample > 1280 || o1.outHeight / sample > 1280) sample *= 2;
+                            while (o1.outWidth / sample > 1080 || o1.outHeight / sample > 1080) sample *= 2;
                             android.graphics.BitmapFactory.Options o2 = new android.graphics.BitmapFactory.Options();
                             o2.inSampleSize = sample;
                             android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length, o2);
                             if (bmp != null) {
                                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-                                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out);
+                                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, out);
+                                String fullB64 = android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+                                int tw = bmp.getWidth(), th = bmp.getHeight();
+                                String thumbB64 = fullB64;
+                                if (tw > 160 || th > 160) {
+                                    float sc = Math.min(160f / tw, 160f / th);
+                                    android.graphics.Bitmap tb = android.graphics.Bitmap.createScaledBitmap(
+                                        bmp, Math.max(1, Math.round(tw * sc)), Math.max(1, Math.round(th * sc)), true);
+                                    java.io.ByteArrayOutputStream tOut = new java.io.ByteArrayOutputStream();
+                                    tb.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, tOut);
+                                    thumbB64 = android.util.Base64.encodeToString(tOut.toByteArray(), android.util.Base64.NO_WRAP);
+                                    if (tb != bmp) tb.recycle();
+                                }
                                 bmp.recycle();
-                                String b64 = android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
-                                js("window.onRemotePhoto&&window.onRemotePhoto(" + JSONObject.quote(reqId) + "," + JSONObject.quote(b64) + ")");
+                                js("window.onRemotePhoto&&window.onRemotePhoto(" + JSONObject.quote(reqId) + "," + JSONObject.quote(fullB64) + "," + JSONObject.quote(thumbB64) + ")");
                                 return;
                             }
                         }

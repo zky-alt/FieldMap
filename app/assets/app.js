@@ -1988,7 +1988,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 9.9.5</div>';
+    h += '<div class="aboutLine">山脊 · 版本 9.9.6</div>';
 
     openSheet(h, true);
     S.inDetail = null;
@@ -4049,7 +4049,7 @@
       h += '<div class="photoGrid">' + S.photos.slice().sort(function (a, b) { return b.t - a.t; })
         .map(function (ph) {
           return '<div class="pgItem" data-pid="' + ph.id + '">' +
-            '<img src="' + photoSrc(ph.thumb) + '">' +
+            '<img loading="lazy" decoding="async" src="' + photoSrc(ph.thumb) + '">' +
             (ph.note ? '<span>' + Geo.esc(ph.note.slice(0, 10)) + '</span>' : '') + '</div>';
         }).join('') + '</div>';
     }
@@ -5861,7 +5861,7 @@
     if (phs.length) {
       h += '<div class="chartHead" style="margin-top:14px"><span>照片 ' + phs.length + ' 张</span></div>' +
         '<div class="photoRow">' + phs.map(function (ph) {
-          return '<img data-ph="' + ph.id + '" src="' + photoSrc(ph.thumb) + '">';
+          return '<img loading="lazy" decoding="async" data-ph="' + ph.id + '" src="' + photoSrc(ph.thumb) + '">';
         }).join('') + '</div>';
     }
 
@@ -6712,7 +6712,7 @@
             h += '<div class="row' + (S_WPT_BATCH && isSel ? ' wpt-row-sel' : '') + '" data-wid="' + w.id + '" style="margin-left:14px">' +
               (S_WPT_BATCH ? '<span class="wpt-chk ' + (isSel ? 'on' : '') + '"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>' : '') +
               '<span class="wpt-row-dot" style="background:' + col + '"><svg viewBox="0 0 24 24">' + meta.svg + '</svg></span>' +
-              (th ? '<img class="wpt-row-thumb" src="' + photoSrc(th) + '">' : '') +
+              (th ? '<img class="wpt-row-thumb" loading="lazy" decoding="async" src="' + photoSrc(th) + '">' : '') +
               '<div class="grow"><b>' + Geo.esc(w.name) + (w.showName === false ? '<span class="wpt-row-tag">隐名</span>' : '') + '</b><small>' + w.la.toFixed(5) + ', ' + w.lo.toFixed(5) +
               (w.note ? ' · ' + Geo.esc(w.note) : '') + '</small></div>' +
               (S_WPT_BATCH ? '' : '<span class="chev">›</span>') + '</div>';
@@ -7110,7 +7110,7 @@
 
     if (attPhotos.length) {
       h += '<div class="wpt-photos">' + attPhotos.map(function (ph) {
-        return '<img class="wpt-photo-thumb" data-phid="' + ph.id + '" src="' + photoSrc(ph.thumb) + '">';
+        return '<img class="wpt-photo-thumb" loading="lazy" decoding="async" data-phid="' + ph.id + '" src="' + photoSrc(ph.thumb) + '">';
       }).join('') + '</div>';
     }
 
@@ -8795,34 +8795,97 @@
   }
 
   var _remotePhotoQueue = {};
-  var _remotePhotoCount = 0;
-  function queueRemoteWptPhoto(w, trackId, url, ts) {
-    if (_remotePhotoCount >= 40) return;
-    _remotePhotoCount++;
-    var reqId = 'rp_' + ts + '_' + Math.floor(Math.random() * 10000);
-    _remotePhotoQueue[reqId] = { w: w, trackId: trackId, ts: ts };
-    try { N.fetchRemotePhoto(reqId, url); } catch (e) { delete _remotePhotoQueue[reqId]; }
+  var _rpPendingList = [];
+  var _rpInFlight = 0;
+  var _rpMaxConc = 4;
+  var _rpBatchEnqueued = 0;
+  var _rpBatchOk = 0;
+  var _rpRedrawTimer = null;
+
+  function scheduleMapPhotoRefresh(immediate) {
+    if (_rpRedrawTimer) { clearTimeout(_rpRedrawTimer); _rpRedrawTimer = null; }
+    if (immediate) {
+      drawWpts();
+      drawPhotos();
+      if ($('sheet') && $('sheet').classList.contains('open') && typeof refreshSheet === 'function') {
+        try { refreshSheet(); } catch (e) {}
+      }
+      return;
+    }
+    _rpRedrawTimer = setTimeout(function () {
+      _rpRedrawTimer = null;
+      drawWpts();
+      drawPhotos();
+    }, 350);
   }
-  window.onRemotePhoto = function (reqId, dataUri) {
+
+  function resetRemotePhotoBatch() {
+    _rpBatchEnqueued = 0;
+    _rpBatchOk = 0;
+  }
+
+  function pumpRemotePhotoQueue() {
+    while (_rpInFlight < _rpMaxConc && _rpPendingList.length > 0) {
+      var job = _rpPendingList.shift();
+      _rpInFlight++;
+      var reqId = 'rp_' + job.ts + '_' + Math.floor(Math.random() * 100000);
+      _remotePhotoQueue[reqId] = job;
+      try {
+        N.fetchRemotePhoto(reqId, job.url);
+      } catch (e) {
+        delete _remotePhotoQueue[reqId];
+        _rpInFlight = Math.max(0, _rpInFlight - 1);
+      }
+    }
+  }
+
+  function queueRemoteWptPhoto(w, trackId, url, ts) {
+    if (_rpBatchEnqueued >= 300) return;
+    _rpBatchEnqueued++;
+    _rpPendingList.push({ w: w, trackId: trackId, url: url, ts: ts, retries: 0 });
+    pumpRemotePhotoQueue();
+  }
+
+  window.onRemotePhoto = function (reqId, fullData, thumbData) {
     var job = _remotePhotoQueue[reqId];
     delete _remotePhotoQueue[reqId];
-    if (!job || !dataUri) return;
-    var w = job.w;
-    if (!w.thumb) { w.thumb = dataUri; DB.putWpt(w); }
-    var ph = {
-      id: 'ph_' + job.ts + '_' + Math.floor(Math.random() * 1000),
-      wptId: w.id,
-      trackId: job.trackId || '',
-      la: w.la, lo: w.lo,
-      t: w.t || job.ts,
-      note: w.name || '',
-      thumb: dataUri,
-      data: dataUri
-    };
-    S.photos.push(ph);
-    DB.putPhoto(ph);
-    drawWpts();
-    drawPhotos();
+    _rpInFlight = Math.max(0, _rpInFlight - 1);
+    if (job) {
+      if (!fullData) {
+        if (job.retries < 1) {
+          job.retries++;
+          setTimeout(function () {
+            _rpPendingList.push(job);
+            pumpRemotePhotoQueue();
+          }, 600);
+        }
+      } else {
+        var th = thumbData || fullData;
+        var w = job.w;
+        if (!w.thumb) { w.thumb = th; DB.putWpt(w); }
+        var ph = {
+          id: 'ph_' + job.ts + '_' + Math.floor(Math.random() * 1000),
+          wptId: w.id,
+          trackId: job.trackId || '',
+          la: w.la, lo: w.lo,
+          t: w.t || job.ts,
+          note: w.name || '',
+          thumb: th,
+          data: fullData
+        };
+        S.photos.push(ph);
+        DB.putPhoto(ph);
+        _rpBatchOk++;
+        scheduleMapPhotoRefresh(false);
+      }
+    }
+    pumpRemotePhotoQueue();
+    if (_rpInFlight === 0 && _rpPendingList.length === 0 && _rpBatchOk > 0) {
+      var doneCnt = _rpBatchOk;
+      _rpBatchOk = 0;
+      scheduleMapPhotoRefresh(true);
+      toast('已补全 ' + doneCnt + ' 张路点照片');
+    }
   };
 
   window.onKmzProgress = function () {
@@ -8873,6 +8936,21 @@
       });
       var kmzImgs = window._pendingKmzImgs || null;
       window._pendingKmzImgs = null;
+      var kmzImgIdx = null;
+      if (kmzImgs) {
+        kmzImgIdx = {};
+        Object.keys(kmzImgs).forEach(function (k) {
+          var v = kmzImgs[k];
+          if (!v) return;
+          var n = String(k).replace(/\\/g, '/').replace(/^\.\//, '');
+          var bn = n.split('/').pop();
+          kmzImgIdx[n] = v;
+          kmzImgIdx[n.toLowerCase()] = v;
+          kmzImgIdx[bn] = v;
+          kmzImgIdx[bn.toLowerCase()] = v;
+        });
+      }
+      resetRemotePhotoBatch();
       var addedP = 0, _remotePhotoPendingNow = 0;
       bundle.waypoints.forEach(function (w, idx) {
         w.id = 'w' + (baseTs + idx) + '_' + Math.floor(Math.random() * 1000);
@@ -8884,7 +8962,7 @@
           w.imgRefs.forEach(function (ref, ri) {
             var norm = String(ref || '').replace(/\\/g, '/').replace(/^\.\//, '');
             var baseNm = norm.split('/').pop();
-            var hit = kmzImgs[norm] || kmzImgs[baseNm];
+            var hit = kmzImgIdx && (kmzImgIdx[norm] || kmzImgIdx[norm.toLowerCase()] || kmzImgIdx[baseNm] || kmzImgIdx[baseNm.toLowerCase()]);
             if (hit && hit.thumb) {
               if (!w.thumb) w.thumb = hit.thumb;
               var ph = {

@@ -6599,3 +6599,14 @@ body.style-tactical .rp-act.hold-pause .rp-ico.hold {
   transition: none !important;
   will-change: auto !important;
 }
+
+
+/* v9.9.6: Virtualized list row rendering for smooth scrolling with 100+ photo waypoints */
+#sheet .row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 62px;
+}
+.wpt-row-thumb, .wpt-photo-thumb {
+  content-visibility: auto;
+  background: rgba(128, 128, 128, 0.14);
+}

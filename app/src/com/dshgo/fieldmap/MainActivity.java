@@ -621,6 +621,54 @@ public class MainActivity extends Activity implements GpsService.Listener {
         }
     }
 
+    // KMZ 解包（流式）：返回 {"kml": base64, "images": {name: {thumb, data}}}
+    JSONObject unzipKmzStream(InputStream in) {
+        try {
+            String kmlB64 = null;
+            JSONObject images = new JSONObject();
+            java.util.zip.ZipInputStream zis = new java.util.zip.ZipInputStream(in);
+            java.util.zip.ZipEntry e;
+            while ((e = zis.getNextEntry()) != null) {
+                String n = e.getName();
+                String ln = n.toLowerCase();
+                if (e.isDirectory() || ln.startsWith("__macosx") || ln.contains("/.")) { zis.closeEntry(); continue; }
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                byte[] buf = new byte[16384];
+                int r;
+                while ((r = zis.read(buf)) > 0) bo.write(buf, 0, r);
+                byte[] data = bo.toByteArray();
+                zis.closeEntry();
+                if (ln.endsWith(".kml")) {
+                    if (kmlB64 == null || ln.endsWith("doc.kml"))
+                        kmlB64 = Base64.encodeToString(data, Base64.NO_WRAP);
+                } else if (ln.endsWith(".jpg") || ln.endsWith(".jpeg")
+                        || ln.endsWith(".png") || ln.endsWith(".webp")) {
+                    if (data.length > 0 && data.length <= 3 * 1024 * 1024) {
+                        String b64 = Base64.encodeToString(data, Base64.NO_WRAP);
+                        JSONObject o = new JSONObject();
+                        o.put("thumb", b64);
+                        o.put("data", b64);
+                        images.put(n, o);
+                        String bn = n.contains("/") ? n.substring(n.lastIndexOf('/') + 1) : n;
+                        if (!images.has(bn)) images.put(bn, o);
+                    }
+                }
+            }
+            zis.close();
+            if (kmlB64 == null) return null;
+            JSONObject out = new JSONObject();
+            out.put("kml", kmlB64);
+            out.put("images", images);
+            return out;
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    JSONObject unzipKmzBundle(byte[] raw) {
+        return unzipKmzStream(new java.io.ByteArrayInputStream(raw));
+    }
+
     // ---- 照片 ----
     void handlePhotoResult(int req, int res, Intent data) {
         if (res != RESULT_OK) { js("window.onPhoto&&window.onPhoto(null)"); return; }

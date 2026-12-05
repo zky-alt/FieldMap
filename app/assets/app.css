@@ -6082,3 +6082,116 @@ body.light .rp-p2-cfg { background: rgba(15,23,42,0.06); }
   transition: transform 0.24s linear;
   transform-box: view-box;
 }
+
+
+/* ============================================================================
+   v9.9.1 Pixel Polish: RecPanel Alignment, Single Divider, No Blue Glow, Map Rotate
+   ============================================================================ */
+.rp-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  min-height: 32px !important;
+  margin-bottom: 4px !important;
+}
+.rp-status {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+}
+.rp-head-right {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+.rp-mine-btn, .rp-fold-btn {
+  height: 28px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+/* Sync .rp-dot strictly with top-left 山脊 Logo semantic colors */
+.rp-dot {
+  background: #70A77B !important;
+  box-shadow: 0 0 6px rgba(112, 167, 123, 0.45) !important;
+}
+body.rec-paused .rp-dot {
+  background: #D4B66C !important;
+  box-shadow: 0 0 6px rgba(212, 182, 108, 0.45) !important;
+}
+/* Matching crisp 1px border on both altitude & HR chips */
+.rp-chips-row .rp-alt-chip {
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+.rp-chips-row .rp-hr-chip {
+  border: 1px solid rgba(214, 107, 88, 0.45) !important;
+}
+body.light .rp-chips-row .rp-alt-chip {
+  border-color: rgba(26, 31, 28, 0.16) !important;
+}
+
+/* Eliminate empty bottom void & double dividers inside .rec-panel */
+.rp-pager {
+  border: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.rp-page {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  border: 0 !important;
+}
+.rp-metrics {
+  margin: 0 !important;
+  padding: 6px 0 !important;
+  border: 0 !important;
+}
+.rp-chart-wrap {
+  flex: 1 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  min-height: 156px !important;
+  margin: 0 !important;
+}
+.rp-ele-canvas {
+  flex: 1 !important;
+  width: 100% !important;
+  min-height: 112px !important;
+}
+.rp-pro-grid-9 {
+  border: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.rp-p2-head {
+  justify-content: flex-end !important;
+  margin-bottom: 4px !important;
+}
+.rp-dots {
+  margin: 8px 0 6px !important;
+  border: 0 !important;
+}
+.rp-actions {
+  border-top: 1px solid var(--glass-hairline, rgba(255,255,255,0.09)) !important;
+  padding-top: 10px !important;
+  margin-top: 2px !important;
+}
+
+/* Strip ugly legacy blue glow on finishModal primary button */
+#finishModal .fin-primary,
+.fin-modal .fin-primary,
+#finShare {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28) !important;
+}
+
+/* Smooth Map Rotation Mode (Heading-Up) */
+#map {
+  transition: transform 0.28s linear;
+  transform-origin: center center;
+}
+#btnCompass.rot-on, .compass-btn.rot-on {
+  border-color: var(--accent, #70A77B) !important;
+  box-shadow: 0 0 0 1px var(--accent, #70A77B) !important;
+}

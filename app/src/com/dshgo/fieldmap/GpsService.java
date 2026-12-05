@@ -5,7 +5,10 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.app.KeyguardManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.IntentFilter;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -53,11 +56,29 @@ public class GpsService extends Service implements LocationListener, SensorEvent
 
     public static GpsService get() { return cur; }
 
+    private BroadcastReceiver screenOnRx = null;
+
     @Override public void onCreate() {
         super.onCreate();
         cur = this;
         lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         sm = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        try {
+            screenOnRx = new BroadcastReceiver() {
+                @Override public void onReceive(Context ctx, Intent intent) {
+                    if (!recording) return;
+                    boolean enabled = getSharedPreferences("ridge_prefs", MODE_PRIVATE).getBoolean("lock_card_on", true);
+                    if (!enabled) return;
+                    KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+                    if (km != null && km.isKeyguardLocked()) {
+                        Intent li = new Intent(ctx, LockScreenActivity.class);
+                        li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                        try { startActivity(li); } catch (Throwable ignored) {}
+                    }
+                }
+            };
+            registerReceiver(screenOnRx, new IntentFilter(Intent.ACTION_SCREEN_ON));
+        } catch (Throwable ignored) {}
         if (sm != null) pressureSensor = sm.getDefaultSensor(Sensor.TYPE_PRESSURE);
     }
 
@@ -224,30 +245,39 @@ public class GpsService extends Service implements LocationListener, SensorEvent
 
     Notification buildNotification(String text) {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        String chId = "gps_live";
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel ch = new NotificationChannel("gps", "轨迹记录", NotificationManager.IMPORTANCE_LOW);
+            NotificationChannel ch = new NotificationChannel(chId, "轨迹记录", NotificationManager.IMPORTANCE_DEFAULT);
             ch.setShowBadge(false);
+            ch.setSound(null, null);
+            ch.enableVibration(false);
+            ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             nm.createNotificationChannel(ch);
         }
         Intent it = new Intent(this, MainActivity.class);
-        PendingIntent pi = PendingIntent.getActivity(this, 0, it,
-                PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
+        int pFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+        PendingIntent pi = PendingIntent.getActivity(this, 0, it, pFlags);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
-                ? new Notification.Builder(this, "gps") : new Notification.Builder(this);
+                ? new Notification.Builder(this, chId) : new Notification.Builder(this);
         b.setContentTitle(recording ? (paused ? "山脊 · 已暂停" : "山脊 · 户外记录中") : "山脊")
          .setContentText(text)
          .setSmallIcon(android.R.drawable.ic_menu_mylocation)
          .setVisibility(Notification.VISIBILITY_PUBLIC)
+         .setOnlyAlertOnce(true)
          .setContentIntent(pi).setOngoing(true);
+        if (recording && !paused) {
+            b.setShowWhen(true).setUsesChronometer(true)
+             .setWhen(System.currentTimeMillis() - activeElapsedMs());
+        } else {
+            b.setUsesChronometer(false).setShowWhen(false);
+        }
         if (recording) {
-            int pFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
             Intent itToggle = new Intent(this, GpsService.class).setAction(paused ? "resume" : "pause");
-            PendingIntent piToggle = PendingIntent.getService(this, 101, itToggle, pFlags);
-            b.addAction(0, paused ? "继续记录" : "暂停", piToggle);
-
+            b.addAction(0, paused ? "继续" : "暂停", PendingIntent.getService(this, 101, itToggle, pFlags));
             Intent itWpt = new Intent(this, GpsService.class).setAction("quick_wpt");
-            PendingIntent piWpt = PendingIntent.getService(this, 102, itWpt, pFlags);
-            b.addAction(0, "快捷打点", piWpt);
+            b.addAction(0, "打点", PendingIntent.getService(this, 102, itWpt, pFlags));
+            Intent itStop = new Intent(this, GpsService.class).setAction("stop");
+            b.addAction(0, "结束", PendingIntent.getService(this, 103, itStop, pFlags));
 
             Bitmap cardBmp = renderLiveActivityBitmap();
             if (cardBmp != null) {
@@ -256,22 +286,6 @@ public class GpsService extends Service implements LocationListener, SensorEvent
                     .setBigContentTitle(paused ? "山脊 · 已暂停" : "山脊 · 实时活动")
                     .setSummaryText(text));
             }
-        }
-        if (recording && !paused) {
-            b.setShowWhen(true).setUsesChronometer(true)
-             .setWhen(System.currentTimeMillis() - activeElapsedMs());
-        } else {
-            b.setUsesChronometer(false).setShowWhen(false);
-        }
-        if (recording) {
-            int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
-            Intent pi2 = new Intent(this, GpsService.class).setAction(paused ? "resume" : "pause");
-            b.addAction(new Notification.Action.Builder(
-                    paused ? android.R.drawable.ic_media_play : android.R.drawable.ic_media_pause,
-                    paused ? "继续" : "暂停", PendingIntent.getService(this, 1, pi2, flags)).build());
-            Intent pi3 = new Intent(this, GpsService.class).setAction("stop");
-            b.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_save,
-                    "结束保存", PendingIntent.getService(this, 2, pi3, flags)).build());
         }
         return b.build();
     }
@@ -348,7 +362,7 @@ public class GpsService extends Service implements LocationListener, SensorEvent
         }
         JSONObject o = new JSONObject();
         try { o.put("points", out).put("count", points.length())
-              .put("recording", recording).put("paused", paused).put("startedAt", startedAt); }
+              .put("recording", recording).put("paused", paused).put("startedAt", startedAt).put("totalDistM", totalDistM); }
         catch (Exception ignored) {}
         return o.toString();
     }
@@ -372,7 +386,7 @@ public class GpsService extends Service implements LocationListener, SensorEvent
             }
             points.put(p);
         }
-        if (last != null) { float d = last.distanceTo(l); if (d >= 0.5f && d < 500f) totalDistM += d; }
+        if (last != null) { float d = last.distanceTo(l); float acc = l.hasAccuracy() ? l.getAccuracy() : 99f; if (acc <= 25f && d >= 5.0f && d < 120f) totalDistM += d; }
         last = l;
         if (listener != null) listener.onFix(p);
         int n = points.length();
@@ -450,6 +464,7 @@ public class GpsService extends Service implements LocationListener, SensorEvent
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override public void onDestroy() {
+        try { if (screenOnRx != null) { unregisterReceiver(screenOnRx); screenOnRx = null; } } catch (Throwable ignored) {}
         try { lm.removeUpdates(this); } catch (Exception ignored) {}
         try { if (sm != null) sm.unregisterListener(this); } catch (Exception ignored) {}
         cur = null;

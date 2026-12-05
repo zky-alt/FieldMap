@@ -1764,6 +1764,18 @@ public class MainActivity extends Activity implements GpsService.Listener {
             } catch (Throwable ignored) {}
             return -1;
         }
+        @JavascriptInterface public void setLockCardEnabled(boolean on) {
+            try { getSharedPreferences("ridge_prefs", MODE_PRIVATE).edit().putBoolean("lock_card_on", on).apply(); } catch (Throwable ignored) {}
+        }
+        @JavascriptInterface public void setSyncedDist(double distM) {
+            if (GpsService.cur != null && GpsService.cur.recording && distM >= 0) {
+                GpsService.cur.totalDistM = distM;
+            }
+        }
+        @JavascriptInterface public boolean isLockCardEnabled() {
+            try { return getSharedPreferences("ridge_prefs", MODE_PRIVATE).getBoolean("lock_card_on", true); } catch (Throwable ignored) {}
+            return true;
+        }
         @JavascriptInterface public int getSatCount() {
             return satCount;
         }

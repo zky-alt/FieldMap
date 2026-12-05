@@ -1060,6 +1060,7 @@
   function updateHud() {
     if (!S.rec) return;
     var distM = Geo.trackDist(S.rec.points);
+    if (NATIVE && typeof N.setSyncedDist === 'function') { try { N.setSyncedDist(distM); } catch (e) {} }
     var ms = activeMs();
     var kmTxt = Geo.fmtKm(distM);
     var st = calcLiveStats(S.rec.points);
@@ -1966,7 +1967,9 @@
     h += '<div class="row" id="stWarnStorm"><div class="grow"><b>气压骤降变天警示</b><small>海拔补偿海平面气压骤降 ≥ 3.5 hPa 时提示防雨防风</small></div><span class="chev">' + (wStorm ? '已开启' : '已关闭') + '</span></div>';
     h += '<div class="row" id="stWarnHr"><div class="grow"><b>心率过高提醒</b><small>持续超限 15 秒触发（当前上限 ' + wHrMax + ' bpm）</small></div><span class="chev">' + (wHr ? '已开启' : '已关闭') + '</span></div>';
     h += '<div class="row" id="stWarnHrMax"><div class="grow"><b>设置心率提醒上限</b><small>建议按个人最大心率的 85%–90% 设定</small></div><span class="chev">' + wHrMax + ' bpm ›</span></div>';
+    var lockCardOn = (NATIVE && typeof N.isLockCardEnabled === 'function') ? !!N.isLockCardEnabled() : (localStorage.getItem('lock_card_on') !== '0');
     h += '<div class="section">记录与播报</div>';
+    h += '<div class="row" id="stLockCard"><div class="grow"><b>锁屏户外大卡片</b><small>记录时亮屏自动展示大字数据与路线简图（需开系统「锁屏显示」权限）</small></div><span class="chev">' + (lockCardOn ? '已开启' : '已关闭') + '</span></div>';
     h += '<div class="row" id="stVoice"><div class="grow"><b>' +
       (S.voice ? '语音播报已开启' : '语音播报已关闭') + '</b><small>转弯提示、每公里里程与心率预警</small></div>' +
       '<span class="chev">' + (S.voice ? '开' : '关') + '</span></div>';
@@ -2112,6 +2115,14 @@
           toast('请输入 110 到 220 之间的数字');
         }
       });
+    });
+    on('stLockCard', function () {
+      var cur = (NATIVE && typeof N.isLockCardEnabled === 'function') ? !!N.isLockCardEnabled() : (localStorage.getItem('lock_card_on') !== '0');
+      var nxt = !cur;
+      localStorage.setItem('lock_card_on', nxt ? '1' : '0');
+      if (NATIVE && typeof N.setLockCardEnabled === 'function') N.setLockCardEnabled(nxt);
+      toast(nxt ? '已开启锁屏户外大卡片' : '已关闭锁屏户外大卡片');
+      renderSettings();
     });
     on('stVoice', function () {
       S.voice = !S.voice;
@@ -7990,7 +8001,7 @@
   window.onHRState = function (d) {
     if (!d) return;
     S.hr.state = d.state;
-    if (d.bpm > 0) S.hr.bpm = d.bpm;
+    if (d.bpm > 0) { S.hr.bpm = d.bpm; S.hr.lastTs = Date.now(); } else if (d.bpm === 0) { S.hr.bpm = null; }
     if (d.state === 'connecting') S.hr.scanning = false;
     if (d.state === 'scanning') { S.hr.scanning = true; S.hr.devs = []; }
     if (d.state === 'scan-stop') {
@@ -9189,7 +9200,7 @@
           });
           if (pts.length >= 2) {
             var t = finalize(cleanFile, pmName, pts);
-            t.group = grp; if (pmDesc) t.note = pmDesc;
+            t.group = '导入轨迹'; if (pmDesc) t.note = pmDesc;
             tracks.push(t);
           }
         }
@@ -9214,7 +9225,7 @@
           });
           if (gPts.length >= 2) {
             var t2 = finalize(cleanFile, pmName, gPts);
-            t2.group = grp; if (pmDesc) t2.note = pmDesc;
+            t2.group = '导入轨迹'; if (pmDesc) t2.note = pmDesc;
             tracks.push(t2);
           }
         }
@@ -10300,7 +10311,13 @@
       }
     }
   }
-  setInterval(checkSafetyAlerts, 5000);
+  setInterval(function () {
+    if (S.hr && S.hr.bpm && S.hr.lastTs && (Date.now() - S.hr.lastTs) > 12000) {
+      S.hr.bpm = null;
+      if ($('rpHrChip')) { $('rpHrChip').textContent = '— bpm'; $('rpHrChip').classList.add('hidden'); }
+    }
+    checkSafetyAlerts();
+  }, 5000);
 
   /* ---------- v9.9.0: 记录面板 9 格配置 + 锁屏打点 + 战术圆表盘大屏全修复 ---------- */
   var S_RP_P2_SLOTS = ['loss', 'maxAlt', 'vam', 'movTime', 'remDist', 'remGain', 'sunsetCd', 'baroTrend', 'acc'];
@@ -10336,7 +10353,15 @@
       var found = RP_METRIC_OPTS.filter(function (x) { return x[0] === k; })[0];
       h += '<div class="row" data-p2cfg="' + i + '"><div class="grow"><b>第 ' + (i + 1) + ' 格</b><small>' + Geo.esc(found ? found[1] : k) + '</small></div><span class="chev">更换 ›</span></div>';
     }
+    h += '<button class="btn-ghost" id="rpP2Reset" style="margin-top:10px">重置为默认 9 格</button>';
     openSheet(h);
+    if ($('rpP2Reset')) $('rpP2Reset').onclick = function () {
+      S_RP_P2_SLOTS = ['loss', 'maxAlt', 'vam', 'movTime', 'remDist', 'remGain', 'sunsetCd', 'baroTrend', 'acc'];
+      try { localStorage.setItem('rp_p2_slots', JSON.stringify(S_RP_P2_SLOTS)); } catch (e) {}
+      if (typeof updateHud === 'function') updateHud();
+      toast('已恢复默认 9 格指标');
+      openP2AllConfig();
+    };
     $('sheetBody').querySelectorAll('[data-p2cfg]').forEach(function (el) {
       el.onclick = function () { openP2SlotPicker(parseInt(el.dataset.p2cfg, 10)); };
     });
@@ -10817,6 +10842,63 @@
 
   if ($('cpClose')) $('cpClose').onclick = closeCockpit;
   if ($('rpCockpitBtn')) $('rpCockpitBtn').onclick = function (e) { e.stopPropagation(); openCockpit(); };
+
+
+  /* ---------- v9.9.1: 地图旋转（点指北针切换：正北朝上 ↔ 随朝向旋转） ---------- */
+  var S_MAP_ROTATE = false;
+  var _mapRotUnwrapped = 0;
+  var _mapRotHasDeg = false;
+
+  function applyMapRotation(deg) {
+    var mEl = $('map');
+    if (!mEl) return;
+    if (!S_MAP_ROTATE) {
+      mEl.style.transform = '';
+      _mapRotHasDeg = false;
+      return;
+    }
+    var target = -((deg % 360 + 360) % 360);
+    if (!_mapRotHasDeg) { _mapRotUnwrapped = target; _mapRotHasDeg = true; }
+    else {
+      var diff = ((target - (_mapRotUnwrapped % 360) + 540) % 360) - 180;
+      _mapRotUnwrapped += diff;
+    }
+    mEl.style.transform = 'rotate(' + _mapRotUnwrapped.toFixed(1) + 'deg) scale(1.38)';
+  }
+
+  function setMapRotateMode(on, silent) {
+    S_MAP_ROTATE = !!on;
+    var cb = $('compassBox');
+    if (cb) cb.classList.toggle('rot-on', S_MAP_ROTATE);
+    if (!S_MAP_ROTATE) {
+      applyMapRotation(0);
+      if (!silent) toast('地图已恢复正北朝上');
+    } else {
+      applyMapRotation(typeof S.heading === 'number' ? S.heading : 0);
+      if (!silent) toast('已开启地图随朝向旋转（再点指北针回正北）');
+    }
+  }
+
+  (function bindCompassRotate() {
+    var cb = $('compassBox');
+    if (!cb) return;
+    cb.addEventListener('click', function () {
+      if ((typeof DRAW_ROUTE !== 'undefined' && DRAW_ROUTE.on) || S.measure || (typeof ROUTE !== 'undefined' && ROUTE.on)) {
+        setMapRotateMode(false, true);
+        toast('精确选点模式下保持正北朝上');
+        return;
+      }
+      setMapRotateMode(!S_MAP_ROTATE);
+    });
+    setInterval(function () {
+      if (!S_MAP_ROTATE) return;
+      if ((typeof DRAW_ROUTE !== 'undefined' && DRAW_ROUTE.on) || S.measure || (typeof ROUTE !== 'undefined' && ROUTE.on)) {
+        setMapRotateMode(false, true);
+        return;
+      }
+      if (typeof S.heading === 'number' && isFinite(S.heading)) applyMapRotation(S.heading);
+    }, 220);
+  })();
 
   window.onerror = function (msg, src, line, col, err) {
     console.error('JS ERROR ' + msg + ' @' + src + ':' + line + (err && err.stack ? '\n' + err.stack : ''));

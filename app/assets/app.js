@@ -3,6 +3,15 @@
   'use strict';
   var NATIVE = (typeof N !== 'undefined' && N && typeof N.startTrack === 'function');
   var $ = function (id) { return document.getElementById(id); };
+  function photoSrc(s) {
+    if (!s) return '';
+    var str = String(s).trim();
+    while (/^data:image\/[^;]+;base64,/i.test(str)) {
+      str = str.replace(/^data:image\/[^;]+;base64,/i, '');
+    }
+    if (/^https?:\/\//i.test(str)) return str;
+    return 'data:image/jpeg;base64,' + str;
+  }
 
   var BASE = {
     sat:  { name: '高德卫星', gcj: true,  max: 18, sub: '1234', attr: 'AMap',
@@ -63,7 +72,7 @@
   /* ---------- 地图 ---------- */
   function initMap() {
     S.map = L.map('map', {
-      zoomControl: false, attributionControl: false, preferCanvas: false,
+      zoomControl: false, attributionControl: false, preferCanvas: true,
       maxZoom: 19, minZoom: 3, zoomSnap: 0.5, inertia: true
     }).setView([35.0, 105.0], 4);
     L.control.scale({ position: 'bottomleft', imperial: false, maxWidth: 96 }).addTo(S.map);
@@ -125,11 +134,11 @@
 
   var OVERLAYS = {
     none: null,
-    trails: { name: '徒步步道', url: 'https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', sub: 'abc', max: 18, gcj: false },
-    topo: { name: '等高线', url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', sub: 'abc', max: 17, gcj: false },
-    road: { name: '路网', url: 'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}',
+    trails: { name: '徒步步道', desc: 'Waymarked Trails（OSM 开源徒步步道）· WGS-84，配 Esri / 天地图最准', url: 'https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', sub: 'abc', max: 18, gcj: false },
+    topo: { name: '等高线', desc: 'OpenTopoMap 地形等高线 · WGS-84，配 Esri / 天地图精准对齐', url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', sub: 'abc', max: 17, gcj: false },
+    road: { name: '路网', desc: '高德纯透明路网与地名标注 · GCJ-02，配高德卫星精准对齐', url: 'https://webst0{s}.is.autonavi.com/appmaptile?style=8&x={x}&y={y}&z={z}',
             sub: '1234', max: 18, gcj: true },
-    sat:  { name: '卫星', url: 'https://webst0{s}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}',
+    sat:  { name: '卫星', desc: '高德卫星影像 · GCJ-02，配高德地图精准对齐', url: 'https://webst0{s}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}',
             sub: '1234', max: 18, gcj: true }
   };
 
@@ -3314,6 +3323,9 @@
         var nm = k === 'none' ? '无' : OVERLAYS[k].name;
         return '<button class="segBtn ' + (on ? 'on' : '') + '" data-ov="' + k + '">' + nm + '</button>';
       }).join('') + '</div>' +
+      ((S.overlayKey && OVERLAYS[S.overlayKey] && OVERLAYS[S.overlayKey].desc)
+        ? ('<div class="ov-desc">' + Geo.esc(OVERLAYS[S.overlayKey].desc) + '</div>')
+        : '<div class="ov-desc">未开启叠加层 · 选中上方图层可查看数据来源与坐标系对齐建议</div>') +
       '<div class="opRow"><span>透明度</span><input id="ovOp" type="range" min="10" max="100" value="' +
       Math.round((S.overlayOpacity || 0.6) * 100) + '"></div>';
 
@@ -3488,19 +3500,33 @@
            (t.group || '').toLowerCase().indexOf(q) >= 0;
   }
 
+  var S_TRK_COLLAPSED = {};
+  var S_TRK_FOLDERS = [];
+  try { S_TRK_COLLAPSED = JSON.parse(localStorage.getItem('trk_collapsed') || '{}') || {}; } catch (e) {}
+  try { S_TRK_FOLDERS = JSON.parse(localStorage.getItem('trk_folders') || '[]') || []; } catch (e) {}
+  function saveTrkFolderState() {
+    try { localStorage.setItem('trk_collapsed', JSON.stringify(S_TRK_COLLAPSED)); } catch (e) {}
+    try { localStorage.setItem('trk_folders', JSON.stringify(S_TRK_FOLDERS)); } catch (e) {}
+  }
+
   function renderTracks(fromHub) {
     S.dataTab = 'tracks';
     SHEET_RENDER = function () { renderTracks(true); };
     S.inDetail = null;
     var all = S.tracks;
-    var list = all.filter(function (t) { return inRange(t) && matchQ(t) && (FILTER.kind === 'all' || (t.kind || 'track') === FILTER.kind); });
+    var list = all.filter(function (t) {
+      var tk = t.kind || 'track';
+      var kindMatch = FILTER.kind === 'all' || (FILTER.kind === 'track' ? tk === 'track' : (tk === 'route' || tk === 'plan'));
+      return inRange(t) && matchQ(t) && kindMatch;
+    });
     var stat = { n: list.length, dist: 0, dur: 0 };
     list.forEach(function (t) { stat.dist += (t.dist || 0); stat.dur += (t.dur || 0); });
     var gs = groupsOf(list);
     var multi = gs.order.length > 1 || (gs.order.length === 1 && gs.order[0] !== '未分组');
     var h = '<h3>我的数据</h3>' + dataTabBarHtml('tracks');
-    h += '<div class="searchRow">' +
-      '<input id="qInput" class="searchInput" placeholder="搜索名字或分组" value="' + Geo.esc(FILTER.q) + '">' +
+    h += '<div class="searchRow" style="display:flex;gap:8px;align-items:center">' +
+      '<input id="qInput" class="searchInput" style="flex:1" placeholder="搜索名字或文件夹" value="' + Geo.esc(FILTER.q) + '">' +
+      '<button type="button" class="segBtn" id="btnNewTrkFolder" style="flex:0 0 auto;height:38px;padding:0 12px">+ 文件夹</button>' +
       '</div>';
     h += '<div class="chips">' +
       [['all', '全部'], ['week', '近 7 天'], ['month', '本月'], ['year', '今年']].map(function (r) {
@@ -3518,30 +3544,42 @@
     if (!list.length) h += '<div class="empty">' +
       (all.length ? '没有符合条件的轨迹' : '还没有轨迹<br>点下面的按钮开始记录或导入') + '</div>';
 
+    S_TRK_FOLDERS.forEach(function (fn) {
+      if (!gs.map[fn] && !FILTER.q) { gs.map[fn] = []; gs.order.push(fn); }
+    });
     gs.order.sort(function (a, b) {
       if (a === '未分组') return 1;
       if (b === '未分组') return -1;
       return a.localeCompare(b, 'zh');
     }).forEach(function (g) {
-      var items = gs.map[g].slice().sort(function (a, b) { return b.created - a.created; });
-      if (multi) {
-        var total = items.reduce(function (s, t) { return s + (t.dist || 0); }, 0);
-        h += '<div class="grpHead"><b>' + Geo.esc(g) + '</b><em>' + items.length + ' 条 · ' +
-             Geo.fmtKm(total) + ' 公里</em></div>';
+      var items = (gs.map[g] || []).slice().sort(function (a, b) { return (b.created || b.createdAt || 0) - (a.created || a.createdAt || 0); });
+      var total = items.reduce(function (s, t) { return s + (t.dist || 0); }, 0);
+      var collapsed = !!S_TRK_COLLAPSED[g];
+      var anyVis = items.some(function (t) { return trackVisible(t); });
+      h += '<div class="trk-folder-hdr" data-tf-toggle="' + Geo.esc(g) + '">' +
+        '<span class="tf-arrow">' + (collapsed ? '▸' : '▾') + '</span>' +
+        '<div class="tf-info"><b>' + Geo.esc(g) + '</b><small>' + items.length + ' 条轨迹 · ' + Geo.fmtKm(total) + ' 公里</small></div>' +
+        '<div class="trk-folder-acts">' +
+          (g !== '未分组' ? '<button type="button" data-tf-ren="' + Geo.esc(g) + '">改名</button>' : '') +
+          (items.length ? '<button type="button" class="' + (anyVis ? 'on' : '') + '" data-tf-vis="' + Geo.esc(g) + '">' + (anyVis ? '隐藏' : '显示') + '</button>' : '') +
+        '</div></div>';
+      if (!collapsed) {
+        items.forEach(function (t) {
+          var checked = MERGE.on && MERGE.sel[t.id];
+          var vis = trackVisible(t);
+          var badge = (t.kind === 'plan' || t.est) ? '<span class="kind-tag">手绘</span>' : ((t.kind === 'route') ? '<span class="kind-tag">导入</span>' : '');
+          h += '<div class="row trk-card ' + (checked ? 'sel' : '') + '" data-t="' + t.id + '">' +
+            '<span class="trk-color-bar" style="background:' + (t.color || PALETTE[0]) + '"></span>' +
+            '<span class="trk-color-hit" data-color="' + t.id + '" title="点击换色"></span>' +
+            (MERGE.on ? '<span class="chk">' + (checked ? '✓' : '') + '</span>' : '') +
+            '<div class="grow"><b>' + badge + Geo.esc(t.name) + '</b><small>' +
+            Geo.fmtKm(t.dist) + ' 公里 · ' + Geo.fmtDur(t.dur) + ' · ' + t.points.length + ' 点</small></div>' +
+            '<button class="act" data-vis="' + t.id + '" style="' + (vis ? 'color:#30d158' : 'color:#6f7b75') + '">' +
+            icon(vis ? 'eye' : 'eyeOff', 17) + '</button>' +
+            '<button class="act" data-exp="' + t.id + '">' + icon('download', 17) + '</button>' +
+            '<button class="act" data-del="' + t.id + '">' + icon('close', 16) + '</button></div>';
+        });
       }
-      items.forEach(function (t) {
-        var checked = MERGE.on && MERGE.sel[t.id];
-        var vis = trackVisible(t);
-        h += '<div class="row ' + (checked ? 'sel' : '') + '" data-t="' + t.id + '">' +
-          (MERGE.on ? '<span class="chk">' + (checked ? '✓' : '') + '</span>' : '') +
-          '<span class="colorDot" data-color="' + t.id + '" style="background:' + (t.color || PALETTE[0]) + '"></span>' +
-          '<div class="grow"><b>' + ((t.kind === 'plan') ? '<span class="kind-tag">计划</span>' : ((t.kind === 'route') ? '<span class="kind-tag">路线</span>' : '')) + Geo.esc(t.name) + '</b><small>' +
-          Geo.fmtKm(t.dist) + ' 公里 · ' + Geo.fmtDur(t.dur) + ' · ' + t.points.length + ' 点</small></div>' +
-          '<button class="act" data-vis="' + t.id + '" style="' + (vis ? 'color:#30d158' : 'color:#6f7b75') + '">' +
-          icon(vis ? 'eye' : 'eyeOff', 17) + '</button>' +
-          '<button class="act" data-exp="' + t.id + '">' + icon('download', 17) + '</button>' +
-          '<button class="act" data-del="' + t.id + '">' + icon('close', 16) + '</button></div>';
-      });
     });
 
     // Waypoints are now in the dedicated '路点' tab of Data Hub
@@ -3651,6 +3689,60 @@
     if (imp) imp.onclick = function () { if (NATIVE) { pendingAction = 'import'; N.pickFile(); } };
     var btr = $('btnBtRecv');
     if (btr) btr.onclick = function () { openBtReceiveSheet(); };
+    var newTf = $('btnNewTrkFolder');
+    if (newTf) newTf.onclick = function () {
+      promptDialog({ title: '新建轨迹文件夹', value: '', placeholder: '例如：四明山 / 2026 计划', ok: '创建' }).then(function (nm) {
+        if (!nm || !nm.trim()) return;
+        var fn = nm.trim();
+        if (S_TRK_FOLDERS.indexOf(fn) < 0) S_TRK_FOLDERS.push(fn);
+        S_TRK_COLLAPSED[fn] = false;
+        saveTrkFolderState();
+        renderTracks(true);
+      });
+    };
+    $('sheetBody').querySelectorAll('[data-tf-toggle]').forEach(function (el) {
+      el.onclick = function (e) {
+        if (e.target.closest('button')) return;
+        var g = el.dataset.tfToggle;
+        S_TRK_COLLAPSED[g] = !S_TRK_COLLAPSED[g];
+        saveTrkFolderState();
+        renderTracks(true);
+      };
+    });
+    $('sheetBody').querySelectorAll('[data-tf-ren]').forEach(function (el) {
+      el.onclick = function (e) {
+        e.stopPropagation();
+        var oldG = el.dataset.tfRen;
+        promptDialog({ title: '重命名文件夹', value: oldG, placeholder: '新文件夹名称', ok: '确定' }).then(function (nm) {
+          if (!nm || !nm.trim() || nm.trim() === oldG) return;
+          var newG = nm.trim();
+          S.tracks.forEach(function (t) {
+            if ((t.group || '未分组') === oldG) { t.group = newG; DB.putTrack(t); }
+          });
+          S_TRK_FOLDERS = S_TRK_FOLDERS.map(function (x) { return x === oldG ? newG : x; });
+          if (S_TRK_COLLAPSED[oldG]) { S_TRK_COLLAPSED[newG] = true; delete S_TRK_COLLAPSED[oldG]; }
+          saveTrkFolderState();
+          renderTracks(true);
+        });
+      };
+    });
+    $('sheetBody').querySelectorAll('[data-tf-vis]').forEach(function (el) {
+      el.onclick = function (e) {
+        e.stopPropagation();
+        var g = el.dataset.tfVis;
+        var items = S.tracks.filter(function (t) { return (t.group || '未分组') === g; });
+        var anyVis = items.some(function (t) { return trackVisible(t); });
+        items.forEach(function (t) {
+          if (anyVis) {
+            if (S.trackLayers[t.id]) { S.map.removeLayer(S.trackLayers[t.id]); delete S.trackLayers[t.id]; }
+          } else {
+            showTrackOnMap(t, true);
+          }
+        });
+        drawWpts();
+        renderTracks(true);
+      };
+    });
   }
 
   /* ---------- 备份 / 恢复 ---------- */
@@ -3843,7 +3935,7 @@
       h += '<div class="photoGrid">' + S.photos.slice().sort(function (a, b) { return b.t - a.t; })
         .map(function (ph) {
           return '<div class="pgItem" data-pid="' + ph.id + '">' +
-            '<img src="data:image/jpeg;base64,' + ph.thumb + '">' +
+            '<img src="' + photoSrc(ph.thumb) + '">' +
             (ph.note ? '<span>' + Geo.esc(ph.note.slice(0, 10)) + '</span>' : '') + '</div>';
         }).join('') + '</div>';
     }
@@ -3852,7 +3944,7 @@
       el.onclick = function () {
         var ph = S.photos.filter(function (x) { return x.id === el.dataset.pid; })[0];
         if (!ph) return;
-        var src = 'data:image/jpeg;base64,' + ph.thumb;
+        var src = photoSrc(ph.thumb);
         if (NATIVE && ph.file) { var big = N.getPhoto(ph.file); if (big) src = 'data:image/jpeg;base64,' + big; }
         openViewer(ph, src);
       };
@@ -5655,7 +5747,7 @@
     if (phs.length) {
       h += '<div class="chartHead" style="margin-top:14px"><span>照片 ' + phs.length + ' 张</span></div>' +
         '<div class="photoRow">' + phs.map(function (ph) {
-          return '<img data-ph="' + ph.id + '" src="data:image/jpeg;base64,' + ph.thumb + '">';
+          return '<img data-ph="' + ph.id + '" src="' + photoSrc(ph.thumb) + '">';
         }).join('') + '</div>';
     }
 
@@ -5867,7 +5959,7 @@
       img.onclick = function () {
         var ph = S.photos.filter(function (x) { return x.id === img.dataset.ph; })[0];
         if (!ph) return;
-        var src = 'data:image/jpeg;base64,' + ph.thumb;
+        var src = photoSrc(ph.thumb);
         if (NATIVE && ph.file) { var big = N.getPhoto(ph.file); if (big) src = 'data:image/jpeg;base64,' + big; }
         openViewer(ph, src);
       };
@@ -6506,7 +6598,7 @@
             h += '<div class="row' + (S_WPT_BATCH && isSel ? ' wpt-row-sel' : '') + '" data-wid="' + w.id + '" style="margin-left:14px">' +
               (S_WPT_BATCH ? '<span class="wpt-chk ' + (isSel ? 'on' : '') + '"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>' : '') +
               '<span class="wpt-row-dot" style="background:' + col + '"><svg viewBox="0 0 24 24">' + meta.svg + '</svg></span>' +
-              (th ? '<img class="wpt-row-thumb" src="data:image/jpeg;base64,' + th + '">' : '') +
+              (th ? '<img class="wpt-row-thumb" src="' + photoSrc(th) + '">' : '') +
               '<div class="grow"><b>' + Geo.esc(w.name) + (w.showName === false ? '<span class="wpt-row-tag">隐名</span>' : '') + '</b><small>' + w.la.toFixed(5) + ', ' + w.lo.toFixed(5) +
               (w.note ? ' · ' + Geo.esc(w.note) : '') + '</small></div>' +
               (S_WPT_BATCH ? '' : '<span class="chev">›</span>') + '</div>';
@@ -6707,9 +6799,9 @@
     }
     var t0 = thumbs[0], t1 = thumbs[1] || t0, t2 = thumbs[2] || t1;
     return '<div class="ph-stack">' +
-      (count >= 3 ? '<div class="ph-card b2"><img src="data:image/jpeg;base64,' + t2 + '"></div>' : '') +
-      '<div class="ph-card b1"><img src="data:image/jpeg;base64,' + t1 + '"></div>' +
-      '<div class="ph-card top"><img src="data:image/jpeg;base64,' + t0 + '"></div>' +
+      (count >= 3 ? '<div class="ph-card b2"><img src="' + photoSrc(t2) + '"></div>' : '') +
+      '<div class="ph-card b1"><img src="' + photoSrc(t1) + '"></div>' +
+      '<div class="ph-card top"><img src="' + photoSrc(t0) + '"></div>' +
       '<span class="ph-badge">' + count + '</span>' +
       '</div>';
   }
@@ -6837,23 +6929,46 @@
     });
   }
 
+  var _wptDrawTimer = null;
+  function scheduleDrawWpts() {
+    if (_wptDrawTimer) clearTimeout(_wptDrawTimer);
+    _wptDrawTimer = setTimeout(function () { _wptDrawTimer = null; drawWpts(); }, 90);
+  }
+
   function drawWpts() {
+    if (!S.map) return;
     if (!S.wptLayer) S.wptLayer = L.layerGroup().addTo(S.map);
     S.wptLayer.clearLayers();
-    var z = S.map ? S.map.getZoom() : 14;
+    var z = S.map.getZoom();
+    var bounds = S.map.getBounds ? S.map.getBounds().pad(0.28) : null;
+    var trackMap = {};
+    (S.tracks || []).forEach(function (tk) { trackMap[tk.id] = true; });
+    var photoMap = {};
+    (S.photos || []).forEach(function (ph) {
+      if (ph && ph.wptId && ph.thumb) {
+        if (!photoMap[ph.wptId]) photoMap[ph.wptId] = [];
+        photoMap[ph.wptId].push(ph.thumb);
+      }
+    });
+    var drawn = 0;
+    var maxVisible = z >= 14 ? 220 : (z >= 11 ? 90 : 45);
     S.wpts.forEach(function (w) {
-      if (w.trackId && S.tracks.some(function (tk) { return tk.id === w.trackId; }) && !S.trackLayers[w.trackId]) return;
+      if (drawn >= maxVisible) return;
+      if (w.trackId && trackMap[w.trackId] && !S.trackLayers[w.trackId]) return;
       var folder = w.folder || '默认文件夹';
       if (S_HIDDEN_WPT_FOLDERS[folder]) return;
       if (w.minZoom && z < w.minZoom) return;
-      var wPhs = (S.photos || []).filter(function (ph) { return ph.wptId === w.id && ph.thumb; }).map(function (ph) { return ph.thumb; });
+      var pt = disp(w.la, w.lo);
+      if (bounds && !bounds.contains(pt)) return;
+      var wPhs = photoMap[w.id] ? photoMap[w.id].slice() : [];
       if (w.thumb && wPhs.indexOf(w.thumb) < 0) wPhs.unshift(w.thumb);
       var ic = wPhs.length ? L.divIcon({
         className: '', iconSize: wPhs.length > 1 ? [40, 40] : [38, 38], iconAnchor: wPhs.length > 1 ? [20, 44] : [19, 42],
         html: buildPhotoStackHtml(wPhs, wPhs.length, wPhs.length === 1 && !!w.note)
       }) : wptIcon(w);
-      var m = L.marker(disp(w.la, w.lo), { icon: ic, draggable: false }).addTo(S.wptLayer);
+      var m = L.marker(pt, { icon: ic, draggable: false }).addTo(S.wptLayer);
       m.on('click', function () { showWptQuickPill(w); });
+      drawn++;
     });
   }
 
@@ -6881,7 +6996,7 @@
 
     if (attPhotos.length) {
       h += '<div class="wpt-photos">' + attPhotos.map(function (ph) {
-        return '<img class="wpt-photo-thumb" data-phid="' + ph.id + '" src="data:image/jpeg;base64,' + ph.thumb + '">';
+        return '<img class="wpt-photo-thumb" data-phid="' + ph.id + '" src="' + photoSrc(ph.thumb) + '">';
       }).join('') + '</div>';
     }
 
@@ -8003,7 +8118,7 @@
     var nowD = new Date(o.t || Date.now());
     var defName = '随手拍 ' + String(nowD.getHours()).padStart(2, '0') + ':' + String(nowD.getMinutes()).padStart(2, '0');
     var h = '<h3>保存为带图路点</h3>' +
-      '<img class="ph-preview" src="data:image/jpeg;base64,' + o.thumb + '">' +
+      '<img class="ph-preview" src="' + photoSrc(o.thumb) + '">' +
       '<input id="photoWptName" class="searchInput" style="margin-bottom:8px" value="' + defName + '" placeholder="路点名称">' +
       '<textarea id="photoNote" placeholder="写点备注，比如「山顶、有水、岔路口」"></textarea>' +
       '<button class="btn-wide" id="photoSave">保存为路点</button>' +
@@ -8041,7 +8156,7 @@
     var d = disp(ph.la, ph.lo);
     var icon = L.divIcon({
       className: '', iconSize: [34, 34], iconAnchor: [17, 40],
-      html: '<div class="ph"><img src="data:image/jpeg;base64,' + ph.thumb + '">' +
+      html: '<div class="ph"><img src="' + photoSrc(ph.thumb) + '">' +
             (ph.note ? '<div class="ph-foot">·</div>' : '') + '</div>'
     });
     var m = L.marker(d, { icon: icon, zIndexOffset: -200 }).addTo(S.photoLayer);
@@ -8050,7 +8165,7 @@
 
   function showPhotoSheet(ph) {
     var h = '<h3>照片</h3>' +
-      '<img class="ph-preview" id="phImg" src="data:image/jpeg;base64,' + ph.thumb + '">' +
+      '<img class="ph-preview" id="phImg" src="' + photoSrc(ph.thumb) + '">' +
       '<div class="row"><div class="grow"><b id="phNote">' + (ph.note ? Geo.esc(ph.note) : '无备注') + '</b>' +
       '<small>' + new Date(ph.t).toLocaleString('zh-CN') +
       (ph.la != null ? ' · ' + ph.la.toFixed(5) + ', ' + ph.lo.toFixed(5) : '') + '</small></div></div>' +
@@ -8069,7 +8184,7 @@
         });
     };
     $('phFull').onclick = function () {
-      var src = 'data:image/jpeg;base64,' + ph.thumb;
+      var src = photoSrc(ph.thumb);
       if (NATIVE && ph.file) {
         var big = N.getPhoto(ph.file);
         if (big) src = 'data:image/jpeg;base64,' + big;
@@ -8623,7 +8738,7 @@
       });
       var kmzImgs = window._pendingKmzImgs || null;
       window._pendingKmzImgs = null;
-      var addedP = 0;
+      var addedP = 0, _remotePhotoPendingNow = 0;
       bundle.waypoints.forEach(function (w, idx) {
         w.id = 'w' + (baseTs + idx) + '_' + Math.floor(Math.random() * 1000);
         if (lastTrack) {
@@ -8660,7 +8775,7 @@
         lastWpt = w; addedW++;
         if (remoteUrls.length && NATIVE && typeof N.fetchRemotePhoto === 'function') {
           remoteUrls.slice(0, 3).forEach(function (u, ri) {
-            queueRemoteWptPhoto(w, lastTrack ? lastTrack.id : '', u, baseTs + idx * 10 + ri);
+            _remotePhotoPendingNow++; queueRemoteWptPhoto(w, lastTrack ? lastTrack.id : '', u, baseTs + idx * 10 + ri);
           });
         }
       });
@@ -8676,7 +8791,9 @@
         var parts = [];
         if (addedT) parts.push(addedT + ' 条轨迹');
         if (addedW) parts.push(addedW + ' 个路点');
-        toast('已导入：' + parts.join('、'));
+        if (addedP) parts.push(addedP + ' 张照片');
+        var noImgHint = (!addedP && addedW > 0 && !_remotePhotoPendingNow) ? '（文件内不含图片）' : '';
+        toast('已导入：' + parts.join(' · ') + noImgHint);
       }
     } catch (e) { toast('导入失败：' + e.message); }
   };
@@ -8947,8 +9064,13 @@
       var exts = allByLocal(el, 'Data').concat(allByLocal(el, 'SimpleData'));
       exts.forEach(function (d) {
         var txt = (d.textContent || '').trim();
-        var ms = txt.match(/[^\s"'<>]+\.(?:jpg|jpeg|png|webp)/gi);
+        var nm = (d.getAttribute('name') || '').toLowerCase();
+        var ms = txt.match(/[^\s"'<>]+\.(?:jpg|jpeg|png|webp)(?:\?[^\s"'<>]*)?/gi);
         if (ms) ms.forEach(function (x) { if (refs.indexOf(x) < 0) refs.push(x); });
+        if (/(?:img|photo|pic|media|attach|url)/i.test(nm) || /2bulu\.com|foooooot\.com/i.test(txt)) {
+          var u2 = txt.match(/https?:\/\/[^\s"'<>]+/gi);
+          if (u2) u2.forEach(function (x) { if (refs.indexOf(x) < 0) refs.push(x); });
+        }
       });
       return refs;
     }
@@ -9295,7 +9417,7 @@
       if (S.measure) { measureTap(e.latlng); return; }
       if (ROUTE.on) { routeTap(e.latlng); return; }
     });
-    S.map.on('moveend', updateCoord);
+    S.map.on('moveend', function () { updateCoord(); scheduleDrawWpts(); });
     S.map.on('zoomend', function () { drawPhotos(); drawWpts(); });
     var chip = $('coordChip'), chipT = null;
     chip.addEventListener('touchstart', function () {
@@ -9486,7 +9608,50 @@
     bindHoldPause($('rpHoldPause'), false);
     bindHoldPause($('rpMiniPause'), true);
     if ($('rpMiniPhoto')) $('rpMiniPhoto').onclick = function (e) { e.stopPropagation(); if (NATIVE && N.takePhoto) N.takePhoto(); else toast('仅 App 内可用'); };
-    // v9.8.3: 移除面板内任意横滑返回，仅响应系统边缘返回手势（OnBackInvokedCallback / onBackPressed）
+    // v9.8.6: 半屏弹窗支持跟手下滑收起（全屏页 #sheet.page 不受影响，且绝不响应横滑）
+    (function bindHalfSheetSwipeDown() {
+      var sh = $('sheet');
+      if (!sh) return;
+      var sy = 0, sx = 0, dragging = false, dyCur = 0;
+      sh.addEventListener('touchstart', function (e) {
+        if (!sh.classList.contains('open') || sh.classList.contains('page')) return;
+        var body = $('sheetBody');
+        var onHandle = !e.target.closest('.sheet-body');
+        var atTop = !body || body.scrollTop <= 2;
+        if (!onHandle && !atTop) return;
+        sy = e.touches[0].clientY;
+        sx = e.touches[0].clientX;
+        dyCur = 0;
+        dragging = true;
+      }, { passive: true });
+      sh.addEventListener('touchmove', function (e) {
+        if (!dragging) return;
+        var dy = e.touches[0].clientY - sy;
+        var dx = e.touches[0].clientX - sx;
+        if (dy <= 0 || Math.abs(dx) > Math.abs(dy) * 1.1) {
+          if (dyCur > 0) { sh.classList.remove('dragging'); sh.style.transform = ''; dyCur = 0; }
+          if (dy < -8) dragging = false;
+          return;
+        }
+        dyCur = dy;
+        sh.classList.add('dragging');
+        sh.style.transform = 'translateY(' + Math.min(dy, 360) + 'px)';
+      }, { passive: true });
+      function endDrag() {
+        if (!dragging) return;
+        dragging = false;
+        sh.classList.remove('dragging');
+        if (dyCur > 82) {
+          sh.style.transform = '';
+          window.goBack();
+        } else {
+          sh.style.transform = '';
+        }
+        dyCur = 0;
+      }
+      sh.addEventListener('touchend', endDrag, { passive: true });
+      sh.addEventListener('touchcancel', endDrag, { passive: true });
+    })();
 
     $('sheet').addEventListener('touchmove', function (e) {
       if (e.target.closest('.sheet-body')) return;

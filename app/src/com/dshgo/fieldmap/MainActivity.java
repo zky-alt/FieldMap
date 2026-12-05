@@ -635,54 +635,6 @@ public class MainActivity extends Activity implements GpsService.Listener {
         }
     }
 
-    // KMZ 解包（流式）：返回 {"kml": base64, "images": {name: {thumb, data}}}
-    JSONObject unzipKmzStream(InputStream in) {
-        try {
-            String kmlB64 = null;
-            JSONObject images = new JSONObject();
-            java.util.zip.ZipInputStream zis = new java.util.zip.ZipInputStream(in);
-            java.util.zip.ZipEntry e;
-            while ((e = zis.getNextEntry()) != null) {
-                String n = e.getName();
-                String ln = n.toLowerCase();
-                if (e.isDirectory() || ln.startsWith("__macosx") || ln.contains("/.")) { zis.closeEntry(); continue; }
-                ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                byte[] buf = new byte[16384];
-                int r;
-                while ((r = zis.read(buf)) > 0) bo.write(buf, 0, r);
-                byte[] data = bo.toByteArray();
-                zis.closeEntry();
-                if (ln.endsWith(".kml")) {
-                    if (kmlB64 == null || ln.endsWith("doc.kml"))
-                        kmlB64 = Base64.encodeToString(data, Base64.NO_WRAP);
-                } else if (ln.endsWith(".jpg") || ln.endsWith(".jpeg")
-                        || ln.endsWith(".png") || ln.endsWith(".webp")) {
-                    if (data.length > 0 && data.length <= 3 * 1024 * 1024) {
-                        String b64 = Base64.encodeToString(data, Base64.NO_WRAP);
-                        JSONObject o = new JSONObject();
-                        o.put("thumb", b64);
-                        o.put("data", b64);
-                        images.put(n, o);
-                        String bn = n.contains("/") ? n.substring(n.lastIndexOf('/') + 1) : n;
-                        if (!images.has(bn)) images.put(bn, o);
-                    }
-                }
-            }
-            zis.close();
-            if (kmlB64 == null) return null;
-            JSONObject out = new JSONObject();
-            out.put("kml", kmlB64);
-            out.put("images", images);
-            return out;
-        } catch (Exception ex) {
-            return null;
-        }
-    }
-
-    JSONObject unzipKmzBundle(byte[] raw) {
-        return unzipKmzStream(new java.io.ByteArrayInputStream(raw));
-    }
-
     // ---- 照片 ----
     void handlePhotoResult(int req, int res, Intent data) {
         if (res != RESULT_OK) { js("window.onPhoto&&window.onPhoto(null)"); return; }
@@ -881,6 +833,92 @@ public class MainActivity extends Activity implements GpsService.Listener {
             }
             zin.close();
         } catch (Exception ignored) {}
+        return null;
+    }
+
+
+    JSONObject unzipKmzBundle(byte[] zip) {
+        if (zip == null) return null;
+        return unzipKmzStream(new java.io.ByteArrayInputStream(zip));
+    }
+
+    JSONObject unzipKmzStream(InputStream rawIn) {
+        if (rawIn == null) return null;
+        try {
+            JSONObject res = new JSONObject();
+            JSONObject imgs = new JSONObject();
+            java.util.zip.ZipInputStream zin = new java.util.zip.ZipInputStream(new java.io.BufferedInputStream(rawIn, 32768));
+            java.util.zip.ZipEntry e;
+            int imgCount = 0;
+            byte[] buf = new byte[16384];
+            while ((e = zin.getNextEntry()) != null) {
+                if (e.isDirectory()) continue;
+                String ename = e.getName();
+                if (ename == null) continue;
+                String norm = ename.replace('\\', '/');
+                while (norm.startsWith("./")) norm = norm.substring(2);
+                while (norm.startsWith("/")) norm = norm.substring(1);
+                String low = norm.toLowerCase();
+                if (low.endsWith(".kml") && !res.has("kml")) {
+                    ByteArrayOutputStream o = new ByteArrayOutputStream();
+                    int n, tot = 0;
+                    while ((n = zin.read(buf)) > 0) {
+                        tot += n;
+                        if (tot > 40 * 1024 * 1024) break;
+                        o.write(buf, 0, n);
+                    }
+                    res.put("kml", Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP));
+                } else if (imgCount < 150 && (low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".png") || low.endsWith(".webp")
+                        || low.startsWith("files/") || low.startsWith("images/") || low.startsWith("media/"))) {
+                    ByteArrayOutputStream o = new ByteArrayOutputStream();
+                    int n, tot = 0;
+                    boolean tooLarge = false;
+                    while ((n = zin.read(buf)) > 0) {
+                        tot += n;
+                        if (tot > 12 * 1024 * 1024) { tooLarge = true; break; }
+                        o.write(buf, 0, n);
+                    }
+                    if (tooLarge || tot < 64) continue;
+                    byte[] rawImg = o.toByteArray();
+                    android.graphics.BitmapFactory.Options o1 = new android.graphics.BitmapFactory.Options();
+                    o1.inJustDecodeBounds = true;
+                    android.graphics.BitmapFactory.decodeByteArray(rawImg, 0, rawImg.length, o1);
+                    if (o1.outWidth <= 0 || o1.outHeight <= 0) continue;
+                    int sFull = 1;
+                    while (o1.outWidth / sFull > 1280 || o1.outHeight / sFull > 1280) sFull *= 2;
+                    android.graphics.BitmapFactory.Options oFull = new android.graphics.BitmapFactory.Options();
+                    oFull.inSampleSize = sFull;
+                    android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeByteArray(rawImg, 0, rawImg.length, oFull);
+                    if (bmp == null) continue;
+                    ByteArrayOutputStream fullOut = new ByteArrayOutputStream();
+                    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, fullOut);
+                    String fullB64 = Base64.encodeToString(fullOut.toByteArray(), Base64.NO_WRAP);
+                    int tw = bmp.getWidth(), th = bmp.getHeight();
+                    String thumbB64 = fullB64;
+                    if (tw > 420 || th > 420) {
+                        float sc = Math.min(420f / tw, 420f / th);
+                        android.graphics.Bitmap tb = android.graphics.Bitmap.createScaledBitmap(bmp, Math.max(1, Math.round(tw * sc)), Math.max(1, Math.round(th * sc)), true);
+                        ByteArrayOutputStream thumbOut = new ByteArrayOutputStream();
+                        tb.compress(android.graphics.Bitmap.CompressFormat.JPEG, 76, thumbOut);
+                        thumbB64 = Base64.encodeToString(thumbOut.toByteArray(), Base64.NO_WRAP);
+                        if (tb != bmp) tb.recycle();
+                    }
+                    bmp.recycle();
+                    JSONObject item = new JSONObject();
+                    item.put("thumb", thumbB64);
+                    item.put("data", fullB64);
+                    imgs.put(norm, item);
+                    imgs.put(low, item);
+                    String baseNm = norm.contains("/") ? norm.substring(norm.lastIndexOf('/') + 1) : norm;
+                    imgs.put(baseNm, item);
+                    imgs.put(baseNm.toLowerCase(), item);
+                    imgCount++;
+                }
+            }
+            zin.close();
+            res.put("images", imgs);
+            return res;
+        } catch (Throwable ignored) {}
         return null;
     }
 
@@ -1623,7 +1661,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
                                 bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out);
                                 bmp.recycle();
                                 String b64 = android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
-                                js("window.onRemotePhoto&&window.onRemotePhoto(" + JSONObject.quote(reqId) + ",'data:image/jpeg;base64," + b64 + "')");
+                                js("window.onRemotePhoto&&window.onRemotePhoto(" + JSONObject.quote(reqId) + "," + JSONObject.quote(b64) + ")");
                                 return;
                             }
                         }

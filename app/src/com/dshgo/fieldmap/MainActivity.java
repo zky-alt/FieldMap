@@ -46,6 +46,12 @@ public class MainActivity extends Activity implements GpsService.Listener {
     double lastLat = Double.NaN, lastLng = Double.NaN;
     boolean jsAlive = false;
     static MainActivity inst;
+        volatile String pendingKmzImagesJson = "{}";
+    volatile String pendingBtPayload = "";
+    volatile android.bluetooth.BluetoothServerSocket btServerSock = null;
+    volatile boolean btListening = false;
+    static final java.util.UUID RIDGE_BT_UUID = java.util.UUID.fromString("8e7c5a10-3f2b-4d91-9b14-526964676542");
+    volatile long lastCachePruneMs = 0;
     static void emit(String jsCode) {
         MainActivity a = inst;
         if (a != null) a.js(jsCode);
@@ -63,6 +69,17 @@ public class MainActivity extends Activity implements GpsService.Listener {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         inst = this;
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    new android.window.OnBackInvokedCallback() {
+                        @Override public void onBackInvoked() {
+                            if (web != null) web.evaluateJavascript("window.onAndroidBack&&window.onAndroidBack()", null);
+                        }
+                    });
+            } catch (Throwable ignored) {}
+        }
         hr = new HRManager(this);
         tts = new android.speech.tts.TextToSpeech(this, new android.speech.tts.TextToSpeech.OnInitListener() {
             public void onInit(int status) {
@@ -148,9 +165,17 @@ public class MainActivity extends Activity implements GpsService.Listener {
                         File cf = new File(tileDir(), sha1(full));
                         if (cf.exists() && cf.length() > 0) {
                             try {
+                                cf.setLastModified(System.currentTimeMillis());
                                 return new android.webkit.WebResourceResponse(mimeOf(full), null, 200, "OK",
                                         new java.util.HashMap<String, String>(), new java.io.FileInputStream(cf));
                             } catch (Throwable fe) { return null; }
+                        }
+                        if (isCacheableTileUrl(full)) {
+                            byte[] fetched = fetchAndAutoCacheTile(full, cf);
+                            if (fetched != null && fetched.length > 0) {
+                                return new android.webkit.WebResourceResponse(mimeOf(full), null, 200, "OK",
+                                        new java.util.HashMap<String, String>(), new java.io.ByteArrayInputStream(fetched));
+                            }
                         }
                     }
                     return null;
@@ -530,6 +555,23 @@ public class MainActivity extends Activity implements GpsService.Listener {
                         if (seg != null && seg.contains("/")) seg = seg.substring(seg.lastIndexOf('/') + 1);
                         name = (seg != null && !seg.trim().isEmpty()) ? seg : "import.gpx";
                     }
+                    String low = name.toLowerCase();
+                    if (low.endsWith(".kmz")) {
+                        js("window.onKmzProgress&&window.onKmzProgress()");
+                        InputStream kin = getContentResolver().openInputStream(uri);
+                        if (kin == null) { js("window.onFilePicked&&window.onFilePicked(null,null,'OPEN_FAILED')"); return; }
+                        JSONObject kmz = unzipKmzStream(kin);
+                        try { kin.close(); } catch (Throwable ignored) {}
+                        if (kmz == null || !kmz.has("kml")) {
+                            js("window.onFilePicked&&window.onFilePicked(null,null,'KMZ_NO_KML')");
+                            return;
+                        }
+                        String kmlB64 = kmz.optString("kml", "");
+                        pendingKmzImagesJson = kmz.optJSONObject("images") != null ? kmz.optJSONObject("images").toString() : "{}";
+                        String outName = name.substring(0, name.length() - 4) + ".kml";
+                        js("window.onKmzReady?window.onKmzReady('" + kmlB64 + "'," + JSONObject.quote(outName) + "):window.onFilePicked&&window.onFilePicked('" + kmlB64 + "'," + JSONObject.quote(outName) + ")");
+                        return;
+                    }
                     InputStream in = getContentResolver().openInputStream(uri);
                     if (in == null) { js("window.onFilePicked&&window.onFilePicked(null,null,'OPEN_FAILED')"); return; }
                     ByteArrayOutputStream bo = new ByteArrayOutputStream();
@@ -542,7 +584,6 @@ public class MainActivity extends Activity implements GpsService.Listener {
                     }
                     in.close();
                     byte[] raw = bo.toByteArray();
-                    String low = name.toLowerCase();
                     if (low.endsWith(".hgt")) {
                         File dst = new File(DemReader.dir(MainActivity.this), name.replaceAll("[^\\w.]", "_"));
                         FileOutputStream fo = new FileOutputStream(dst);
@@ -577,51 +618,6 @@ public class MainActivity extends Activity implements GpsService.Listener {
                     js("window.onFilePicked&&window.onFilePicked(null,null," + JSONObject.quote(e.toString()) + ")");
                 }
             }
-        }
-    }
-
-    // KMZ 解包：返回 {"kml": base64, "images": {name: {thumb, data}}}
-    JSONObject unzipKmzBundle(byte[] raw) {
-        try {
-            String kmlB64 = null;
-            JSONObject images = new JSONObject();
-            java.util.zip.ZipInputStream zis =
-                    new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(raw));
-            java.util.zip.ZipEntry e;
-            while ((e = zis.getNextEntry()) != null) {
-                String n = e.getName();
-                String ln = n.toLowerCase();
-                if (e.isDirectory() || ln.startsWith("__macosx") || ln.contains("/.")) { zis.closeEntry(); continue; }
-                ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                byte[] buf = new byte[16384];
-                int r;
-                while ((r = zis.read(buf)) > 0) bo.write(buf, 0, r);
-                byte[] data = bo.toByteArray();
-                zis.closeEntry();
-                if (ln.endsWith(".kml")) {
-                    if (kmlB64 == null || ln.endsWith("doc.kml"))
-                        kmlB64 = Base64.encodeToString(data, Base64.NO_WRAP);
-                } else if (ln.endsWith(".jpg") || ln.endsWith(".jpeg")
-                        || ln.endsWith(".png") || ln.endsWith(".webp")) {
-                    if (data.length > 0 && data.length <= 3 * 1024 * 1024) {
-                        String b64 = Base64.encodeToString(data, Base64.NO_WRAP);
-                        JSONObject o = new JSONObject();
-                        o.put("thumb", b64);
-                        o.put("data", b64);
-                        images.put(n, o);
-                        String bn = n.contains("/") ? n.substring(n.lastIndexOf('/') + 1) : n;
-                        if (!images.has(bn)) images.put(bn, o);
-                    }
-                }
-            }
-            zis.close();
-            if (kmlB64 == null) return null;
-            JSONObject out = new JSONObject();
-            out.put("kml", kmlB64);
-            out.put("images", images);
-            return out;
-        } catch (Exception ex) {
-            return null;
         }
     }
 
@@ -752,6 +748,60 @@ public class MainActivity extends Activity implements GpsService.Listener {
                 js("window.onTileDone&&window.onTileDone(" + ok + "," + total + ")");
             }
         }).start();
+    }
+
+    boolean isCacheableTileUrl(String u) {
+        if (u == null) return false;
+        String low = u.toLowerCase();
+        return low.contains("autonavi.com/appmaptile") || low.contains("arcgisonline.com/arcgis/rest/services")
+            || low.contains("tianditu.gov.cn") || low.contains("tile.openstreetmap.org")
+            || low.contains("tile.opentopomap.org") || low.contains("cyclosm.org") || low.contains("mt1.google.com/vt");
+    }
+
+    byte[] fetchAndAutoCacheTile(String urlStr, File cf) {
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
+            c.setConnectTimeout(6000); c.setReadTimeout(8000);
+            c.setRequestProperty("User-Agent", "RidgeFieldMap/9.8");
+            if (c.getResponseCode() != 200) { c.disconnect(); return null; }
+            InputStream is = c.getInputStream();
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192]; int n;
+            while ((n = is.read(buf)) > 0) bo.write(buf, 0, n);
+            is.close(); c.disconnect();
+            byte[] data = bo.toByteArray();
+            if (data.length > 0 && data.length < 2 * 1024 * 1024) {
+                File tmp = new File(cf.getParentFile(), cf.getName() + ".tmp");
+                FileOutputStream fo = new FileOutputStream(tmp);
+                fo.write(data); fo.close();
+                tmp.renameTo(cf);
+                long now = System.currentTimeMillis();
+                if (now - lastCachePruneMs > 60000L) {
+                    lastCachePruneMs = now;
+                    new Thread(new Runnable() { public void run() { pruneTileCacheIfNeeded(500L * 1024L * 1024L); } }).start();
+                }
+            }
+            return data;
+        } catch (Throwable t) { return null; }
+    }
+
+    void pruneTileCacheIfNeeded(long maxBytes) {
+        try {
+            File[] fs = tileDir().listFiles();
+            if (fs == null || fs.length < 50) return;
+            long sum = 0;
+            for (File f : fs) sum += f.length();
+            if (sum <= maxBytes) return;
+            java.util.Arrays.sort(fs, new java.util.Comparator<File>() {
+                public int compare(File a, File b) { return Long.compare(a.lastModified(), b.lastModified()); }
+            });
+            long target = (long)(maxBytes * 0.85);
+            for (File f : fs) {
+                if (sum <= target) break;
+                sum -= f.length();
+                f.delete();
+            }
+        } catch (Throwable ignored) {}
     }
 
     byte[] unzipFirstKml(byte[] zip) {
@@ -1389,7 +1439,95 @@ public class MainActivity extends Activity implements GpsService.Listener {
                 } catch (Throwable ignored) {}
             }});
         }
-                @JavascriptInterface public void moveToBackground() {
+                @JavascriptInterface public String popBtPayload() {
+            String s = pendingBtPayload;
+            pendingBtPayload = "";
+            return s != null ? s : "";
+        }
+        @JavascriptInterface public String btListDevices() {
+            try {
+                if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    runOnUiThread(new Runnable() { public void run() {
+                        try { requestPermissions(new String[]{android.Manifest.permission.BLUETOOTH_CONNECT, android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_ADVERTISE}, 912); } catch (Throwable ignored) {}
+                    }});
+                    return "{\"err\":\"NEED_PERM\"}";
+                }
+                android.bluetooth.BluetoothAdapter ba = android.bluetooth.BluetoothAdapter.getDefaultAdapter();
+                if (ba == null) return "{\"err\":\"NO_BT\"}";
+                if (!ba.isEnabled()) return "{\"err\":\"BT_OFF\"}";
+                org.json.JSONArray arr = new org.json.JSONArray();
+                java.util.Set<android.bluetooth.BluetoothDevice> bonded = ba.getBondedDevices();
+                if (bonded != null) {
+                    for (android.bluetooth.BluetoothDevice d : bonded) {
+                        org.json.JSONObject o = new org.json.JSONObject();
+                        o.put("name", d.getName() != null ? d.getName() : d.getAddress());
+                        o.put("addr", d.getAddress());
+                        arr.put(o);
+                    }
+                }
+                return "{\"devices\":" + arr.toString() + "}";
+            } catch (Throwable e) { return "{\"err\":" + JSONObject.quote(e.toString()) + "}"; }
+        }
+        @JavascriptInterface public void btSendPayload(final String addr, final String payload) {
+            new Thread(new Runnable() { public void run() {
+                android.bluetooth.BluetoothSocket sock = null;
+                try {
+                    android.bluetooth.BluetoothAdapter ba = android.bluetooth.BluetoothAdapter.getDefaultAdapter();
+                    if (ba == null || !ba.isEnabled()) { js("window.onBtSendDone&&window.onBtSendDone(false,'请先开启蓝牙')"); return; }
+                    android.bluetooth.BluetoothDevice dev = ba.getRemoteDevice(addr);
+                    sock = dev.createInsecureRfcommSocketToServiceRecord(RIDGE_BT_UUID);
+                    try { ba.cancelDiscovery(); } catch (Throwable ignored) {}
+                    sock.connect();
+                    byte[] data = payload.getBytes("UTF-8");
+                    java.io.DataOutputStream dos = new java.io.DataOutputStream(sock.getOutputStream());
+                    dos.writeInt(data.length);
+                    dos.write(data);
+                    dos.flush();
+                    Thread.sleep(250);
+                    sock.close();
+                    js("window.onBtSendDone&&window.onBtSendDone(true,'发送成功')");
+                } catch (Throwable e) {
+                    try { if (sock != null) sock.close(); } catch (Throwable ignored) {}
+                    js("window.onBtSendDone&&window.onBtSendDone(false," + JSONObject.quote("连接失败，请确认队友已打开「接收队友蓝牙传输」") + ")");
+                }
+            }}).start();
+        }
+        @JavascriptInterface public void btStartListen() {
+            btStopListen();
+            btListening = true;
+            new Thread(new Runnable() { public void run() {
+                try {
+                    android.bluetooth.BluetoothAdapter ba = android.bluetooth.BluetoothAdapter.getDefaultAdapter();
+                    if (ba == null || !ba.isEnabled()) { js("window.onBtListenErr&&window.onBtListenErr('请先开启手机蓝牙')"); return; }
+                    btServerSock = ba.listenUsingInsecureRfcommWithServiceRecord("RidgeNearby", RIDGE_BT_UUID);
+                    while (btListening && btServerSock != null) {
+                        android.bluetooth.BluetoothSocket cs = btServerSock.accept();
+                        if (cs != null) {
+                            try {
+                                java.io.DataInputStream dis = new java.io.DataInputStream(cs.getInputStream());
+                                int len = dis.readInt();
+                                if (len > 0 && len < 20 * 1024 * 1024) {
+                                    byte[] buf = new byte[len];
+                                    dis.readFully(buf);
+                                    pendingBtPayload = new String(buf, "UTF-8");
+                                    js("window.onBtReceived&&window.onBtReceived()");
+                                }
+                            } finally { try { cs.close(); } catch (Throwable ignored) {} }
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }}).start();
+        }
+        @JavascriptInterface public void btStopListen() {
+            btListening = false;
+            try { if (btServerSock != null) { btServerSock.close(); btServerSock = null; } } catch (Throwable ignored) {}
+        }
+        @JavascriptInterface public String popKmzImages() {
+            String s = pendingKmzImagesJson;
+            pendingKmzImagesJson = "{}";
+            return s != null ? s : "{}";
+        }
+        @JavascriptInterface public void moveToBackground() {
             runOnUiThread(new Runnable() { public void run() {
                 try { moveTaskToBack(true); } catch (Throwable ignored) {}
             }});

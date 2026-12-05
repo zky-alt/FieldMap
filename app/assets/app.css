@@ -5265,3 +5265,142 @@ body.style-tactical .td-adv { border-radius: 6px !important; }
 .td-adv-body {
   padding: 0 10px 10px;
 }
+
+
+/* =====================================================================
+   山脊 v9.8.2 — 四套主题专属背景花纹
+   ===================================================================== */
+body.style-forest #sheet,
+body.style-forest #sheet.page,
+body.style-forest .rec-panel {
+  background-color: #1F352C !important;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22320%22%20height%3D%22320%22%20viewBox%3D%220%200%20320%20320%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%239AA58A%22%20stroke-opacity%3D%220.14%22%20stroke-width%3D%221%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M0%20110%20L58%2052%20L112%2096%20L186%2028%20L254%2088%20L320%20110%22%2F%3E%3Cpath%20d%3D%22M58%2052%20L74%2088%20M186%2028%20L170%2078%20M186%2028%20L216%2082%22%2F%3E%3Cpath%20d%3D%22M0%20248%20L66%20192%20L128%20236%20L204%20166%20L268%20220%20L320%20248%22%2F%3E%3Cpath%20d%3D%22M66%20192%20L82%20224%20M204%20166%20L190%20212%20M204%20166%20L232%20214%22%2F%3E%3Cpath%20d%3D%22M0%20302%20L92%20264%20L164%20298%20L244%20252%20L320%20302%22%20stroke-opacity%3D%220.10%22%2F%3E%3Cpath%20d%3D%22M36%20168%20V138%20M36%20142%20L28%20150%20M36%20142%20L44%20150%20M36%20150%20L27%20159%20M36%20150%20L45%20159%20M36%20158%20L26%20167%20M36%20158%20L46%20167%22%2F%3E%3Cpath%20d%3D%22M276%20158%20V126%20M276%20130%20L268%20138%20M276%20130%20L284%20138%20M276%20138%20L267%20147%20M276%20138%20L285%20147%20M276%20146%20L266%20155%20M276%20146%20L286%20155%22%2F%3E%3Cpath%20d%3D%22M148%20164%20V142%20M148%20145%20L142%20151%20M148%20145%20L154%20151%20M148%20152%20L141%20159%20M148%20152%20L155%20159%22%20stroke-opacity%3D%220.11%22%2F%3E%3Cpath%20d%3D%22M122%20308%20V282%20M122%20286%20L116%20292%20M122%20286%20L128%20292%20M122%20293%20L115%20300%20M122%20293%20L129%20300%22%20stroke-opacity%3D%220.11%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") !important;
+  background-repeat: repeat !important;
+  background-size: 320px 320px !important;
+}
+body.style-tactical:not(.style-light) #sheet,
+body.style-tactical:not(.style-light) #sheet.page,
+body.style-tactical:not(.style-light) .rec-panel {
+  background-color: #242A27 !important;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22420%22%20height%3D%22420%22%20viewBox%3D%220%200%20420%20420%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23A6A38C%22%20stroke-opacity%3D%220.14%22%20stroke-width%3D%221.05%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M-20%2072%20C75%2024%2C%20155%20128%2C%20250%2076%20C320%2038%2C%20375%2096%2C%20440%2072%22%2F%3E%3Cpath%20d%3D%22M-20%20104%20C78%2058%2C%20162%20158%2C%20254%20108%20C326%2068%2C%20378%20124%2C%20440%20104%22%2F%3E%3Cpath%20d%3D%22M-20%20138%20C82%2096%2C%20170%20190%2C%20260%20142%20C332%20104%2C%20382%20156%2C%20440%20138%22%2F%3E%3Cpath%20d%3D%22M-20%20176%20C86%20140%2C%20178%20224%2C%20266%20180%20C338%20144%2C%20386%20192%2C%20440%20176%22%2F%3E%3Cpath%20d%3D%22M-20%20264%20C70%20220%2C%20148%20310%2C%20238%20266%20C318%20226%2C%20376%20286%2C%20440%20264%22%2F%3E%3Cpath%20d%3D%22M-20%20302%20C74%20260%2C%20154%20344%2C%20244%20302%20C322%20264%2C%20380%20322%2C%20440%20302%22%2F%3E%3Cpath%20d%3D%22M-20%20342%20C78%20304%2C%20160%20380%2C%20250%20340%20C328%20306%2C%20384%20360%2C%20440%20342%22%2F%3E%3Cpath%20d%3D%22M92%20212%20C128%20190%2C%20184%20196%2C%20204%20222%20C222%20246%2C%20192%20276%2C%20144%20272%20C98%20268%2C%2062%20230%2C%2092%20212%20Z%22%2F%3E%3Cpath%20d%3D%22M118%20224%20C138%20212%2C%20168%20216%2C%20178%20230%20C188%20242%2C%20170%20258%2C%20144%20256%20C120%20254%2C%20102%20234%2C%20118%20224%20Z%22%20stroke-opacity%3D%220.11%22%2F%3E%3Cpath%20d%3D%22M294%2030%20C326%2014%2C%20372%2022%2C%20386%2044%20C398%2062%2C%20374%2084%2C%20336%2080%20C302%2076%2C%20270%2044%2C%20294%2030%20Z%22%20stroke-opacity%3D%220.11%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") !important;
+  background-repeat: repeat !important;
+  background-size: 420px 420px !important;
+}
+body.style-ridge #sheet,
+body.style-ridge #sheet.page,
+body.style-ridge .rec-panel {
+  background-image: none !important;
+}
+body.style-light #sheet,
+body.style-light #sheet.page,
+body.style-light .rec-panel {
+  background-color: #E9E8DF !important;
+  background-image: none !important;
+}
+
+
+/* ============================================================================
+   v9.8.3 Polish: Side-by-side Coord + Scale, Draw Route Bar, Photo Save State
+   ============================================================================ */
+.leaflet-control-container .leaflet-bottom.leaflet-left {
+  top: calc(var(--safeT) + 78px) !important;
+  bottom: auto !important;
+  left: var(--scale-left, 196px) !important;
+  right: auto !important;
+  z-index: 589 !important;
+  pointer-events: none;
+}
+@media (max-width: 390px) {
+  .leaflet-control-container .leaflet-bottom.leaflet-left {
+    top: calc(var(--safeT) + 72px) !important;
+    left: var(--scale-left, 184px) !important;
+  }
+}
+.leaflet-control-scale-line {
+  padding: 4px 8px !important;
+  font-size: 10.5px !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+}
+
+/* Photo viewer Save Modified highlight */
+#vwSave.dirty {
+  background: var(--accent, #70A77B) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+  font-weight: 600 !important;
+}
+
+/* Manual Draw Route floating bottom bar */
+.draw-route-bar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--safeB) + 86px);
+  z-index: 760;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 16px;
+  background: var(--glass-bg, rgba(24, 30, 27, 0.92));
+  border: 1px solid var(--glass-border, rgba(255,255,255,0.12));
+  box-shadow: var(--glass-shadow, 0 8px 28px rgba(0,0,0,0.35));
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+.draw-route-bar.on { display: flex; }
+.dr-meta { display: flex; flex-direction: column; gap: 2px; }
+.dr-meta b { font-size: 13.5px; color: var(--txt); font-weight: 600; }
+.dr-meta small { font-size: 11.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.dr-btns { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.dr-btns button {
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border, rgba(255,255,255,0.12));
+  background: rgba(255,255,255,0.06);
+  color: var(--txt);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+body.light .dr-btns button { background: rgba(15,23,42,0.06); }
+.dr-btns button.primary {
+  background: #75A9C9;
+  color: #0e171f;
+  border-color: transparent;
+}
+
+/* Esri imagery date query card in Layers */
+.esri-meta-card {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--card, rgba(255,255,255,0.04));
+  border: 1px solid var(--glass-border, rgba(255,255,255,0.08));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.esri-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.esri-meta-row b { font-size: 12.5px; color: var(--txt); }
+.esri-meta-res { font-size: 11.5px; color: var(--dim); line-height: 1.45; }
+
+/* Plan track estimate disclaimer */
+.plan-est-note {
+  margin: 8px 0 4px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(117, 169, 201, 0.12);
+  border: 1px solid rgba(117, 169, 201, 0.28);
+  color: var(--dim);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.plan-est-note b { color: #75A9C9; }

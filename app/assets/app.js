@@ -67,7 +67,21 @@
       maxZoom: 19, minZoom: 3, zoomSnap: 0.5, inertia: true
     }).setView([35.0, 105.0], 4);
     L.control.scale({ position: 'bottomleft', imperial: false, maxWidth: 96 }).addTo(S.map);
-    setBase('sat', true);
+    var savedBase = 'sat';
+    try {
+      var sb = localStorage.getItem('last_base_src');
+      if (sb && BASE[sb]) savedBase = sb;
+    } catch (e) {}
+    setBase(savedBase, true);
+    try {
+      var sov = localStorage.getItem('last_overlay_key');
+      var sop = parseFloat(localStorage.getItem('last_overlay_op') || '0.6');
+      if (sov && sov !== 'none' && OVERLAYS[sov]) {
+        S.overlayKey = sov;
+        S.overlayOpacity = isFinite(sop) ? sop : 0.6;
+        applyOverlay(S.overlayKey, S.overlayOpacity);
+      }
+    } catch (e) {}
   }
 
   function setBase(id, keepView) {
@@ -75,6 +89,7 @@
     var w = undisp(c.lat, c.lng), z = S.map.getZoom();
     var b = BASE[id] || BASE.sat;
     S.src = id; S.gcj = !!b.gcj;
+    try { if (BASE[id]) localStorage.setItem('last_base_src', id); } catch (e) {}
     if (S.layer) S.map.removeLayer(S.layer);
     var tileUrl = b.url;
     if (b.tdt) {
@@ -121,13 +136,21 @@
   function applyOverlay(key, opacity) {
     var o = OVERLAYS[key];
     if (S.overlay) { S.map.removeLayer(S.overlay); S.overlay = null; }
-    if (!o) { DB.setMeta('overlay', { key: 'none', opacity: 0.6 }); return; }
+    if (!o) {
+      DB.setMeta('overlay', { key: 'none', opacity: 0.6 });
+      try { localStorage.setItem('last_overlay_key', 'none'); } catch (e) {}
+      return;
+    }
     if (o.gcj !== S.gcj) { toast('该图层坐标系与底图不同，可能错位'); }
     S.overlay = L.tileLayer(o.url, {
       subdomains: o.sub || 'abc', maxZoom: o.max, minZoom: 2, opacity: opacity || 0.6,
       attribution: o.name
     }).addTo(S.map);
     DB.setMeta('overlay', { key: key, opacity: opacity || 0.6 });
+    try {
+      localStorage.setItem('last_overlay_key', key || 'none');
+      localStorage.setItem('last_overlay_op', String(opacity || 0.6));
+    } catch (e) {}
   }
 
   function expandUrl(tpl, x, y, z, subs) {
@@ -445,8 +468,10 @@
     if ($('corrStart')) { $('corrStart').disabled = false; $('corrStart').textContent = '下载完成'; }
     if (S.pendingArea) {
       S.areas = S.areas || [];
+      var nowTs = Date.now();
+      try { localStorage.setItem('offline_last_dl_ts', String(nowTs)); } catch (e) {}
       S.areas.push({
-        id: 'a' + Date.now(), label: S.pendingArea.label,
+        id: 'a' + nowTs, ts: nowTs, label: S.pendingArea.label,
         src: S.pendingArea.src || S.src,
         srcName: S.pendingArea.srcName || (BASE[S.src] ? BASE[S.src].name : '地图'),
         urls: S.pendingArea.urls, count: S.pendingArea.urls.length,
@@ -1597,6 +1622,21 @@
       var cancelBtn = dlgMask.querySelector('#dlgCancel, .dlg-cancel, button');
       if (cancelBtn) { cancelBtn.click(); return; }
     }
+    if ($('viewer') && $('viewer').classList.contains('on')) {
+      if (typeof V !== 'undefined' && V.crop) {
+        V.crop = false; V.rect = null; clearCropMask();
+        if ($('vwCropBar')) $('vwCropBar').classList.remove('on');
+        document.body.classList.remove('crop-mode');
+        return;
+      }
+      closeViewer();
+      return;
+    }
+    var finModal = $('finishModal');
+    if (finModal && finModal.classList.contains('on')) {
+      finModal.classList.remove('on');
+      return;
+    }
     var shareOv = $('shareOverlay') || document.querySelector('.share-modal.on, .lightbox.on, .photo-viewer.on');
     if (shareOv) {
       var closeOv = shareOv.querySelector('.share-close, .close, button');
@@ -1630,6 +1670,9 @@
     }
     if (typeof MEAS !== 'undefined' && MEAS && MEAS.on && typeof stopMeasure === 'function') {
       stopMeasure(); toast('已退出测距'); return;
+    }
+    if (typeof DRAW_ROUTE !== 'undefined' && DRAW_ROUTE && DRAW_ROUTE.on && typeof stopDrawRoute === 'function') {
+      stopDrawRoute(); toast('已退出手绘路线'); return;
     }
     if (typeof ROUTE !== 'undefined' && ROUTE && ROUTE.on && typeof stopRoute === 'function') {
       stopRoute(); toast('已退出路线规划'); return;
@@ -1837,10 +1880,10 @@
     var stDesc = stDescMap[curSt] || stDescMap.tactical;
     h += '<div class="row stylePickerRow"><div class="grow"><b>界面风格</b><small id="stStyleDesc">' + stDesc + '</small>' +
       '<div class="styleSeg styleSeg4">' +
-      '<button class="segBtn ' + (curSt === 'tactical' ? 'on' : '') + '" data-uistyle="tactical">荒原棕</button>' +
       '<button class="segBtn ' + (curSt === 'ridge' ? 'on' : '') + '" data-uistyle="ridge">深岩灰</button>' +
       '<button class="segBtn ' + (curSt === 'forest' ? 'on' : '') + '" data-uistyle="forest">森林绿</button>' +
       '<button class="segBtn ' + (curSt === 'light' ? 'on' : '') + '" data-uistyle="light">浅岩灰</button>' +
+      '<button class="segBtn ' + (curSt === 'tactical' ? 'on' : '') + '" data-uistyle="tactical">荒原棕</button>' +
       '</div></div></div>';
     h += '<div class="row" id="stCoord"><div class="grow"><b>' +
       (COORD_FMT === 0 ? '十进制度 (DD)' : '度分秒 (DMS)') + '</b><small>坐标显示格式</small></div>' +
@@ -2327,7 +2370,9 @@
     var h = '<h3>户外工具箱</h3><div class="toolGrid">';
     h += '<button class="toolCard" id="tlWeather"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></span><b>气象</b><small id="tlWxSub">风速 · 气压 · 24h预报</small></button>';
     h += '<button class="toolCard" id="tlMeasure"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17L17 3l4 4L7 21H3v-4z"/><path d="M14 6l4 4"/><path d="M10 10l2 2"/><path d="M7 13l2 2"/></svg></span><b>地图测距</b><small>多点量算距离</small></button>';
+    h += '<button class="toolCard" id="tlDrawRoute"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span><b>手绘路线</b><small>点图画攻略 · 估里程与用时</small></button>';
     h += '<button class="toolCard" id="tlRoute"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19h5a4 4 0 0 0 0-8h-3a4 4 0 0 1 0-8h5"/></svg></span><b>离线规划</b><small>BRouter 步道算路</small></button>';
+    h += '<button class="toolCard" id="tlBtRecv"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"/></svg></span><b>蓝牙近传</b><small>无网接收队友轨迹与路点</small></button>';
     h += '<button class="toolCard ' + (S_CROSSHAIR_ON ? 'on' : '') + '" id="tlCrosshair"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></span><b>准星标定</b><small>' + (S_CROSSHAIR_ON ? '已开启 · 距离与方位' : '已关闭 · 点击开启') + '</small></button>';
     h += '<button class="toolCard ' + (S.hr.on ? 'on' : '') + '" id="tlHR"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg></span><b>蓝牙心率带</b><small>' + (S.hr.on ? ('已连接 · ' + (S.hr.bpm || '—') + ' bpm') : '点击搜索连接') + '</small></button>';
     h += '<button class="toolCard toolCard-retreat" id="tlRetreat"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg></span><b>离线撤退规划</b><small>无网规划下撤路线</small></button>';
@@ -2344,7 +2389,9 @@
     var on = function (id, fn) { var el = $(id); if (el) el.onclick = fn; };
     on('tlWeather', function () { renderWeather(renderToolbox); });
     on('tlMeasure', function () { closeSheet(); startMeasure(); });
+    on('tlDrawRoute', function () { closeSheet(); startDrawRoute(); });
     on('tlRoute', function () { closeSheet(); startRoute(); });
+    on('tlBtRecv', function () { openBtReceiveSheet(); });
     on('tlCrosshair', function () {
       S_CROSSHAIR_ON = !S_CROSSHAIR_ON;
       localStorage.setItem('crosshair_on', S_CROSSHAIR_ON ? '1' : '0');
@@ -3140,10 +3187,19 @@
     var areas = S.areas || [];
     var totalMB = S.tileBytes ? (S.tileBytes / 1048576).toFixed(1) : '0.0';
     var curBaseName = BASE[S.src] ? BASE[S.src].name : '当前底图';
+    var lastDlStr = '';
+    try {
+      var lts = parseInt(localStorage.getItem('offline_last_dl_ts') || '0', 10);
+      if (lts > 0) {
+        var ld = new Date(lts);
+        lastDlStr = ' · 最近下载 ' + ld.getFullYear() + '-' + String(ld.getMonth() + 1).padStart(2, '0') + '-' + String(ld.getDate()).padStart(2, '0') + ' ' +
+          String(ld.getHours()).padStart(2, '0') + ':' + String(ld.getMinutes()).padStart(2, '0');
+      }
+    } catch (e) {}
     var h = '<h3>离线地图</h3>';
     h += '<div class="om-summary"><div><b>已缓存 ' + totalMB + ' MB</b><small>' +
-      (areas.length ? ('共 ' + areas.length + ' 个离线区域' + (S.tileCount ? (' · ' + S.tileCount + ' 块') : '')) : (S.tileCount ? ('已缓存 ' + S.tileCount + ' 块') : '尚未缓存离线地图')) +
-      '</small></div>' +
+      (areas.length ? ('共 ' + areas.length + ' 个离线区域' + (S.tileCount ? (' · ' + S.tileCount + ' 块') : '')) : (S.tileCount ? ('已缓存 ' + S.tileCount + ' 块') : '浏览在线地图会自动缓存（上限 500 MB）')) +
+      lastDlStr + '</small></div>' +
       (S.tileCount || areas.length ? '<button class="om-clear-btn" id="tClear">清空全部</button>' : '') +
       '</div>';
 
@@ -3246,6 +3302,11 @@
         '</div></div>';
     });
     h += '</div>';
+    h += '<div class="esri-meta-card">' +
+      '<div class="esri-meta-row"><b>Esri 卫星影像拍摄日期</b>' +
+      '<button type="button" class="segBtn" id="btnEsriDate" style="flex:0 0 auto;height:28px;padding:0 10px;font-size:11.5px">查询当前视野</button></div>' +
+      '<div class="esri-meta-res" id="esriDateRes">免费查询当前地图中心点 Esri 卫星图的实际拍摄日期与分辨率</div>' +
+      '</div>';
     h += '<h3 style="margin-top:14px">透明叠加层</h3>' +
       '<div class="ovWrap">' +
       Object.keys(OVERLAYS).map(function (k) {
@@ -3348,6 +3409,54 @@
     };
     var ipb = $('btnImportPack');
     if (ipb) ipb.onclick = function () { if (NATIVE) N.pickFile(); else toast('仅 App 内可用'); };
+    var esriBtn = $('btnEsriDate');
+    if (esriBtn) esriBtn.onclick = function () { queryEsriImageryDate(); };
+  }
+
+  function queryEsriImageryDate() {
+    var resEl = $('esriDateRes');
+    if (!S.map) return;
+    var c = S.map.getCenter();
+    var w = undisp(c.lat, c.lng);
+    if (resEl) resEl.textContent = '正在查询当前视野（' + w[0].toFixed(4) + ', ' + w[1].toFixed(4) + '）影像元数据…';
+    function fmtEsriDate(v) {
+      if (!v) return '';
+      if (typeof v === 'number' && v > 100000000000) {
+        var d = new Date(v);
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      }
+      var s = String(v);
+      if (/^\d{8}$/.test(s)) return s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8);
+      return s;
+    }
+    function fetchLayer(layerIdx) {
+      var u = 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/' + layerIdx +
+        '/query?f=json&geometry=' + encodeURIComponent(w[1].toFixed(6) + ',' + w[0].toFixed(6)) +
+        '&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=SRC_DATE2,SRC_RES,SRC_DESC,NICE_NAME&returnGeometry=false';
+      return fetch(u).then(function (r) { return r.json(); });
+    }
+    fetchLayer(4).then(function (j) {
+      var feat = j && j.features && j.features.length ? j.features[0].attributes : null;
+      if (!feat) return fetchLayer(0).then(function (j0) {
+        return j0 && j0.features && j0.features.length ? j0.features[0].attributes : null;
+      });
+      return feat;
+    }).then(function (attr) {
+      var el = $('esriDateRes');
+      if (!el) return;
+      if (!attr) { el.textContent = '当前位置暂无 Esri 影像拍摄日期记录，可缩放或移动地图后再查'; return; }
+      var dt = fmtEsriDate(attr.SRC_DATE2);
+      var res = attr.SRC_RES ? (Number(attr.SRC_RES).toFixed(2).replace(/\.00$/, '') + ' m') : '';
+      var src = attr.NICE_NAME || attr.SRC_DESC || '';
+      var parts = [];
+      if (dt) parts.push('拍摄日期：' + dt);
+      if (res) parts.push('分辨率：' + res);
+      if (src) parts.push('来源：' + src);
+      el.textContent = parts.length ? parts.join(' · ') : '已查到影像记录，但未标注具体日期';
+    }).catch(function () {
+      var el = $('esriDateRes');
+      if (el) el.textContent = '查询失败（需要网络连接，离线状态下无法查询 Esri 元数据）';
+    });
   }
 
   function groupsOf(src) {
@@ -3426,7 +3535,7 @@
         h += '<div class="row ' + (checked ? 'sel' : '') + '" data-t="' + t.id + '">' +
           (MERGE.on ? '<span class="chk">' + (checked ? '✓' : '') + '</span>' : '') +
           '<span class="colorDot" data-color="' + t.id + '" style="background:' + (t.color || PALETTE[0]) + '"></span>' +
-          '<div class="grow"><b>' + ((t.kind === 'route') ? '<span class="kind-tag">路线</span>' : '') + Geo.esc(t.name) + '</b><small>' +
+          '<div class="grow"><b>' + ((t.kind === 'plan') ? '<span class="kind-tag">计划</span>' : ((t.kind === 'route') ? '<span class="kind-tag">路线</span>' : '')) + Geo.esc(t.name) + '</b><small>' +
           Geo.fmtKm(t.dist) + ' 公里 · ' + Geo.fmtDur(t.dur) + ' · ' + t.points.length + ' 点</small></div>' +
           '<button class="act" data-vis="' + t.id + '" style="' + (vis ? 'color:#30d158' : 'color:#6f7b75') + '">' +
           icon(vis ? 'eye' : 'eyeOff', 17) + '</button>' +
@@ -3436,7 +3545,10 @@
     });
 
     // Waypoints are now in the dedicated '路点' tab of Data Hub
-    h += '<button class="btn-ghost" id="btnImportFile">导入 GPX / KML / KMZ 轨迹</button>';
+    h += '<div style="display:flex;gap:8px;margin-top:8px">' +
+      '<button class="btn-ghost" id="btnImportFile" style="flex:1;margin:0">导入 GPX / KML / KMZ</button>' +
+      '<button class="btn-ghost" id="btnBtRecv" style="flex:1;margin:0">接收队友蓝牙传输</button>' +
+      '</div>';
     h += '<div class="grpHead" style="margin-top:12px"><em>长按地图任意位置可添加路点</em></div>';
     h += '<div style="display:flex;gap:8px;margin-top:10px">' +
       (MERGE.on
@@ -3537,6 +3649,8 @@
     if (mb) mb.onclick = function () { if (MERGE.on) doMerge(); else toggleMerge(); };
     var imp = $('btnImportFile');
     if (imp) imp.onclick = function () { if (NATIVE) { pendingAction = 'import'; N.pickFile(); } };
+    var btr = $('btnBtRecv');
+    if (btr) btr.onclick = function () { openBtReceiveSheet(); };
   }
 
   /* ---------- 备份 / 恢复 ---------- */
@@ -5490,14 +5604,19 @@
       '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
       Geo.esc(t.name) + '</span></h3>';
 
+    var isPlan = (t.kind === 'plan' || t.kind === 'route' || !!t.est);
+    var estDurMs = isPlan ? (dur > 0 ? dur : Math.round(((dist / 1000) / 3.8 + (st.gain || 0) / 600) * 3600000)) : dur;
+    if (t.kind === 'plan' || t.kind === 'route' || t.est) {
+      h += '<div class="plan-est-note"><b>攻略估算说明</b>：预计爬升来自离线地形高程，预计用时按徒步通用经验规则（3.8 km/h + 每爬升 600 m 加 1 小时）估算，仅供参考。</div>';
+    }
     h += '<div class="stats stats-3x2">' +
       '<div class="st big"><b>' + Geo.fmtKm(dist) + '<i>公里</i></b><small>' +
-      (start ? start.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '导入的轨迹') +
+      (isPlan ? '手绘 / 规划路线' : (start ? start.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '导入的轨迹')) +
       ' · ' + pts.length + ' 点</small></div>' +
-      cell('用时', Geo.fmtDur(dur), '') +
-      cell('平均配速', fmtPace(avgPace), '/km') +
-      cell('平均速度', avgSpeed > 0 ? avgSpeed.toFixed(1) : '—', 'km/h') +
-      cell('累计爬升', st.hi != null ? Math.round(st.gain) : '—', 'm') +
+      cell(isPlan ? '预计用时' : '用时', Geo.fmtDur(estDurMs), '') +
+      cell(isPlan ? '参考配速' : '平均配速', isPlan ? '—' : fmtPace(avgPace), isPlan ? '' : '/km') +
+      cell(isPlan ? '参考均速' : '平均速度', isPlan ? '3.8' : (avgSpeed > 0 ? avgSpeed.toFixed(1) : '—'), 'km/h') +
+      cell(isPlan ? '预计爬升' : '累计爬升', st.hi != null ? Math.round(st.gain) : '—', 'm') +
       cell('累计下降', st.hi != null ? Math.round(st.loss) : '—', 'm') +
       cell('最高海拔', st.hi != null ? Math.round(st.hi) : '—', 'm') +
       '</div>';
@@ -6464,7 +6583,18 @@
     if ($('wbStyle')) $('wbStyle').onclick = function () { SHEET_STACK.push(function () { renderWptFolders(true); }); openBatchStyleSheet(getSelectedWpts()); };
     if ($('wbRename')) $('wbRename').onclick = function () { SHEET_STACK.push(function () { renderWptFolders(true); }); openBatchRenameSheet(getSelectedWpts()); };
     if ($('wbFolder')) $('wbFolder').onclick = function () { SHEET_STACK.push(function () { renderWptFolders(true); }); openBatchFolderSheet(getSelectedWpts()); };
-    if ($('wbExport')) $('wbExport').onclick = function () { exportBatchWptsGPX(getSelectedWpts()); };
+    if ($('wbExport')) $('wbExport').onclick = function () {
+      var sel = getSelectedWpts();
+      if (!sel.length) return;
+      var sh = '<h3>导出 ' + sel.length + ' 个路点</h3>' +
+        '<div class="row" id="wbExpGpx"><div class="grow"><b>导出为 GPX 文件</b><small>分享到微信 / QQ 或保存到本地</small></div><span class="chev">›</span></div>' +
+        '<div class="row" id="wbExpBt"><div class="grow"><b>蓝牙近传给附近队友（无网可用）</b><small>无网直传这 ' + sel.length + ' 个路点</small></div><span class="chev">›</span></div>';
+      openSheet(sh, function () { renderWptFolders(true); });
+      if ($('wbExpGpx')) $('wbExpGpx').onclick = function () { exportBatchWptsGPX(sel); };
+      if ($('wbExpBt')) $('wbExpBt').onclick = function () {
+        openBtSendSheet({ v: 1, app: 'ridge', kind: 'wpts', wpts: sel }, sel.length + ' 个路点');
+      };
+    };
     if ($('wbDelete')) $('wbDelete').onclick = function () {
       var sel = getSelectedWpts();
       if (!sel.length) return;
@@ -6807,10 +6937,19 @@
     $('waMove').onclick = function () { startMoveWaypoint(w); };
     $('waCoord').onclick = function () { editWaypointCoords(w); };
     $('waShare').onclick = function () {
-      var txt = '【路点分享】' + w.name + ' (' + (w.folder || '默认') + ')\nWGS-84: ' + w.la.toFixed(6) + ', ' + w.lo.toFixed(6) +
-        (w.al != null ? '\n海拔: ' + Math.round(w.al) + 'm' : '') + (w.note ? '\n备注: ' + w.note : '');
-      if (NATIVE && typeof N.copy === 'function') { N.copy(txt); toast('路点坐标已复制，可直接发给队友'); }
-      else toast(txt);
+      var sh = '<h3>分享路点 · ' + Geo.esc(w.name) + '</h3>' +
+        '<div class="row" id="wShareCopy"><div class="grow"><b>复制坐标文本</b><small>发给微信 / QQ 好友或短信</small></div><span class="chev">›</span></div>' +
+        '<div class="row" id="wShareBt"><div class="grow"><b>蓝牙近传给附近队友（无网可用）</b><small>无需网络，直传完整路点信息</small></div><span class="chev">›</span></div>';
+      openSheet(sh, function () { showWptSheet(w); });
+      if ($('wShareCopy')) $('wShareCopy').onclick = function () {
+        var txt = '【路点分享】' + w.name + ' (' + (w.folder || '默认') + ')\nWGS-84: ' + w.la.toFixed(6) + ', ' + w.lo.toFixed(6) +
+          (w.al != null ? '\n海拔: ' + Math.round(w.al) + 'm' : '') + (w.note ? '\n备注: ' + w.note : '');
+        if (NATIVE && typeof N.copy === 'function') { N.copy(txt); toast('路点坐标已复制，可直接发给队友'); }
+        else toast(txt);
+      };
+      if ($('wShareBt')) $('wShareBt').onclick = function () {
+        openBtSendSheet({ v: 1, app: 'ridge', kind: 'wpts', wpts: [w] }, '路点「' + w.name + '」');
+      };
     };
     $('waDel').onclick = function () {
       DB.delWpt(w.id);
@@ -7036,6 +7175,13 @@
       txt += ' · 距 ' + (dCenter >= 1000 ? (dCenter / 1000).toFixed(2) + 'km' : Math.round(dCenter) + 'm') + ' ' + bearingLabel(bCenter);
     }
     el.textContent = txt;
+    try {
+      var cw = el.offsetWidth || 0;
+      if (cw > 40) {
+        var leftPx = Math.min(Math.max(el.offsetLeft + cw + 8, 168), Math.max(180, window.innerWidth - 165));
+        document.documentElement.style.setProperty('--scale-left', leftPx + 'px');
+      }
+    } catch (e) {}
   }
 
   /* ---------- 路线规划 ---------- */
@@ -7949,11 +8095,24 @@
   /* ---------- 图片查看器 ---------- */
   var V = { scale: 1, tx: 0, ty: 0, ph: null, src: '', crop: false, rect: null, pinch: null, pan: null };
 
+  function syncVwSaveBtn() {
+    var b = $('vwSave');
+    if (!b) return;
+    if (V.dirty) {
+      b.textContent = '保存修改';
+      b.classList.add('dirty');
+    } else {
+      b.textContent = '存到相册';
+      b.classList.remove('dirty');
+    }
+  }
+
   function openViewer(ph, src) {
     closeSheet();
     document.body.classList.add('vw-open');
     document.body.classList.remove('crop-mode');
-    V.ph = ph; V.src = src;
+    V.ph = ph; V.src = src; V.origSrc = src; V.dirty = false;
+    syncVwSaveBtn();
     var img = $('vwImg');
     img.onload = function () { fitImage(); };
     img.src = src;
@@ -8114,7 +8273,13 @@
       if (dx > 110 && Math.abs(dy) < Math.abs(dx) * 0.7) closeViewer();
     }, { passive: true });
     $('vwClose').onclick = closeViewer;
-    $('vwReset').onclick = function () { removeTextLayer(); fitImage(); };
+    $('vwReset').onclick = function () {
+      removeTextLayer();
+      if (V.origSrc && V.src !== V.origSrc) { V.src = V.origSrc; $('vwImg').src = V.origSrc; }
+      V.dirty = false;
+      syncVwSaveBtn();
+      fitImage();
+    };
     $('vwCrop').onclick = function () { if (!V.crop) enterCrop(); };
     document.querySelectorAll('.cropPresets button').forEach(function (b) {
       b.onclick = function () {
@@ -8130,7 +8295,20 @@
     };
     $('vwCropOk').onclick = function () { applyCrop(); };
     $('vwText').onclick = function () { addText(); };
-    $('vwSave').onclick = function () { if (!V.src) return; saveViewerAsPhoto(V.src); };
+    $('vwSave').onclick = function () {
+      if (!V.src) return;
+      if (!V.dirty) {
+        var b64 = V.src.indexOf(',') >= 0 ? V.src.split(',')[1] : V.src;
+        if (NATIVE && typeof N.saveImage === 'function') {
+          var ok = N.saveImage('ridge_' + Date.now() + '.jpg', b64);
+          toast(ok ? '已保存到手机相册' : '保存失败');
+        } else {
+          toast('已保存到手机相册');
+        }
+        return;
+      }
+      saveViewerAsPhoto(V.src);
+    };
   }
 
   function currentBitmap() {
@@ -8168,7 +8346,9 @@
       V.crop = false; V.rect = null; clearCropMask();
       $('vwCropBar').classList.remove('on');
       document.body.classList.remove('crop-mode');
-      toast('已裁剪，记得「存为新图」');
+      V.dirty = true;
+      syncVwSaveBtn();
+      toast('已裁剪，点「保存修改」生效');
     });
   }
 
@@ -8212,7 +8392,9 @@
       e.preventDefault();
     }, { passive: false });
     el.addEventListener('touchend', function () { dragging = false; });
-    toast('文字可以拖动位置，调好再点「存为新图」');
+    V.dirty = true;
+    syncVwSaveBtn();
+    toast('文字可拖动位置，调好后点「保存修改」');
   }
 
   function removeTextLayer() {
@@ -8242,7 +8424,9 @@
     };
     S.photos.push(ph); DB.putPhoto(ph); drawPhotos();
     removeTextLayer();
-    toast('已保存为新照片');
+    V.dirty = false;
+    syncVwSaveBtn();
+    toast('已保存修改后的照片');
   }
 
   function compososeAndSave() {
@@ -8291,6 +8475,7 @@
           '<button class="' + (mode === 'share' ? 'on' : '') + '" id="expModeShare">直接发微信 / QQ 等</button>' +
           '<button class="' + (mode === 'save' ? 'on' : '') + '" id="expModeSave">保存到本地文件夹</button>' +
         '</div>' +
+        '<div class="row" id="expBtSend"><div class="grow"><b>蓝牙近传给附近队友（无网可用）</b><small>直传轨迹与关联路点，队友打开蓝牙接收即可</small></div><span class="chev">›</span></div>' +
         '<div class="row" data-fmt="gpx"><div class="grow"><b>GPX</b><small>最通用，几乎所有户外与运动软件都认</small></div><span class="chev">›</span></div>' +
         '<div class="row" data-fmt="kml"><div class="grow"><b>KML</b><small>Google Earth / 奥维互动地图</small></div><span class="chev">›</span></div>' +
         '<div class="row" data-fmt="geojson"><div class="grow"><b>GeoJSON</b><small>GIS 工具与网页地图</small></div><span class="chev">›</span></div>' +
@@ -8301,6 +8486,10 @@
       openSheet(h);
       if ($('expModeShare')) $('expModeShare').onclick = function () { mode = 'share'; renderExp(); };
       if ($('expModeSave')) $('expModeSave').onclick = function () { mode = 'save'; renderExp(); };
+      if ($('expBtSend')) $('expBtSend').onclick = function () {
+        var boundWpts = (S.wpts || []).filter(function (w) { return w.trackId === t.id; });
+        openBtSendSheet({ v: 1, app: 'ridge', kind: 'track', track: t, wpts: boundWpts }, '轨迹「' + t.name + '」');
+      };
       $('sheetBody').querySelectorAll('[data-fmt]').forEach(function (el) {
         el.onclick = function () {
           var fmt = el.dataset.fmt, body, mime;
@@ -8355,6 +8544,16 @@
     }, null, 1);
   }
 
+  window.onKmzProgress = function () {
+    toast('正在流式解压 KMZ 轨迹与照片…');
+  };
+  window.onKmzReady = function (base64, name) {
+    var imgsJson = '{}';
+    if (NATIVE && typeof N.popKmzImages === 'function') {
+      try { imgsJson = N.popKmzImages() || '{}'; } catch (e) {}
+    }
+    window.onKmzPicked(base64, name, imgsJson);
+  };
   window.onKmzPicked = function (base64, name, imagesJson) {
     try { window._pendingKmzImgs = imagesJson ? JSON.parse(imagesJson) : null; } catch (e) { window._pendingKmzImgs = null; }
     window.onFilePicked(base64, name, null);
@@ -9047,6 +9246,7 @@
         retreatToPoint(rw[0], rw[1], '撤退目标点');
         return;
       }
+      if (typeof DRAW_ROUTE !== 'undefined' && DRAW_ROUTE.on) { drawRouteTap(e.latlng); return; }
       if (S.measure) { measureTap(e.latlng); return; }
       if (ROUTE.on) { routeTap(e.latlng); return; }
     });
@@ -9241,25 +9441,264 @@
     bindHoldPause($('rpHoldPause'), false);
     bindHoldPause($('rpMiniPause'), true);
     if ($('rpMiniPhoto')) $('rpMiniPhoto').onclick = function (e) { e.stopPropagation(); if (NATIVE && N.takePhoto) N.takePhoto(); else toast('仅 App 内可用'); };
-    // 侧滑返回：面板上向右滑
-    var sx = 0, sy = 0, swiping = false;
-    $('sheet').addEventListener('touchstart', function (e) {
-      sx = e.touches[0].clientX; sy = e.touches[0].clientY; swiping = true;
-    }, { passive: true });
-    $('sheet').addEventListener('touchend', function (e) {
-      if (!swiping) return;
-      swiping = false;
-      var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-      if (dx > 90 && Math.abs(dy) < Math.abs(dx) * 0.8) {
-        window.onAndroidBack();
-      }
-    }, { passive: true });
+    // v9.8.3: 移除面板内任意横滑返回，仅响应系统边缘返回手势（OnBackInvokedCallback / onBackPressed）
 
     $('sheet').addEventListener('touchmove', function (e) {
       if (e.target.closest('.sheet-body')) return;
       e.preventDefault();
     }, { passive: false });
   }
+
+
+  /* ---------- 手绘攻略路线 (v9.8.3) ---------- */
+  var DRAW_ROUTE = { on: false, pts: [], line: null, casing: null, dots: [], closed: false };
+
+  function demAltAt(la, lo) {
+    if (NATIVE && typeof N.demQuery === 'function') {
+      try {
+        var raw = N.demQuery(la, lo);
+        if (raw) {
+          var d = JSON.parse(raw);
+          if (typeof d.alt === 'number' && isFinite(d.alt)) return Math.round(d.alt);
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  function calcDrawMetrics(pts) {
+    var dist = 0, gain = 0, hasAlt = false;
+    for (var i = 1; i < pts.length; i++) {
+      dist += Geo.dist([pts[i - 1].la, pts[i - 1].lo], [pts[i].la, pts[i].lo]);
+      if (pts[i - 1].al != null && pts[i].al != null) {
+        hasAlt = true;
+        var da = pts[i].al - pts[i - 1].al;
+        if (da > 0) gain += da;
+      }
+    }
+    var durMs = Math.round(((dist / 1000) / 3.8 + gain / 600) * 3600000);
+    return { dist: dist, gain: gain, hasAlt: hasAlt, durMs: durMs };
+  }
+
+  function renderDrawRouteLayer() {
+    if (!S.map) return;
+    if (DRAW_ROUTE.casing) { S.map.removeLayer(DRAW_ROUTE.casing); DRAW_ROUTE.casing = null; }
+    if (DRAW_ROUTE.line) { S.map.removeLayer(DRAW_ROUTE.line); DRAW_ROUTE.line = null; }
+    DRAW_ROUTE.dots.forEach(function (m) { S.map.removeLayer(m); });
+    DRAW_ROUTE.dots = [];
+    var latlngs = DRAW_ROUTE.pts.map(function (p) { return disp(p.la, p.lo); });
+    if (latlngs.length >= 2) {
+      DRAW_ROUTE.casing = L.polyline(latlngs, { color: '#141916', weight: 6, opacity: 0.72, lineCap: 'round', lineJoin: 'round' }).addTo(S.map);
+      DRAW_ROUTE.line = L.polyline(latlngs, { color: '#75A9C9', weight: 3.5, opacity: 0.96, dashArray: '8 5', lineCap: 'round', lineJoin: 'round' }).addTo(S.map);
+    }
+    latlngs.forEach(function (ll, idx) {
+      var isEnd = (idx === 0 || idx === latlngs.length - 1);
+      var mk = L.circleMarker(ll, {
+        radius: isEnd ? 5.5 : 4,
+        color: '#141916', weight: 1.5,
+        fillColor: idx === 0 ? '#70A77B' : '#75A9C9', fillOpacity: 1
+      }).addTo(S.map);
+      DRAW_ROUTE.dots.push(mk);
+    });
+    var stEl = $('drStats');
+    if (stEl) {
+      if (!DRAW_ROUTE.pts.length) {
+        stEl.textContent = '点地图或点「准星落点」添加途经点';
+      } else {
+        var m = calcDrawMetrics(DRAW_ROUTE.pts);
+        stEl.textContent = '已画 ' + DRAW_ROUTE.pts.length + ' 点 · 预计 ' + Geo.fmtKm(m.dist) + ' km' +
+          (m.hasAlt ? (' · 爬升 ' + Math.round(m.gain) + ' m') : '') +
+          ' · 预计 ' + Geo.fmtDur(m.durMs);
+      }
+    }
+  }
+
+  function startDrawRoute() {
+    if (S.measure && typeof stopMeasure === 'function') stopMeasure();
+    if (ROUTE && ROUTE.on && typeof stopRoute === 'function') stopRoute();
+    DRAW_ROUTE.on = true;
+    DRAW_ROUTE.pts = [];
+    DRAW_ROUTE.closed = false;
+    var bar = $('drawRouteBar');
+    if (bar) bar.classList.add('on');
+    renderDrawRouteLayer();
+    toast('已进入手绘路线模式，点地图落点');
+  }
+
+  function stopDrawRoute() {
+    DRAW_ROUTE.on = false;
+    if (S.map) {
+      if (DRAW_ROUTE.casing) { S.map.removeLayer(DRAW_ROUTE.casing); DRAW_ROUTE.casing = null; }
+      if (DRAW_ROUTE.line) { S.map.removeLayer(DRAW_ROUTE.line); DRAW_ROUTE.line = null; }
+      DRAW_ROUTE.dots.forEach(function (m) { S.map.removeLayer(m); });
+    }
+    DRAW_ROUTE.dots = [];
+    DRAW_ROUTE.pts = [];
+    var bar = $('drawRouteBar');
+    if (bar) bar.classList.remove('on');
+  }
+
+  function drawRouteTap(latlng) {
+    var w = undisp(latlng.lat, latlng.lng);
+    DRAW_ROUTE.pts.push({ la: w[0], lo: w[1], al: demAltAt(w[0], w[1]), t: Date.now() });
+    renderDrawRouteLayer();
+  }
+
+  function saveDrawRoute() {
+    if (DRAW_ROUTE.pts.length < 2) { toast('请至少点出 2 个途经点'); return; }
+    var d = new Date();
+    var defName = '手绘路线 ' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' +
+      String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    promptDialog({ title: '保存为计划路线', value: defName, placeholder: '路线名称', ok: '保存' }).then(function (nm) {
+      if (nm == null) return;
+      var name = nm.trim() || defName;
+      var pts = DRAW_ROUTE.pts.map(function (p) { return { la: p.la, lo: p.lo, al: p.al, t: p.t }; });
+      var m = calcDrawMetrics(pts);
+      var trk = {
+        id: 'p' + Date.now(),
+        name: name,
+        kind: 'plan',
+        est: true,
+        color: '#75A9C9',
+        group: '计划路线',
+        points: pts,
+        dist: m.dist,
+        dur: m.durMs,
+        createdAt: Date.now()
+      };
+      S.tracks.unshift(trk);
+      DB.putTrack(trk);
+      stopDrawRoute();
+      showTrackOnMap(trk);
+      toast('已保存计划路线「' + name + '」');
+      renderTrackDetail(trk);
+    });
+  }
+
+  (function bindDrawRouteBar() {
+    var bAdd = $('drAddCenter'), bUndo = $('drUndo'), bLoop = $('drLoop'), bSave = $('drSave'), bCancel = $('drCancel');
+    if (bAdd) bAdd.onclick = function () {
+      if (!DRAW_ROUTE.on || !S.map) return;
+      drawRouteTap(S.map.getCenter());
+    };
+    if (bUndo) bUndo.onclick = function () {
+      if (!DRAW_ROUTE.pts.length) return;
+      DRAW_ROUTE.pts.pop();
+      renderDrawRouteLayer();
+    };
+    if (bLoop) bLoop.onclick = function () {
+      if (DRAW_ROUTE.pts.length < 3) { toast('至少 3 个点才能闭合环线'); return; }
+      var first = DRAW_ROUTE.pts[0];
+      DRAW_ROUTE.pts.push({ la: first.la, lo: first.lo, al: first.al, t: Date.now() });
+      renderDrawRouteLayer();
+      toast('已闭合为环线');
+    };
+    if (bSave) bSave.onclick = saveDrawRoute;
+    if (bCancel) bCancel.onclick = function () { stopDrawRoute(); toast('已退出手绘路线'); };
+  })();
+
+  /* ---------- 无网蓝牙近传给附近队友 (v9.8.3) ---------- */
+  function openBtSendSheet(payloadObj, label) {
+    var devices = [], errMsg = '';
+    if (NATIVE && typeof N.btListDevices === 'function') {
+      try {
+        var r = JSON.parse(N.btListDevices() || '{}');
+        if (r.err) errMsg = r.err;
+        if (Array.isArray(r.devices)) devices = r.devices;
+      } catch (e) { errMsg = '读取蓝牙设备失败'; }
+    } else {
+      errMsg = '请在手机 App 内使用蓝牙近传';
+    }
+    var h = '<h3>蓝牙近传 · ' + Geo.esc(label || '数据') + '</h3>' +
+      '<div class="plan-est-note">双方先在手机系统蓝牙中配对一次；队友打开「山脊 → 接收队友蓝牙传输」后，点下方对应设备即可无网直传。</div>';
+    if (errMsg) {
+      h += '<div class="empty" style="padding:18px 0">' + Geo.esc(errMsg) + '</div>';
+    } else if (!devices.length) {
+      h += '<div class="empty" style="padding:18px 0">未找到已配对的蓝牙设备<br>请先在手机系统设置 → 蓝牙中与队友配对</div>';
+    } else {
+      devices.forEach(function (dv, idx) {
+        h += '<div class="row" data-bt-idx="' + idx + '">' +
+          '<div class="grow"><b>' + Geo.esc(dv.name || '蓝牙设备') + '</b><small>' + Geo.esc(dv.addr || '') + '</small></div>' +
+          '<button type="button" class="segBtn on" style="flex:0 0 auto;height:30px;padding:0 12px">发送</button></div>';
+      });
+    }
+    h += '<button class="btn-ghost" id="btRefreshDevs" style="margin-top:10px">刷新已配对设备</button>';
+    openSheet(h);
+    if ($('btRefreshDevs')) $('btRefreshDevs').onclick = function () { openBtSendSheet(payloadObj, label); };
+    $('sheetBody').querySelectorAll('[data-bt-idx]').forEach(function (el) {
+      el.onclick = function () {
+        var dv = devices[parseInt(el.dataset.btIdx, 10)];
+        if (!dv || !dv.addr) return;
+        toast('正在通过蓝牙发送给 ' + (dv.name || dv.addr) + '…');
+        if (NATIVE && typeof N.btSendPayload === 'function') {
+          N.btSendPayload(dv.addr, JSON.stringify(payloadObj));
+        }
+      };
+    });
+  }
+
+  function openBtReceiveSheet() {
+    if (NATIVE && typeof N.btStartListen === 'function') {
+      try { N.btStartListen(); } catch (e) {}
+    }
+    var h = '<h3>等待队友蓝牙传输</h3>' +
+      '<div class="plan-est-note">本机已进入蓝牙接收状态（无需网络）。请队友在「山脊」中打开要分享的轨迹或路点，点「蓝牙近传给附近队友」并选择你的手机。</div>' +
+      '<div class="empty" id="btRecvStatus" style="padding:26px 0">正在监听附近蓝牙传输…</div>' +
+      '<button class="btn-ghost" id="btStopRecv">停止接收</button>';
+    openSheet(h);
+    if ($('btStopRecv')) $('btStopRecv').onclick = function () {
+      if (NATIVE && typeof N.btStopListen === 'function') N.btStopListen();
+      closeSheet();
+      toast('已停止蓝牙接收');
+    };
+  }
+
+  window.onBtSendDone = function (ok, msg) {
+    toast(ok ? '蓝牙发送成功' : ('发送失败：' + (msg || '请确认队友已打开接收界面')));
+  };
+
+  window.onBtReceived = function () {
+    if (!NATIVE || typeof N.popBtPayload !== 'function') return;
+    var raw = N.popBtPayload();
+    if (!raw) return;
+    try {
+      var data = JSON.parse(raw);
+      var importedTracks = 0, importedWpts = 0;
+      var newTrkId = null;
+      if (data.track && Array.isArray(data.track.points) && data.track.points.length) {
+        var t = Object.assign({}, data.track);
+        newTrkId = 'bt' + Date.now();
+        t.id = newTrkId;
+        t.group = t.group || '蓝牙接收';
+        S.tracks.unshift(t);
+        DB.putTrack(t);
+        importedTracks++;
+      }
+      if (Array.isArray(data.wpts) && data.wpts.length) {
+        data.wpts.forEach(function (w0, i) {
+          if (w0 && w0.la != null && w0.lo != null) {
+            var w = Object.assign({}, w0);
+            w.id = 'bw' + Date.now() + '_' + i;
+            if (newTrkId && w0.trackId) w.trackId = newTrkId;
+            S.wpts.push(w);
+            DB.putWpt(w);
+            importedWpts++;
+          }
+        });
+      }
+      if (newTrkId && S.tracks[0]) showTrackOnMap(S.tracks[0]);
+      drawWpts();
+      if (NATIVE && typeof N.btStopListen === 'function') N.btStopListen();
+      var summary = [];
+      if (importedTracks) summary.push(importedTracks + ' 条轨迹');
+      if (importedWpts) summary.push(importedWpts + ' 个路点');
+      toast(summary.length ? ('已通过蓝牙接收 ' + summary.join('、')) : '已收到蓝牙数据');
+      if (newTrkId && S.tracks[0]) renderTrackDetail(S.tracks[0]);
+      else closeSheet();
+    } catch (e) {
+      toast('解析蓝牙传输数据失败');
+    }
+  };
 
   window.onerror = function (msg, src, line, col, err) {
     console.error('JS ERROR ' + msg + ' @' + src + ':' + line + (err && err.stack ? '\n' + err.stack : ''));

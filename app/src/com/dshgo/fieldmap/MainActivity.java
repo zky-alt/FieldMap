@@ -1489,6 +1489,58 @@ public class MainActivity extends Activity implements GpsService.Listener {
         @JavascriptInterface public int demCount() {
             return DemReader.countFiles(MainActivity.this);
         }
+        @JavascriptInterface public void downloadDemTiles(final String tilesJson) {
+            new Thread(new Runnable() {
+                public void run() {
+                    int ok = 0, skip = 0, fail = 0;
+                    try {
+                        org.json.JSONArray arr = new org.json.JSONArray(tilesJson);
+                        File dir = DemReader.dir(MainActivity.this);
+                        for (int i = 0; i < arr.length(); i++) {
+                            String tile = arr.optString(i, "").trim().toUpperCase(java.util.Locale.US);
+                            if (tile.length() != 7) continue;
+                            File dst = new File(dir, tile + ".hgt");
+                            if (dst.exists() && dst.length() > 1000000) { skip++; continue; }
+                            String nsDir = tile.substring(0, 3);
+                            String u = "https://s3.amazonaws.com/elevation-tiles-prod/skadi/" + nsDir + "/" + tile + ".hgt.gz";
+                            java.net.HttpURLConnection conn = null;
+                            File tmp = new File(dir, tile + ".hgt.tmp");
+                            try {
+                                conn = (java.net.HttpURLConnection) new java.net.URL(u).openConnection();
+                                conn.setConnectTimeout(10000);
+                                conn.setReadTimeout(25000);
+                                conn.setInstanceFollowRedirects(true);
+                                if (conn.getResponseCode() == 200) {
+                                    java.util.zip.GZIPInputStream gis = new java.util.zip.GZIPInputStream(new java.io.BufferedInputStream(conn.getInputStream(), 32768));
+                                    FileOutputStream fos = new FileOutputStream(tmp);
+                                    byte[] buf = new byte[32768];
+                                    int n;
+                                    while ((n = gis.read(buf)) > 0) fos.write(buf, 0, n);
+                                    fos.close();
+                                    gis.close();
+                                    if (tmp.length() > 1000000) {
+                                        if (dst.exists()) dst.delete();
+                                        tmp.renameTo(dst);
+                                        ok++;
+                                    } else {
+                                        tmp.delete();
+                                        fail++;
+                                    }
+                                } else {
+                                    fail++;
+                                }
+                            } catch (Throwable ignored) {
+                                try { if (tmp.exists()) tmp.delete(); } catch (Throwable ig2) {}
+                                fail++;
+                            } finally {
+                                if (conn != null) conn.disconnect();
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                    js("window.onDemDownloadDone&&window.onDemDownloadDone(" + ok + "," + skip + "," + fail + ")");
+                }
+            }).start();
+        }
         @JavascriptInterface public void demClear() {
             DemReader.clearAll(MainActivity.this);
         }

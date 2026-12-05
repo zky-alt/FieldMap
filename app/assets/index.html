@@ -158,6 +158,7 @@
       <span class="rp-hr-chip hidden" id="rpHrChip">— bpm</span>
     </div>
     <div class="rp-head-right">
+      <button class="rp-mine-btn" id="rpCockpitBtn" aria-label="全屏户外仪表盘">大屏</button>
       <button class="rp-mine-btn" id="rpMineBtn" aria-label="我的轨迹与路点">我的</button>
       <button class="rp-fold-btn" id="rpFoldBtn" aria-label="收起或展开">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
@@ -355,6 +356,32 @@
     <button type="button" id="drSave" class="primary">保存</button>
     <button type="button" id="drCancel">退出</button>
   </div>
+</div>
+
+
+<!-- v9.8.7 Non-blocking Top Safety Alert Banner -->
+<div id="safetyAlertBanner" class="safety-banner">
+  <div class="sb-ico" id="sbIco">!</div>
+  <div class="sb-txt">
+    <b id="sbTitle">安全提醒</b>
+    <small id="sbSub"></small>
+  </div>
+  <button type="button" id="sbDismiss">知道了</button>
+</div>
+
+<!-- v9.8.7 Full-Screen Outdoor Telemetry Cockpit -->
+<div id="cockpit" class="cockpit">
+  <div class="cp-head">
+    <button type="button" class="cp-back" id="cpClose" aria-label="返回地图">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+    <div class="cp-title">
+      <b>户外仪表盘</b>
+      <small id="cpSub">实时环境与轨迹遥测</small>
+    </div>
+    <span class="cp-live-pill" id="cpLivePill">待机</span>
+  </div>
+  <div class="cp-body" id="cpBody"></div>
 </div>
 
 <div id="viewer">

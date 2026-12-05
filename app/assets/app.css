@@ -5574,3 +5574,184 @@ body.light .ov-desc { background: rgba(15,23,42,0.04); }
 #sheet.dragging {
   transition: none !important;
 }
+
+
+/* ============================================================================
+   v9.8.7: Safety Alert Banner, Sunset Countdown, Wind Compass & Full-Screen Cockpit
+   ============================================================================ */
+.safety-banner {
+  position: fixed;
+  left: 12px;
+  right: 74px;
+  top: calc(var(--safeT) + 112px);
+  z-index: 820;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(34, 20, 18, 0.94);
+  border: 1px solid rgba(214, 107, 88, 0.65);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.safety-banner.on { display: flex; }
+.safety-banner.warn-amber {
+  background: rgba(36, 28, 16, 0.94);
+  border-color: rgba(212, 182, 108, 0.65);
+}
+.safety-banner .sb-ico {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: rgba(214, 107, 88, 0.22); color: #F28B7A;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 800; font-size: 14px; flex-shrink: 0;
+}
+.safety-banner.warn-amber .sb-ico {
+  background: rgba(212, 182, 108, 0.22); color: #E5C878;
+}
+.safety-banner .sb-txt { flex: 1; min-width: 0; }
+.safety-banner .sb-txt b { display: block; font-size: 13px; color: #fff; line-height: 1.25; }
+.safety-banner .sb-txt small { display: block; font-size: 11px; color: rgba(255,255,255,0.74); margin-top: 2px; line-height: 1.35; }
+.safety-banner button {
+  flex-shrink: 0; height: 30px; padding: 0 10px; border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.10);
+  color: #fff; font-size: 11.5px; font-weight: 600;
+}
+
+/* Weather Sunset Countdown Card & Wind Arrow */
+.wx-sun-card {
+  margin: 10px 0 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--card, rgba(255,255,255,0.04));
+  border: 1px solid var(--glass-border, rgba(255,255,255,0.09));
+}
+.wx-sun-top {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+}
+.wx-sun-top b { font-size: 15px; color: var(--txt); font-variant-numeric: tabular-nums; }
+.wx-sun-top b.urgent { color: #D66B58; }
+.wx-sun-top small { font-size: 11.5px; color: var(--dim); }
+.wx-sun-bar {
+  height: 5px; border-radius: 99px; margin: 9px 0 7px;
+  background: rgba(255,255,255,0.08); overflow: hidden;
+}
+body.light .wx-sun-bar { background: rgba(15,23,42,0.10); }
+.wx-sun-bar i {
+  display: block; height: 100%; border-radius: 99px;
+  background: linear-gradient(90deg, #70A77B, #D4B66C);
+}
+.wx-sun-bar i.urgent { background: linear-gradient(90deg, #D4B66C, #D66B58); }
+.wx-sun-foot {
+  display: flex; justify-content: space-between; font-size: 11px; color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.wx-wind-row { display: inline-flex; align-items: center; gap: 5px; }
+.wx-wind-arrow {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; border-radius: 50%;
+  background: rgba(117, 169, 201, 0.16); color: #75A9C9;
+  font-size: 11px; line-height: 1;
+}
+
+/* Full-Screen Outdoor Telemetry Cockpit (inspired by high-contrast dark data dashboard) */
+.cockpit {
+  position: fixed; inset: 0; z-index: 940;
+  display: none; flex-direction: column;
+  background: #0B0E0D;
+  color: #EEF2F0;
+  padding: calc(var(--safeT) + 10px) 14px calc(var(--safeB) + 14px);
+  overflow: hidden;
+}
+.cockpit.on { display: flex; }
+body.style-light .cockpit {
+  background: #E9E8DF;
+  color: #1A1F1C;
+}
+.cp-head {
+  display: flex; align-items: center; gap: 10px; padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  flex-shrink: 0;
+}
+body.style-light .cp-head { border-bottom-color: rgba(26,31,28,0.10); }
+.cp-back {
+  width: 38px; height: 38px; border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05);
+  color: inherit; display: flex; align-items: center; justify-content: center;
+}
+body.style-light .cp-back { border-color: rgba(26,31,28,0.14); background: rgba(255,255,255,0.7); }
+.cp-title { flex: 1; min-width: 0; }
+.cp-title b { display: block; font-size: 16px; font-weight: 700; letter-spacing: 0.2px; }
+.cp-title small { display: block; font-size: 11px; color: rgba(238,242,240,0.52); margin-top: 1px; }
+body.style-light .cp-title small { color: rgba(26,31,28,0.56); }
+.cp-live-pill {
+  padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  background: rgba(255,255,255,0.07); color: rgba(238,242,240,0.72);
+  border: 1px solid rgba(255,255,255,0.10);
+}
+.cp-live-pill.rec {
+  background: rgba(112, 167, 123, 0.18); color: #84C990;
+  border-color: rgba(112, 167, 123, 0.45);
+}
+.cp-body {
+  flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding-top: 12px; display: flex; flex-direction: column; gap: 10px;
+}
+.cp-card {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 14px;
+  padding: 13px 14px;
+}
+body.style-light .cp-card {
+  background: #F7F6F0;
+  border-color: rgba(26,31,28,0.10);
+}
+.cp-hero {
+  display: grid; grid-template-columns: 1.25fr 1fr; gap: 10px; align-items: center;
+}
+.cp-hero-main small { display: block; font-size: 11px; color: rgba(238,242,240,0.52); text-transform: uppercase; letter-spacing: 0.6px; }
+body.style-light .cp-hero-main small { color: rgba(26,31,28,0.55); }
+.cp-hero-main b {
+  display: block; font-size: 40px; line-height: 1.05; font-weight: 700;
+  font-variant-numeric: tabular-nums; margin-top: 4px; color: #D4B66C;
+}
+.cp-hero-main b i { font-style: normal; font-size: 14px; font-weight: 500; margin-left: 4px; color: rgba(238,242,240,0.58); }
+body.style-light .cp-hero-main b { color: #556144; }
+body.style-light .cp-hero-main b i { color: rgba(26,31,28,0.56); }
+.cp-hero-side { display: flex; flex-direction: column; gap: 8px; }
+.cp-kv { display: flex; justify-content: space-between; align-items: baseline; padding: 6px 10px; border-radius: 10px; background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.06); }
+body.style-light .cp-kv { background: rgba(26,31,28,0.04); border-color: rgba(26,31,28,0.06); }
+.cp-kv small { font-size: 11px; color: rgba(238,242,240,0.55); }
+body.style-light .cp-kv small { color: rgba(26,31,28,0.58); }
+.cp-kv b { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cp-grid-4 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.cp-cell {
+  padding: 10px 12px; border-radius: 12px;
+  background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.075);
+}
+body.style-light .cp-cell { background: #F7F6F0; border-color: rgba(26,31,28,0.09); }
+.cp-cell small { display: block; font-size: 11px; color: rgba(238,242,240,0.52); }
+body.style-light .cp-cell small { color: rgba(26,31,28,0.56); }
+.cp-cell b { display: block; font-size: 20px; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.cp-cell b i { font-style: normal; font-size: 11px; font-weight: 500; margin-left: 3px; opacity: 0.6; }
+.cp-cell em { display: block; font-style: normal; font-size: 10.5px; color: rgba(238,242,240,0.45); margin-top: 2px; }
+body.style-light .cp-cell em { color: rgba(26,31,28,0.50); }
+.cp-sec-lbl {
+  font-size: 11px; font-weight: 600; color: rgba(238,242,240,0.48);
+  letter-spacing: 0.6px; margin-top: 2px; padding-left: 2px;
+}
+body.style-light .cp-sec-lbl { color: rgba(26,31,28,0.54); }
+.cp-nav-card {
+  border-color: rgba(117, 169, 201, 0.35);
+  background: rgba(117, 169, 201, 0.08);
+}
+.cp-spark svg { width: 100%; height: 68px; display: block; }
+.cp-foot-pill {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 12px; border-radius: 999px; font-size: 11.5px;
+  background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09);
+  font-variant-numeric: tabular-nums;
+}
+body.style-light .cp-foot-pill { background: #F7F6F0; border-color: rgba(26,31,28,0.10); }

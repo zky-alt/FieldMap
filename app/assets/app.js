@@ -278,6 +278,7 @@
         '<div class="row"><div class="grow"><b>预计占用约 ' + mbTxt + ' MB（' + plan.urls.length + ' 块）</b><small>' +
         Geo.esc(b.name) + ' · ' + plan.z0 + '–' + plan.z2 + ' 级' +
         (plan.urls.length >= 3500 ? ' · 已达单次上限，建议缩小范围或降低最高级数' : '') + '</small></div></div>' +
+        '<label class="row" style="margin:8px 0;cursor:pointer"><div class="grow"><b>同时下载 30m 离线高程（.hgt）</b><small>断网可查任意点海拔、坡度与手绘爬升（已下载自动跳过）</small></div><input type="checkbox" id="dlWithDem" checked style="width:18px;height:18px;accent-color:var(--accent,#70A77B)"></label>' +
         '<button class="btn-wide" id="dlAreaGo">开始离线下载</button>' +
         '<button class="btn-ghost" id="dlRebox">重新在地图框选</button>';
       openSheet(h);
@@ -305,15 +306,20 @@
         var label = (customName || '').trim() || (b.name + ' · ' + new Date().toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }));
         var bd = plan.bounds;
         var boundsArr = [[bd.getSouth(), bd.getWest()], [bd.getNorth(), bd.getEast()]];
+        var withDem = !$('dlWithDem') || $('dlWithDem').checked;
+        var demTiles = withDem ? computeDemTilesForBounds(bd.getSouth(), bd.getWest(), bd.getNorth(), bd.getEast()) : [];
         clearPreview();
         closeSheet();
-        toast('开始后台下载约 ' + mbTxt + ' MB，可自由浏览地图');
+        toast('开始后台下载约 ' + mbTxt + ' MB' + (demTiles.length ? (' + ' + demTiles.length + ' 块 30m 高程') : '') + '，可自由浏览地图');
         S.pendingArea = {
           label: label, src: selSrc, srcName: b.name,
           urls: plan.urls, z0: plan.z0, z2: plan.z2,
           mb: plan.mb, bounds: boundsArr
         };
         N.downloadTiles(JSON.stringify(plan.urls));
+        if (demTiles.length && NATIVE && typeof N.downloadDemTiles === 'function') {
+          N.downloadDemTiles(JSON.stringify(demTiles));
+        }
       };
     }
     renderDlSheet();
@@ -1068,7 +1074,18 @@
       maxAlt: { val: st.maxAl != null ? (Math.round(st.maxAl) + 'm') : '—', lbl: '最高海拔' },
       vam:  { val: ((ms / 3600000) >= 0.02 && st.gain >= 5) ? (Math.round(st.gain / (ms / 3600000)) + '') : '—', lbl: '爬升率 VAM' },
       hr:   { val: (S.hr && S.hr.on && S.hr.bpm) ? String(S.hr.bpm) : '—', lbl: '实时心率 bpm' },
-      acc:  { val: (S.lastFix && S.lastFix.ac != null) ? ('±' + Math.round(S.lastFix.ac) + 'm') : '—', lbl: 'GPS 精度' }
+      acc:  { val: (S.lastFix && S.lastFix.ac != null) ? ('±' + Math.round(S.lastFix.ac) + 'm') : '—', lbl: 'GPS 精度' },
+      movTime:  { val: fmtHms(calcMovingMs()), lbl: '移动时间' },
+      remDist:  { val: getNavMetrics().remDistTxt, lbl: '剩余距离 km' },
+      remGain:  { val: getNavMetrics().remGainTxt, lbl: '剩余爬升 m' },
+      eta:      { val: getNavMetrics().etaTxt, lbl: '预计抵达' },
+      offTrack: { val: getNavMetrics().offTxt, lbl: '偏离路线 m' },
+      sunsetCd: { val: getLiveSunsetShort(), lbl: '日落倒计时' },
+      baroTrend:{ val: getBaroTrend().shortTxt, lbl: '气压趋势' },
+      windNow:  { val: getLiveWindShort(), lbl: '风速风向' },
+      tempNow:  { val: getLiveTempShort(), lbl: '实时气温' },
+      slopeNow: { val: getLiveSlopeTxt(), lbl: '当前坡度' },
+      eleDiff:  { val: getEleDiffTxt(), lbl: '海拔落差' }
     };
     var slL = slotVals[S_RP_SLOT_L] || slotVals.pace;
     var slL2 = slotVals[S_RP_SLOT_L2] || slotVals.gain;
@@ -1631,6 +1648,10 @@
       var cancelBtn = dlgMask.querySelector('#dlgCancel, .dlg-cancel, button');
       if (cancelBtn) { cancelBtn.click(); return; }
     }
+    if ($('cockpit') && $('cockpit').classList.contains('on')) {
+      closeCockpit();
+      return;
+    }
     if ($('viewer') && $('viewer').classList.contains('on')) {
       if (typeof V !== 'undefined' && V.crop) {
         V.crop = false; V.rect = null; clearCropMask();
@@ -1926,6 +1947,15 @@
       (amapKey ? ('已配置 · ' + amapKey.slice(0, 6) + '***（支持高德联想与全量 POI）') : '未配置（个人免费 5000 次/月 · lbs.amap.com）') +
       '</small></div><span class="chev">›</span></div>';
 
+    var wSun = localStorage.getItem('warn_sunset') !== '0';
+    var wStorm = localStorage.getItem('warn_storm') !== '0';
+    var wHr = localStorage.getItem('warn_hr') !== '0';
+    var wHrMax = parseInt(localStorage.getItem('warn_hr_max') || '175', 10) || 175;
+    h += '<div class="section">户外安全预警</div>';
+    h += '<div class="row" id="stWarnSunset"><div class="grow"><b>即将日落提醒（纯离线）</b><small>距日落 60 分钟与 30 分钟各提醒一次备好头灯</small></div><span class="chev">' + (wSun ? '已开启' : '已关闭') + '</span></div>';
+    h += '<div class="row" id="stWarnStorm"><div class="grow"><b>气压骤降变天警示</b><small>海拔补偿海平面气压骤降 ≥ 3.5 hPa 时提示防雨防风</small></div><span class="chev">' + (wStorm ? '已开启' : '已关闭') + '</span></div>';
+    h += '<div class="row" id="stWarnHr"><div class="grow"><b>心率过高提醒</b><small>持续超限 15 秒触发（当前上限 ' + wHrMax + ' bpm）</small></div><span class="chev">' + (wHr ? '已开启' : '已关闭') + '</span></div>';
+    h += '<div class="row" id="stWarnHrMax"><div class="grow"><b>设置心率提醒上限</b><small>建议按个人最大心率的 85%–90% 设定</small></div><span class="chev">' + wHrMax + ' bpm ›</span></div>';
     h += '<div class="section">记录与播报</div>';
     h += '<div class="row" id="stVoice"><div class="grow"><b>' +
       (S.voice ? '语音播报已开启' : '语音播报已关闭') + '</b><small>转弯提示、每公里里程与心率预警</small></div>' +
@@ -2044,6 +2074,35 @@
           renderSettings();
         });
     });
+    on('stWarnSunset', function () {
+      var cur = localStorage.getItem('warn_sunset') !== '0';
+      localStorage.setItem('warn_sunset', cur ? '0' : '1');
+      renderSettings();
+    });
+    on('stWarnStorm', function () {
+      var cur = localStorage.getItem('warn_storm') !== '0';
+      localStorage.setItem('warn_storm', cur ? '0' : '1');
+      renderSettings();
+    });
+    on('stWarnHr', function () {
+      var cur = localStorage.getItem('warn_hr') !== '0';
+      localStorage.setItem('warn_hr', cur ? '0' : '1');
+      renderSettings();
+    });
+    on('stWarnHrMax', function () {
+      var cur = localStorage.getItem('warn_hr_max') || '175';
+      promptDialog({ title: '心率过高提醒上限 (bpm)', value: cur, placeholder: '140 - 210', ok: '保存' }).then(function (v) {
+        if (!v) return;
+        var n = parseInt(v, 10);
+        if (isFinite(n) && n >= 110 && n <= 220) {
+          localStorage.setItem('warn_hr_max', String(n));
+          toast('心率提醒上限已设为 ' + n + ' bpm');
+          renderSettings();
+        } else {
+          toast('请输入 110 到 220 之间的数字');
+        }
+      });
+    });
     on('stVoice', function () {
       S.voice = !S.voice;
       DB.setMeta('voice', S.voice);
@@ -2143,9 +2202,12 @@
   var S_RP_SLOT_R = localStorage.getItem('rp_slot_r') || 'time';
   var S_RP_SLOT_R2 = localStorage.getItem('rp_slot_r2') || 'spd';
   var RP_METRIC_OPTS = [
-    ['gain', '累计爬升(m)'], ['time', '运动耗时'], ['pace', '平均配速'],
-    ['loss', '累计下降(m)'], ['spd', '实时速度 km/h'], ['maxAlt', '最高海拔'],
-    ['vam', '爬升率 VAM'], ['hr', '实时心率 bpm'], ['acc', 'GPS 精度']
+    ['gain', '累计爬升(m)'], ['time', '运动耗时'], ['movTime', '移动时间'], ['pace', '平均配速'],
+    ['loss', '累计下降(m)'], ['spd', '实时速度 km/h'], ['maxAlt', '最高海拔'], ['eleDiff', '海拔落差(m)'],
+    ['slopeNow', '当前坡度(%)'], ['vam', '爬升率 VAM'],
+    ['remDist', '剩余距离(km)'], ['remGain', '剩余爬升(m)'], ['eta', '预计抵达 ETA'], ['offTrack', '偏离路线(m)'],
+    ['sunsetCd', '日落倒计时'], ['baroTrend', '气压趋势(hPa)'], ['windNow', '风速风向'], ['tempNow', '实时气温'],
+    ['hr', '实时心率 bpm'], ['acc', 'GPS 精度']
   ];
   function openSlotPicker(side) {
     var cur = side === 'L' ? S_RP_SLOT_L : (side === 'L2' ? S_RP_SLOT_L2 : (side === 'R2' ? S_RP_SLOT_R2 : S_RP_SLOT_R));
@@ -2377,6 +2439,7 @@
     SHEET_RENDER = renderToolbox;
     S.inDetail = null;
     var h = '<h3>户外工具箱</h3><div class="toolGrid">';
+    h += '<button class="toolCard" id="tlCockpit"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/><line x1="6" y1="19" x2="18" y2="19"/></svg></span><b>户外仪表盘</b><small>全屏实时数据大屏</small></button>';
     h += '<button class="toolCard" id="tlWeather"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></span><b>气象</b><small id="tlWxSub">风速 · 气压 · 24h预报</small></button>';
     h += '<button class="toolCard" id="tlMeasure"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17L17 3l4 4L7 21H3v-4z"/><path d="M14 6l4 4"/><path d="M10 10l2 2"/><path d="M7 13l2 2"/></svg></span><b>地图测距</b><small>多点量算距离</small></button>';
     h += '<button class="toolCard" id="tlDrawRoute"><span class="tlIco"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span><b>手绘路线</b><small>点图画攻略 · 估里程与用时</small></button>';
@@ -2396,6 +2459,7 @@
     openSheet(h, true, true);
 
     var on = function (id, fn) { var el = $(id); if (el) el.onclick = fn; };
+    on('tlCockpit', function () { closeSheet(); openCockpit(); });
     on('tlWeather', function () { renderWeather(renderToolbox); });
     on('tlMeasure', function () { closeSheet(); startMeasure(); });
     on('tlDrawRoute', function () { closeSheet(); startDrawRoute(); });
@@ -3104,14 +3168,25 @@
         '</div>' +
       '</div>';
 
-      out += '<div class="wx-sun">' +
-        '<span>日出 <b>' + d.sunrise + '</b></span>' +
-        '<span>日落 <b>' + d.sunset + '</b></span>' +
-        '<span>降水概率 <b>' + d.popMax + '%</b></span>' +
+      var sun = calcSunTimes(w[0], w[1], new Date());
+      var sunUrgent = !sun.afterSunset && sun.remainingMin <= 60;
+      out += '<div class="wx-sun-card">' +
+        '<div class="wx-sun-top">' +
+          '<b class="' + (sunUrgent ? 'urgent' : '') + '">' + Geo.esc(sun.headline) + '</b>' +
+          '<small>' + (sunUrgent ? '建议提前准备头灯' : ('彻底天黑 ' + sun.duskStr)) + '</small>' +
+        '</div>' +
+        '<div class="wx-sun-bar"><i class="' + (sunUrgent ? 'urgent' : '') + '" style="width:' + Math.round(sun.progress * 100) + '%"></i></div>' +
+        '<div class="wx-sun-foot">' +
+          '<span>日出 ' + (d.sunrise || sun.sunriseStr) + '</span>' +
+          '<span>日落 ' + (d.sunset || sun.sunsetStr) + '</span>' +
+          '<span>降水概率 ' + d.popMax + '%</span>' +
+        '</div>' +
       '</div>';
 
+      var bf = beaufortInfo(Number(d.windSpeed) || 0);
+      var wArrow = windDirArrow(d.windDir);
       out += '<div class="wx-grid">' +
-        '<div class="wx-cell"><small>风速 · ' + Geo.esc(d.windDir) + '</small><b>' + d.windSpeed + '<i>km/h</i></b><em>阵风/风级 ' + d.windGust + '</em></div>' +
+        '<div class="wx-cell"><small><span class="wx-wind-row"><span class="wx-wind-arrow" style="transform:rotate(' + wArrow + 'deg)">↑</span>风速 · ' + Geo.esc(d.windDir) + '</span></small><b>' + d.windSpeed + '<i>km/h</i></b><em>' + bf.level + ' 级' + bf.name + ' · 阵风 ' + d.windGust + '</em></div>' +
         '<div class="wx-cell"><small>当前降水</small><b>' + d.precip + '<i>mm</i></b><em>今日概率 ' + d.popMax + '%</em></div>' +
         '<div class="wx-cell"><small>地表气压</small><b>' + d.pressure + '<i>hPa</i></b><em>山地趋势参考</em></div>' +
         '<div class="wx-cell"><small>相对湿度</small><b>' + d.humidity + '<i>%</i></b><em>云量 ' + d.cloud + '%</em></div>' +
@@ -9767,25 +9842,50 @@
       if (nm == null) return;
       var name = nm.trim() || defName;
       var pts = DRAW_ROUTE.pts.map(function (p) { return { la: p.la, lo: p.lo, al: p.al, t: p.t }; });
-      var m = calcDrawMetrics(pts);
-      var trk = {
-        id: 'p' + Date.now(),
-        name: name,
-        kind: 'plan',
-        est: true,
-        color: '#75A9C9',
-        group: '计划路线',
-        points: pts,
-        dist: m.dist,
-        dur: m.durMs,
-        createdAt: Date.now()
-      };
-      S.tracks.unshift(trk);
-      DB.putTrack(trk);
-      stopDrawRoute();
-      showTrackOnMap(trk);
-      toast('已保存计划路线「' + name + '」');
-      renderTrackDetail(trk);
+      function finishSavePlan(finalPts) {
+        var m = calcDrawMetrics(finalPts);
+        var trk = {
+          id: 'p' + Date.now(),
+          name: name,
+          kind: 'plan',
+          est: true,
+          color: '#75A9C9',
+          group: '计划路线',
+          points: finalPts,
+          dist: m.dist,
+          dur: m.durMs,
+          created: Date.now(),
+          createdAt: Date.now()
+        };
+        S.tracks.unshift(trk);
+        DB.putTrack(trk);
+        stopDrawRoute();
+        showTrackOnMap(trk);
+        toast('已保存计划路线「' + name + '」');
+        renderTrackDetail(trk);
+      }
+      var needEle = pts.some(function (p) { return p.al == null; });
+      if (needEle && pts.length <= 95 && typeof fetch === 'function') {
+        toast('正在联网补全路线海拔…');
+        var lats = pts.map(function (p) { return p.la.toFixed(5); }).join(',');
+        var lons = pts.map(function (p) { return p.lo.toFixed(5); }).join(',');
+        var done = false;
+        var tmr = setTimeout(function () { if (!done) { done = true; finishSavePlan(pts); } }, 4500);
+        fetch('https://api.open-meteo.com/v1/elevation?latitude=' + lats + '&longitude=' + lons)
+          .then(function (r) { return r.json(); })
+          .then(function (j) {
+            if (done) return;
+            done = true; clearTimeout(tmr);
+            if (j && Array.isArray(j.elevation) && j.elevation.length === pts.length) {
+              pts.forEach(function (p, i) { if (p.al == null && typeof j.elevation[i] === 'number') p.al = Math.round(j.elevation[i]); });
+            }
+            finishSavePlan(pts);
+          }).catch(function () {
+            if (!done) { done = true; clearTimeout(tmr); finishSavePlan(pts); }
+          });
+      } else {
+        finishSavePlan(pts);
+      }
     });
   }
 
@@ -9913,6 +10013,402 @@
       toast('解析蓝牙传输数据失败');
     }
   };
+
+
+  /* ---------- v9.8.7: 30m 离线高程区块计算 & 回调 ---------- */
+  function computeDemTilesForBounds(south, west, north, east) {
+    var tiles = [];
+    var sLat = Math.floor(south), nLat = Math.floor(north);
+    var wLon = Math.floor(west), eLon = Math.floor(east);
+    for (var la = sLat; la <= nLat; la++) {
+      for (var lo = wLon; lo <= eLon; lo++) {
+        if (tiles.length >= 6) break;
+        var ns = la >= 0 ? 'N' : 'S';
+        var ew = lo >= 0 ? 'E' : 'W';
+        var t = ns + String(Math.abs(la)).padStart(2, '0') + ew + String(Math.abs(lo)).padStart(3, '0');
+        if (tiles.indexOf(t) < 0) tiles.push(t);
+      }
+    }
+    return tiles;
+  }
+  window.onDemDownloadDone = function (ok, skip, fail) {
+    if (ok > 0) toast('30m 离线高程已就绪（新增 ' + ok + ' 块' + (skip ? ('，跳过 ' + skip + ' 块') : '') + '）');
+    else if (skip > 0 && !fail) toast('该区域 30m 离线高程已缓存');
+    else if (fail > 0) toast('离线高程下载失败（需联网）');
+    updateCoord();
+  };
+
+  /* ---------- v9.8.7: 纯离线天文日出/日落/天黑计算 (NOAA 简化算法) ---------- */
+  function calcSunTimes(lat, lon, date) {
+    var d = date || new Date();
+    var start = new Date(d.getFullYear(), 0, 0);
+    var doy = Math.floor((d - start) / 86400000);
+    var rad = Math.PI / 180;
+    function calcEvent(isRise, zenithDeg) {
+      var lngHour = lon / 15;
+      var t = doy + ((isRise ? 6 : 18) - lngHour) / 24;
+      var M = (0.9856 * t) - 3.289;
+      var L = M + (1.916 * Math.sin(M * rad)) + (0.020 * Math.sin(2 * M * rad)) + 282.634;
+      L = ((L % 360) + 360) % 360;
+      var RA = Math.atan(0.91764 * Math.tan(L * rad)) / rad;
+      RA = ((RA % 360) + 360) % 360;
+      var Lq = Math.floor(L / 90) * 90, RAq = Math.floor(RA / 90) * 90;
+      RA = (RA + (Lq - RAq)) / 15;
+      var sinDec = 0.39782 * Math.sin(L * rad);
+      var cosDec = Math.cos(Math.asin(sinDec));
+      var cosH = (Math.cos(zenithDeg * rad) - (sinDec * Math.sin(lat * rad))) / (cosDec * Math.cos(lat * rad));
+      if (cosH > 1 || cosH < -1) return null;
+      var H = (isRise ? (360 - Math.acos(cosH) / rad) : (Math.acos(cosH) / rad)) / 15;
+      var T = H + RA - (0.06571 * t) - 6.622;
+      var UT = ((T - lngHour) % 24 + 24) % 24;
+      var tzOffsetHr = -d.getTimezoneOffset() / 60;
+      var localHr = ((UT + tzOffsetHr) % 24 + 24) % 24;
+      var dt = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
+      dt.setMinutes(Math.round(localHr * 60));
+      return dt;
+    }
+    var rise = calcEvent(true, 90.833) || new Date(d.getFullYear(), d.getMonth(), d.getDate(), 6, 0);
+    var set = calcEvent(false, 90.833) || new Date(d.getFullYear(), d.getMonth(), d.getDate(), 18, 0);
+    var dusk = calcEvent(false, 96.0) || new Date(set.getTime() + 26 * 60000);
+    function fmtHM(dt) { return String(dt.getHours()).padStart(2, '0') + ':' + String(dt.getMinutes()).padStart(2, '0'); }
+    var nowMs = d.getTime();
+    var afterSunset = nowMs >= set.getTime();
+    var beforeSunrise = nowMs < rise.getTime();
+    var remMin = 0, headline = '', shortTxt = '', progress = 0;
+    if (beforeSunrise) {
+      remMin = Math.max(1, Math.round((rise.getTime() - nowMs) / 60000));
+      headline = '距日出还有 ' + Math.floor(remMin / 60) + ' 小时 ' + (remMin % 60) + ' 分';
+      shortTxt = '日出 ' + Math.floor(remMin / 60) + 'h' + (remMin % 60) + 'm';
+      progress = 0;
+    } else if (!afterSunset) {
+      remMin = Math.max(0, Math.round((set.getTime() - nowMs) / 60000));
+      headline = '距日落还有 ' + Math.floor(remMin / 60) + ' 小时 ' + (remMin % 60) + ' 分';
+      shortTxt = Math.floor(remMin / 60) + 'h' + String(remMin % 60).padStart(2, '0') + 'm';
+      progress = Math.max(0, Math.min(1, (nowMs - rise.getTime()) / Math.max(1, set.getTime() - rise.getTime())));
+    } else {
+      var nextRise = new Date(rise.getTime() + 86400000);
+      remMin = Math.max(1, Math.round((nextRise.getTime() - nowMs) / 60000));
+      headline = '已日落 · 距明日日出 ' + Math.floor(remMin / 60) + 'h ' + (remMin % 60) + 'm';
+      shortTxt = '已日落';
+      progress = 1;
+    }
+    return {
+      sunriseStr: fmtHM(rise), sunsetStr: fmtHM(set), duskStr: fmtHM(dusk),
+      remainingMin: remMin, afterSunset: afterSunset, beforeSunrise: beforeSunrise,
+      headline: headline, shortTxt: shortTxt, progress: progress
+    };
+  }
+
+  function beaufortInfo(kmh) {
+    var ms = kmh / 3.6;
+    var tbl = [
+      [0.3, 0, '无风'], [1.6, 1, '软风'], [3.4, 2, '轻风'], [5.5, 3, '微风'],
+      [8.0, 4, '和风'], [10.8, 5, '清风'], [13.9, 6, '强风'], [17.2, 7, '疾风'],
+      [20.8, 8, '大风'], [24.5, 9, '烈风'], [28.5, 10, '狂风'], [32.7, 11, '暴风']
+    ];
+    for (var i = 0; i < tbl.length; i++) if (ms < tbl[i][0]) return { level: tbl[i][1], name: tbl[i][2] };
+    return { level: 12, name: '飓风' };
+  }
+
+  function windDirArrow(dirStr) {
+    var map = { '北风': 180, '东北风': 225, '东风': 270, '东南风': 315, '南风': 0, '西南风': 45, '西风': 90, '西北风': 135 };
+    if (map[dirStr] != null) return map[dirStr];
+    return 0;
+  }
+
+  /* ---------- v9.8.7: 气压海拔补偿趋势 & 记录面板新指标辅助 ---------- */
+  var S_BARO_HIST = [];
+  function recordBaroSample(rawHpa, altM) {
+    if (!rawHpa || !isFinite(rawHpa) || rawHpa < 300 || rawHpa > 1100) return;
+    var alt = (typeof altM === 'number' && isFinite(altM)) ? altM : 0;
+    var psl = rawHpa * Math.pow(1 - (0.0065 * Math.max(-200, Math.min(8500, alt))) / 288.15, -5.255);
+    var now = Date.now();
+    if (!S_BARO_HIST.length || (now - S_BARO_HIST[S_BARO_HIST.length - 1].t) >= 45000) {
+      S_BARO_HIST.push({ t: now, psl: psl });
+      var cutoff = now - 3.5 * 3600000;
+      while (S_BARO_HIST.length > 2 && S_BARO_HIST[0].t < cutoff) S_BARO_HIST.shift();
+    }
+  }
+  function getBaroTrend() {
+    if (S_BARO_HIST.length < 2) {
+      var curP = (S_WX_CACHE && S_WX_CACHE.pressure) ? (S_WX_CACHE.pressure + 'hPa') : '平稳';
+      return { delta: 0, shortTxt: curP, status: '数据采集中' };
+    }
+    var latest = S_BARO_HIST[S_BARO_HIST.length - 1];
+    var oldest = S_BARO_HIST[0];
+    var d = latest.psl - oldest.psl;
+    var sign = d > 0.1 ? '+' : '';
+    var st = d <= -3.5 ? '骤降预警' : (d <= -1.5 ? '缓慢下降' : (d >= 1.5 ? '稳步上升' : '气压平稳'));
+    return { delta: d, shortTxt: sign + d.toFixed(1) + 'hPa', status: st };
+  }
+
+  function calcMovingMs() {
+    if (!S.rec || !S.rec.pts || S.rec.pts.length < 2) return 0;
+    var pts = S.rec.pts, mv = 0;
+    for (var i = 1; i < pts.length; i++) {
+      if (pts[i].gap) continue;
+      var dt = (pts[i].t || 0) - (pts[i - 1].t || 0);
+      if (dt <= 0 || dt > 120000) continue;
+      var dm = Geo.dist([pts[i - 1].la, pts[i - 1].lo], [pts[i].la, pts[i].lo]);
+      if (dm / (dt / 1000) >= 0.25) mv += dt;
+    }
+    return mv;
+  }
+
+  function getNavMetrics() {
+    if (!S.nav || !S.nav.track || !S.nav.track.points || !S.nav.track.points.length || !S.lastFix) {
+      return { on: false, remDistTxt: '—', remGainTxt: '—', etaTxt: '—', offTxt: '—' };
+    }
+    var pts = S.nav.track.points;
+    var bestI = 0, bestD = 1e9;
+    for (var i = 0; i < pts.length; i++) {
+      var d = Geo.dist([S.lastFix.la, S.lastFix.lo], [pts[i].la, pts[i].lo]);
+      if (d < bestD) { bestD = d; bestI = i; }
+    }
+    var remM = 0, remGain = 0;
+    for (var j = bestI + 1; j < pts.length; j++) {
+      if (pts[j].gap) continue;
+      remM += Geo.dist([pts[j - 1].la, pts[j - 1].lo], [pts[j].la, pts[j].lo]);
+      if (pts[j - 1].al != null && pts[j].al != null && pts[j].al > pts[j - 1].al) {
+        remGain += (pts[j].al - pts[j - 1].al);
+      }
+    }
+    var hrs = (remM / 1000) / 3.8 + remGain / 600;
+    var etaDt = new Date(Date.now() + Math.round(hrs * 3600000));
+    var etaStr = String(etaDt.getHours()).padStart(2, '0') + ':' + String(etaDt.getMinutes()).padStart(2, '0');
+    return {
+      on: true,
+      remDistTxt: (remM / 1000).toFixed(2),
+      remGainTxt: '+' + Math.round(remGain),
+      etaTxt: etaStr,
+      offTxt: Math.round(bestD) + 'm'
+    };
+  }
+
+  function getLivePosLatLon() {
+    if (S.lastFix && S.lastFix.la != null) return [S.lastFix.la, S.lastFix.lo];
+    if (S.map) { var c = S.map.getCenter(); return undisp(c.lat, c.lng); }
+    return [30.0, 121.0];
+  }
+  function getLiveSunsetShort() {
+    var ll = getLivePosLatLon();
+    return calcSunTimes(ll[0], ll[1], new Date()).shortTxt;
+  }
+  function getLiveWindShort() {
+    if (!S_WX_CACHE || S_WX_CACHE.windSpeed == null) return '—';
+    return S_WX_CACHE.windSpeed + 'km/h';
+  }
+  function getLiveTempShort() {
+    if (!S_WX_CACHE || S_WX_CACHE.temp == null) return '—';
+    return S_WX_CACHE.temp + '°C';
+  }
+  function getLiveSlopeTxt() {
+    var ll = getLivePosLatLon();
+    if (NATIVE && typeof N.demQuery === 'function') {
+      try {
+        var r = JSON.parse(N.demQuery(ll[0], ll[1]) || '{}');
+        if (typeof r.slope === 'number' && isFinite(r.slope)) {
+          var pct = Math.round(Math.tan(r.slope * Math.PI / 180) * 100);
+          return pct + '%';
+        }
+      } catch (e) {}
+    }
+    return '—';
+  }
+  function getEleDiffTxt() {
+    if (!S.rec || !S.rec.pts || !S.rec.pts.length) return '—';
+    var a0 = S.rec.pts[0].al;
+    var a1 = S.lastFix ? S.lastFix.al : S.rec.pts[S.rec.pts.length - 1].al;
+    if (a0 == null || a1 == null) return '—';
+    var diff = Math.round(a1 - a0);
+    return (diff >= 0 ? '+' : '') + diff + 'm';
+  }
+
+  /* ---------- v9.8.7: 户外主动安全预警系统 ---------- */
+  var S_ALERT_STATE = { sun60Day: '', sun30Day: '', stormTs: 0, hrOverSince: 0, hrLastTs: 0 };
+
+  function showSafetyAlert(title, sub, level) {
+    var el = $('safetyAlertBanner');
+    if (!el) return;
+    el.classList.toggle('warn-amber', level === 'amber');
+    if ($('sbTitle')) $('sbTitle').textContent = title;
+    if ($('sbSub')) $('sbSub').textContent = sub || '';
+    el.classList.add('on');
+    try { if (navigator.vibrate) navigator.vibrate([120, 80, 120]); } catch (e) {}
+  }
+
+  if ($('sbDismiss')) $('sbDismiss').onclick = function () {
+    if ($('safetyAlertBanner')) $('safetyAlertBanner').classList.remove('on');
+  };
+
+  function checkSafetyAlerts() {
+    var now = Date.now();
+    var today = new Date().toISOString().slice(0, 10);
+    if (S.lastFix && S.lastFix.bp) recordBaroSample(S.lastFix.bp, S.lastFix.al);
+
+    if (localStorage.getItem('warn_sunset') !== '0' && (S.rec && S.rec.on)) {
+      var ll = getLivePosLatLon();
+      var sun = calcSunTimes(ll[0], ll[1], new Date());
+      if (!sun.afterSunset && !sun.beforeSunrise) {
+        if (sun.remainingMin <= 30 && sun.remainingMin > 0 && S_ALERT_STATE.sun30Day !== today) {
+          S_ALERT_STATE.sun30Day = today;
+          showSafetyAlert('距日落仅剩 ' + sun.remainingMin + ' 分钟', '预计 ' + sun.duskStr + ' 彻底天黑，请立即备好头灯', 'red');
+        } else if (sun.remainingMin <= 60 && sun.remainingMin > 30 && S_ALERT_STATE.sun60Day !== today) {
+          S_ALERT_STATE.sun60Day = today;
+          showSafetyAlert('距日落不足 1 小时（剩 ' + sun.remainingMin + ' 分）', '请评估下撤时间并提前检查头灯电量', 'amber');
+        }
+      }
+    }
+
+    if (localStorage.getItem('warn_storm') !== '0') {
+      var bt = getBaroTrend();
+      if (bt.delta <= -3.5 && (now - S_ALERT_STATE.stormTs) > 2 * 3600000) {
+        S_ALERT_STATE.stormTs = now;
+        showSafetyAlert('气压异常骤降（' + bt.shortTxt + '）', '山间可能即将变天、起大风或降雨，注意及时避险', 'red');
+      }
+    }
+
+    if (localStorage.getItem('warn_hr') !== '0' && S.hr && S.hr.on && S.hr.bpm) {
+      var maxHr = parseInt(localStorage.getItem('warn_hr_max') || '175', 10) || 175;
+      if (S.hr.bpm >= maxHr) {
+        if (!S_ALERT_STATE.hrOverSince) S_ALERT_STATE.hrOverSince = now;
+        if ((now - S_ALERT_STATE.hrOverSince) >= 15000 && (now - S_ALERT_STATE.hrLastTs) > 600000) {
+          S_ALERT_STATE.hrLastTs = now;
+          showSafetyAlert('心率偏高预警（' + S.hr.bpm + ' bpm）', '已持续超过设定的 ' + maxHr + ' bpm 上限，建议放慢节奏调整呼吸', 'red');
+        }
+      } else {
+        S_ALERT_STATE.hrOverSince = 0;
+      }
+    }
+  }
+  setInterval(checkSafetyAlerts, 5000);
+
+  /* ---------- v9.8.7: 全屏户外仪表盘 (战术数据大屏) ---------- */
+  var _cockpitTimer = null;
+
+  function buildMiniEleSpark(pts) {
+    var alts = [];
+    (pts || []).forEach(function (p) { if (p && p.al != null && isFinite(p.al)) alts.push(p.al); });
+    if (alts.length < 2) return '<div style="font-size:11px;opacity:.5;padding:14px 0;text-align:center">开始记录轨迹后自动绘制实时海拔剖面</div>';
+    var step = Math.max(1, Math.floor(alts.length / 60));
+    var samp = [];
+    for (var i = 0; i < alts.length; i += step) samp.push(alts[i]);
+    var mn = Math.min.apply(null, samp), mx = Math.max.apply(null, samp);
+    var span = Math.max(10, mx - mn);
+    var W = 320, H = 64;
+    var coords = samp.map(function (v, idx) {
+      var x = (idx / Math.max(1, samp.length - 1)) * W;
+      var y = H - 6 - ((v - mn) / span) * (H - 14);
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    });
+    var line = 'M' + coords.join(' L');
+    var area = line + ' L' + W + ',' + H + ' L0,' + H + ' Z';
+    return '<div class="cp-spark"><svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
+      '<defs><linearGradient id="cpEleG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#D4B66C" stop-opacity="0.35"/><stop offset="100%" stop-color="#D4B66C" stop-opacity="0.02"/></linearGradient></defs>' +
+      '<path d="' + area + '" fill="url(#cpEleG)"/><path d="' + line + '" fill="none" stroke="#D4B66C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>';
+  }
+
+  function renderCockpitBody() {
+    var body = $('cpBody');
+    if (!body) return;
+    var isRec = !!(S.rec && S.rec.on);
+    var pill = $('cpLivePill');
+    if (pill) {
+      pill.textContent = isRec ? '记录中' : '实时监测';
+      pill.classList.toggle('rec', isRec);
+    }
+    var ll = getLivePosLatLon();
+    var sun = calcSunTimes(ll[0], ll[1], new Date());
+    var nav = getNavMetrics();
+    var bt = getBaroTrend();
+    var distKm = isRec && S.rec.pts ? (Geo.trackDist(S.rec.pts) / 1000).toFixed(2) : '0.00';
+    var elapsedMs = isRec && S.rec.start ? (Date.now() - S.rec.start) : 0;
+    var curAlt = (S.lastFix && S.lastFix.al != null) ? Math.round(S.lastFix.al) : null;
+    if (curAlt == null && NATIVE && typeof N.demQuery === 'function') {
+      try { var dq = JSON.parse(N.demQuery(ll[0], ll[1]) || '{}'); if (typeof dq.alt === 'number') curAlt = Math.round(dq.alt); } catch (e) {}
+    }
+    var gain = 0, loss = 0;
+    if (isRec && S.rec.pts && S.rec.pts.length > 1) {
+      for (var i = 1; i < S.rec.pts.length; i++) {
+        var a0 = S.rec.pts[i - 1].al, a1 = S.rec.pts[i].al;
+        if (a0 != null && a1 != null) { if (a1 > a0 + 2) gain += (a1 - a0); else if (a0 > a1 + 2) loss += (a0 - a1); }
+      }
+    }
+    var spdTxt = (S.lastFix && S.lastFix.sp != null) ? (S.lastFix.sp * 3.6).toFixed(1) : '0.0';
+    var wxWind = (S_WX_CACHE && S_WX_CACHE.windSpeed != null) ? (S_WX_CACHE.windSpeed + ' km/h · ' + (S_WX_CACHE.windDir || '')) : '未拉取气象';
+    var wxTemp = (S_WX_CACHE && S_WX_CACHE.temp != null) ? (S_WX_CACHE.temp + '°C（体感 ' + S_WX_CACHE.feelsLike + '°）') : '—';
+    var sunUrgent = !sun.afterSunset && sun.remainingMin <= 60;
+
+    var h = '';
+    h += '<div class="cp-card cp-hero">' +
+      '<div class="cp-hero-main">' +
+        '<small>' + (isRec ? '本次徒步里程' : '当前位置海拔') + '</small>' +
+        '<b>' + (isRec ? (distKm + '<i>km</i>') : ((curAlt != null ? curAlt : '—') + '<i>m</i>')) + '</b>' +
+      '</div>' +
+      '<div class="cp-hero-side">' +
+        '<div class="cp-kv"><small>运动耗时</small><b>' + Geo.fmtDur(elapsedMs) + '</b></div>' +
+        '<div class="cp-kv"><small>实时速度</small><b>' + spdTxt + ' km/h</b></div>' +
+      '</div>' +
+    '</div>';
+
+    h += '<div class="cp-card">' +
+      '<div class="wx-sun-top">' +
+        '<b class="' + (sunUrgent ? 'urgent' : '') + '">' + Geo.esc(sun.headline) + '</b>' +
+        '<small>天黑 ' + sun.duskStr + '</small>' +
+      '</div>' +
+      '<div class="wx-sun-bar"><i class="' + (sunUrgent ? 'urgent' : '') + '" style="width:' + Math.round(sun.progress * 100) + '%"></i></div>' +
+      '<div class="wx-sun-foot">' +
+        '<span>风速：' + Geo.esc(wxWind) + '</span>' +
+        '<span>气温：' + Geo.esc(wxTemp) + '</span>' +
+      '</div>' +
+    '</div>';
+
+    if (nav.on) {
+      h += '<div class="cp-sec-lbl">循迹导航</div>' +
+        '<div class="cp-grid-4">' +
+          '<div class="cp-cell cp-nav-card"><small>剩余距离</small><b>' + nav.remDistTxt + '<i>km</i></b><em>预计抵达 ' + nav.etaTxt + '</em></div>' +
+          '<div class="cp-cell cp-nav-card"><small>剩余爬升</small><b>' + nav.remGainTxt + '<i>m</i></b><em>偏航距离 ' + nav.offTxt + '</em></div>' +
+        '</div>';
+    }
+
+    h += '<div class="cp-sec-lbl">地形与环境遥测</div>' +
+      '<div class="cp-grid-4">' +
+        '<div class="cp-cell"><small>当前海拔 / 落差</small><b>' + (curAlt != null ? curAlt : '—') + '<i>m</i></b><em>距起点 ' + getEleDiffTxt() + '</em></div>' +
+        '<div class="cp-cell"><small>累计爬升 / 下降</small><b>+' + Math.round(gain) + '<i>m</i></b><em>累计下降 -' + Math.round(loss) + 'm</em></div>' +
+        '<div class="cp-cell"><small>当前坡度</small><b>' + getLiveSlopeTxt() + '</b><em>移动时长 ' + Geo.fmtDur(calcMovingMs()) + '</em></div>' +
+        '<div class="cp-cell"><small>气压趋势</small><b>' + bt.shortTxt + '</b><em>' + bt.status + '</em></div>' +
+      '</div>';
+
+    h += '<div class="cp-card"><div class="cp-sec-lbl" style="margin:0 0 6px;padding:0">海拔剖面趋势</div>' +
+      buildMiniEleSpark(isRec ? S.rec.pts : []) + '</div>';
+
+    var hrTxt = (S.hr && S.hr.on && S.hr.bpm) ? ('心率 ' + S.hr.bpm + ' bpm') : '心率 未连';
+    var accTxt = (S.lastFix && S.lastFix.ac != null) ? ('GPS ±' + Math.round(S.lastFix.ac) + 'm') : 'GPS 待定位';
+    h += '<div class="cp-foot-pill">' +
+      '<span>' + ll[0].toFixed(4) + ', ' + ll[1].toFixed(4) + '</span>' +
+      '<span>' + hrTxt + ' · ' + accTxt + '</span>' +
+    '</div>';
+
+    body.innerHTML = h;
+  }
+
+  function openCockpit() {
+    var cp = $('cockpit');
+    if (!cp) return;
+    cp.classList.add('on');
+    renderCockpitBody();
+    if (_cockpitTimer) clearInterval(_cockpitTimer);
+    _cockpitTimer = setInterval(renderCockpitBody, 1500);
+  }
+
+  function closeCockpit() {
+    var cp = $('cockpit');
+    if (cp) cp.classList.remove('on');
+    if (_cockpitTimer) { clearInterval(_cockpitTimer); _cockpitTimer = null; }
+  }
+
+  if ($('cpClose')) $('cpClose').onclick = closeCockpit;
+  if ($('rpCockpitBtn')) $('rpCockpitBtn').onclick = function (e) { e.stopPropagation(); openCockpit(); };
 
   window.onerror = function (msg, src, line, col, err) {
     console.error('JS ERROR ' + msg + ' @' + src + ':' + line + (err && err.stack ? '\n' + err.stack : ''));

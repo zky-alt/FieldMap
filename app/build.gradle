@@ -28,10 +28,22 @@ android {
         }
     }
 
+    signingConfigs {
+        stable {
+            storeFile file("../shanji-release.jks")
+            storePassword 'shanji2026'
+            keyAlias 'shanji'
+            keyPassword 'shanji2026'
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig signingConfigs.stable
+        }
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.stable
         }
     }
 

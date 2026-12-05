@@ -4701,7 +4701,7 @@ body.sheet-open:not(.keep-bottom-nav) #bottomNav {
 }
 
 /* v9.7.11 路点批量管理 */
-.wpt-act-grid {
+.wpt-toolbar-grid {
   display: grid;
   grid-template-columns: 1fr auto auto;
   gap: 8px;
@@ -5108,4 +5108,160 @@ body.st-off .brand-mark {
 body.light .wpt-batch-btn.danger {
   color: #B43D2C !important;
   border-color: rgba(180, 61, 44, 0.36) !important;
+}
+
+
+/* =====================================================================
+   山脊 v9.8.1 — 浅岩灰 (Field Ops Light) + 2×2 风格网格 + 精简轨迹详情区
+   ===================================================================== */
+.styleSeg4 {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 8px !important;
+  margin-top: 10px !important;
+}
+.styleSeg4 .segBtn {
+  height: 38px !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+}
+body.style-light,
+body.style-light.light {
+  --bg: #E9E8DF;
+  --panel: #E9E8DF;
+  --panel-2: #F7F6F0;
+  --panel-3: #DFDFD5;
+  --card: #F7F6F0;
+  --txt: #303831;
+  --ink: #303831;
+  --dim: #747D72;
+  --line: #C7CBC5;
+  --glass-bg: rgba(233, 232, 223, 0.96);
+  --glass-border: #C7CBC5;
+  --glass-hairline: #C7CBC5;
+  --brand: #657052;
+  --cta-bg: #657052;
+  --cta-text: #FFFFFF;
+  --accent: #657052;
+  --warn: #C18E48;
+  --danger: #B43D2C;
+}
+body.style-light #sheet,
+body.style-light #sheet.page,
+body.style-light .rec-panel {
+  background-color: #E9E8DF !important;
+}
+body.style-light #sheet.page .sheet-body > h3:first-child {
+  background: rgba(233, 232, 223, 0.96) !important;
+  color: #303831 !important;
+}
+body.style-light .row,
+body.style-light .toolCard,
+body.style-light .tb-fold,
+body.style-light .provRow,
+body.style-light .searchInput,
+body.style-light .td-qbtn,
+body.style-light .td-adv {
+  background: #F7F6F0 !important;
+  border-color: #C7CBC5 !important;
+  color: #303831 !important;
+}
+body.style-light .bottom-nav,
+body.style-light #topbar,
+body.style-light .map-dock-group {
+  background: rgba(247, 246, 240, 0.96) !important;
+  border-color: #C7CBC5 !important;
+  color: #303831 !important;
+}
+body.style-light #btnRecord,
+body.style-light .btn-wide,
+body.style-light .segBtn.on,
+body.style-light .provBtn.on,
+body.style-light .chip.on,
+body.style-light .dataTab.on,
+body.style-light .wpt-chk.on {
+  background: #657052 !important;
+  border-color: #657052 !important;
+  color: #FFFFFF !important;
+}
+body.style-light .wpt-row-sel {
+  border-color: #89947A !important;
+  background: rgba(137, 148, 122, 0.16) !important;
+}
+body.style-light .wpt-batch-bar {
+  background: rgba(247, 246, 240, 0.97) !important;
+  border-color: #C7CBC5 !important;
+}
+body.style-light .wpt-act-grid {
+  background: #F7F6F0 !important;
+  border-color: #C7CBC5 !important;
+}
+.td-hero-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin: 10px 0;
+}
+.td-quick-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.td-qbtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 62px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-hairline);
+  background: var(--card, rgba(255,255,255,0.06));
+  color: var(--txt);
+  font-size: 12px;
+  font-weight: 600;
+}
+body.style-tactical .td-qbtn { border-radius: 6px !important; }
+.td-qbtn svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.td-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.td-adv {
+  border-radius: 10px;
+  border: 1px solid var(--glass-hairline);
+  background: var(--card, rgba(255,255,255,0.04));
+  overflow: hidden;
+}
+body.style-tactical .td-adv { border-radius: 6px !important; }
+.td-adv > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--txt);
+  cursor: pointer;
+}
+.td-adv > summary::-webkit-details-marker { display: none; }
+.td-adv-sub {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dim);
+}
+.td-adv-body {
+  padding: 0 10px 10px;
 }

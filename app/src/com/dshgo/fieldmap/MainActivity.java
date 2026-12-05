@@ -560,10 +560,16 @@ public class MainActivity extends Activity implements GpsService.Listener {
                         return;
                     }
                     if (low.endsWith(".kmz")) {
-                        byte[] kml = unzipFirstKml(raw);
-                        if (kml == null) { js("window.onFilePicked&&window.onFilePicked(null,null,'KMZ_NO_KML')"); return; }
-                        raw = kml;
-                        name = name.substring(0, name.length() - 4) + ".kml";
+                        JSONObject kmz = unzipKmzBundle(raw);
+                        if (kmz == null || !kmz.has("kml")) {
+                            js("window.onFilePicked&&window.onFilePicked(null,null,'KMZ_NO_KML')");
+                            return;
+                        }
+                        String kmlB64 = kmz.optString("kml", "");
+                        String imgsJson = kmz.optJSONObject("images") != null ? kmz.optJSONObject("images").toString() : "{}";
+                        String outName = name.substring(0, name.length() - 4) + ".kml";
+                        js("window.onKmzPicked?window.onKmzPicked('" + kmlB64 + "'," + JSONObject.quote(outName) + "," + JSONObject.quote(imgsJson) + "):window.onFilePicked&&window.onFilePicked('" + kmlB64 + "'," + JSONObject.quote(outName) + ")");
+                        return;
                     }
                     String b64 = Base64.encodeToString(raw, Base64.NO_WRAP);
                     js("window.onFilePicked&&window.onFilePicked('" + b64 + "'," + JSONObject.quote(name) + ")");
@@ -1336,6 +1342,11 @@ public class MainActivity extends Activity implements GpsService.Listener {
                         getWindow().getDecorView().setSystemUiVisibility(flags);
                     }
                 } catch (Throwable ignored) {}
+            }});
+        }
+                @JavascriptInterface public void moveToBackground() {
+            runOnUiThread(new Runnable() { public void run() {
+                try { moveTaskToBack(true); } catch (Throwable ignored) {}
             }});
         }
         @JavascriptInterface public String appInfo() {

@@ -9519,6 +9519,8 @@
     DRAW_ROUTE.on = true;
     DRAW_ROUTE.pts = [];
     DRAW_ROUTE.closed = false;
+    document.body.classList.add('draw-route-on');
+    if ($('crosshair')) $('crosshair').classList.remove('hidden');
     var bar = $('drawRouteBar');
     if (bar) bar.classList.add('on');
     renderDrawRouteLayer();
@@ -9534,6 +9536,8 @@
     }
     DRAW_ROUTE.dots = [];
     DRAW_ROUTE.pts = [];
+    document.body.classList.remove('draw-route-on');
+    if ($('crosshair')) $('crosshair').classList.toggle('hidden', !S_CROSSHAIR_ON && !S_MOVING_WPT);
     var bar = $('drawRouteBar');
     if (bar) bar.classList.remove('on');
   }

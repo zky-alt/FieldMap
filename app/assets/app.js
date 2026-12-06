@@ -3,13 +3,35 @@
   'use strict';
   var NATIVE = (typeof N !== 'undefined' && N && typeof N.startTrack === 'function');
   var $ = function (id) { return document.getElementById(id); };
+  var _photoBlobCache = Object.create(null);
+  var _photoBlobKeys = [];
   function photoSrc(s) {
     if (!s) return '';
     var str = String(s).trim();
+    if (/^(https?:|blob:|file:)/i.test(str)) return str;
     while (/^data:image\/[^;]+;base64,/i.test(str)) {
       str = str.replace(/^data:image\/[^;]+;base64,/i, '');
     }
-    if (/^https?:\/\//i.test(str)) return str;
+    if (!str) return '';
+    var key = str.length + ':' + str.slice(0, 32) + ':' + str.slice(-16);
+    if (_photoBlobCache[key]) return _photoBlobCache[key];
+    try {
+      if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
+        var bin = atob(str);
+        var len = bin.length;
+        var bytes = new Uint8Array(len);
+        for (var i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+        var url = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+        _photoBlobCache[key] = url;
+        _photoBlobKeys.push(key);
+        if (_photoBlobKeys.length > 500) {
+          var oldK = _photoBlobKeys.shift();
+          try { URL.revokeObjectURL(_photoBlobCache[oldK]); } catch (e2) {}
+          delete _photoBlobCache[oldK];
+        }
+        return url;
+      }
+    } catch (e) {}
     return 'data:image/jpeg;base64,' + str;
   }
 
@@ -413,7 +435,7 @@
   }
 
   function openTrackOfflineSheet(t) {
-    var bufM = 500, maxZ = 16;
+    var bufM = 500, maxZ = 16, _corrPushed = false;
     function renderBody() {
       var res = calcTrackCorridorTiles(t, bufM, maxZ);
       var mb = Math.max(1, Math.round(res.urls.length * 22 / 1024));
@@ -440,7 +462,7 @@
           '<div id="corrProg" class="corr-prog hidden"><div class="corr-pbar"><i id="corrFill"></i></div><small id="corrTxt">准备下载…</small></div>' +
           '<button class="btn-wide" id="corrStart">开始下载沿线离线图</button>';
       }
-      openSub(h, function () { renderTrackDetail(t); });
+      if (!_corrPushed) { _corrPushed = true; openSub(h, function () { renderTrackDetail(t); }); } else { openSheet(h, $('sheet').classList.contains('page')); }
 
       if ($('cb500')) $('cb500').onclick = function () { bufM = 500; renderBody(); };
       if ($('cb1000')) $('cb1000').onclick = function () { bufM = 1000; renderBody(); };
@@ -567,14 +589,15 @@
       var k = Math.floor((v - vmin) / (vmax - vmin) * GRAD.length);
       return Math.max(0, Math.min(GRAD.length - 1, k));
     }
+    var step = pts.length > 1000 ? Math.ceil(pts.length / 1000) : 1;
     var runPts = [], runB = null;
     var last = null;
-    for (var i = 0; i < pts.length; i++) {
+    for (var i = 0; i < pts.length; i += step) {
       var p = pts[i];
       if (p.gap) { if (runPts.length > 1) L.polyline(runPts, { color: GRAD[runB || 2], weight: 4.5, opacity: .95, lineJoin: 'round' }).addTo(group); runPts = []; runB = null; last = null; continue; }
       if (!last) { runPts = [disp(p.la, p.lo)]; runB = bucket(vals[i]); last = p; continue; }
       var b = bucket(vals[i]);
-      if (b !== runB) {
+      if (b !== runB && runPts.length >= 4) {
         runPts.push(disp(p.la, p.lo));
         L.polyline(runPts, { color: GRAD[runB || 2], weight: 4.5, opacity: .95, lineJoin: 'round' }).addTo(group);
         runPts = [disp(p.la, p.lo)]; runB = b;
@@ -1604,7 +1627,12 @@
   }
 
   function openSub(html, parentRender) {
-    SHEET_STACK.push(parentRender);
+    if (typeof parentRender === 'function') {
+      var topFn = SHEET_STACK.length ? SHEET_STACK[SHEET_STACK.length - 1] : null;
+      if (!topFn || (topFn !== parentRender && String(topFn) !== String(parentRender))) {
+        SHEET_STACK.push(parentRender);
+      }
+    }
     openSheet(html, $('sheet').classList.contains('page'));
   }
 
@@ -1990,7 +2018,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 9.9.7</div>';
+    h += '<div class="aboutLine">山脊 · 版本 9.9.8</div>';
 
     openSheet(h, true);
     S.inDetail = null;
@@ -5891,13 +5919,13 @@
         '<button class="btn-ghost" id="tdRename" style="margin:0">重命名</button>' +
         '<button class="btn-ghost" id="tdGroup" style="margin:0">分组</button>' +
         '<button class="btn-ghost" id="tdOffline" style="margin:0">沿线离线图</button>' +
-        '<button class="btn-ghost" id="tdPlay" style="margin:0">轨迹回放</button>' +
+        '<button class="btn-ghost" id="tdVis" style="margin:0">' + (visNow ? '在地图隐藏' : '在地图显示') + '</button>' +
       '</div>' +
       '<details class="td-adv">' +
-        '<summary><span>高级编辑与分析</span><span class="td-adv-sub">' + (visNow ? '地图显示中' : '地图已隐藏') + ' · ▾</span></summary>' +
+        '<summary><span>编辑与分析</span><span class="td-adv-sub">' + (visNow ? '地图显示中' : '地图已隐藏') + ' · ▾</span></summary>' +
         '<div class="td-adv-body">' +
           '<div class="td-grid-2">' +
-            '<button class="btn-ghost" id="tdVis" style="margin:0">' + (visNow ? '在地图隐藏' : '在地图显示') + '</button>' +
+            '<button class="btn-ghost" id="tdPlay" style="margin:0">轨迹回放</button>' +
             '<button class="btn-ghost" id="tdReverse" style="margin:0">反转方向</button>' +
             '<button class="btn-ghost" id="tdTrim" style="margin:0">裁剪轨迹</button>' +
             '<button class="btn-ghost" id="tdCut" style="margin:0">删中间段</button>' +
@@ -6909,16 +6937,16 @@
 
   function buildPhotoStackHtml(thumbs, count, hasNote) {
     if (!thumbs || !thumbs.length) return '';
+    var src0 = photoSrc(thumbs[0]);
     if (count <= 1) {
-      return '<div class="ph"><img src="data:image/jpeg;base64,' + thumbs[0] + '">' +
+      return '<div class="ph"><img decoding="async" src="' + src0 + '">' +
         (hasNote ? '<div class="ph-foot">·</div>' : '') + '</div>';
     }
-    var t0 = thumbs[0], t1 = thumbs[1] || t0, t2 = thumbs[2] || t1;
     return '<div class="ph-stack">' +
-      (count >= 3 ? '<div class="ph-card b2"><img src="' + photoSrc(t2) + '"></div>' : '') +
-      '<div class="ph-card b1"><img src="' + photoSrc(t1) + '"></div>' +
-      '<div class="ph-card top"><img src="' + photoSrc(t0) + '"></div>' +
-      '<span class="ph-badge">' + count + '</span>' +
+      (count >= 3 ? '<div class="ph-card b2"></div>' : '') +
+      '<div class="ph-card b1"></div>' +
+      '<div class="ph-card top"><img decoding="async" src="' + src0 + '"></div>' +
+      '<span class="ph-cnt">' + count + '</span>' +
       '</div>';
   }
 
@@ -6957,26 +6985,43 @@
     var bounds = S.map.getBounds ? S.map.getBounds().pad(0.28) : null;
     var trackMap = {};
     (S.tracks || []).forEach(function (tk) { trackMap[tk.id] = true; });
-    var step = z >= 16 ? 0.00022 : (z >= 14 ? 0.0009 : (z >= 12 ? 0.006 : 0.024));
-    var cells = {};
+    var wptIdMap = {};
+    (S.wpts || []).forEach(function (w) { if (w && w.id) wptIdMap[w.id] = true; });
+    var step = z >= 16 ? 0.00022 : (z >= 15 ? 0.00065 : (z >= 13 ? 0.004 : 0.018));
+    var visPhotos = [];
     for (var i = 0; i < photos.length; i++) {
       var ph = photos[i];
       if (!ph || !isValidLatLon(ph.la, ph.lo)) continue;
+      if (ph.wptId && wptIdMap[ph.wptId]) continue;
       if (ph.trackId && trackMap[ph.trackId] && !S.trackLayers[ph.trackId]) continue;
       var pt = disp(ph.la, ph.lo);
       if (bounds && !bounds.contains(pt)) continue;
-      var k = Math.round(ph.la / step) + ',' + Math.round(ph.lo / step);
-      var c = cells[k] || (cells[k] = { lat: 0, lng: 0, items: [] });
-      c.lat += ph.la; c.lng += ph.lo; c.items.push(ph);
+      visPhotos.push(ph);
     }
+    if (!visPhotos.length) return;
+    function buildCells(st) {
+      var map = {};
+      for (var vi = 0; vi < visPhotos.length; vi++) {
+        var vp = visPhotos[vi];
+        var ck = Math.round(vp.la / st) + ',' + Math.round(vp.lo / st);
+        var cc = map[ck] || (map[ck] = { lat: 0, lng: 0, items: [] });
+        cc.lat += vp.la; cc.lng += vp.lo; cc.items.push(vp);
+      }
+      return map;
+    }
+    var cells = buildCells(step);
     var keys = Object.keys(cells);
-    var lowZoom = z < 12;
+    if (keys.length > 60) {
+      cells = buildCells(step * 2.2);
+      keys = Object.keys(cells);
+    }
+    var lowZoom = z < 15;
     for (var j = 0; j < keys.length; j++) {
       (function (c) {
         var n = c.items.length;
         var la = c.lat / n, lo = c.lng / n;
         var icon;
-        if (lowZoom && n > 1) {
+        if (lowZoom) {
           icon = L.divIcon({
             className: '', iconSize: [28, 28], iconAnchor: [14, 14],
             html: '<div class="ph-cluster-dot">' + (n > 99 ? '99+' : n) + '</div>'
@@ -7113,9 +7158,12 @@
       }
     });
     var drawn = 0;
-    var maxVisible = z >= 14 ? 220 : (z >= 11 ? 90 : 45);
+    var showPhotoImg = z >= 15;
+    var maxVisible = showPhotoImg ? 80 : 60;
+    var wptStep = z >= 15 ? 0 : (z >= 13 ? 0.0035 : 0.015);
+    var wptCells = {};
     S.wpts.forEach(function (w) {
-      if (drawn >= maxVisible) return;
+      if (!w || !isValidLatLon(w.la, w.lo)) return;
       if (w.trackId && trackMap[w.trackId] && !S.trackLayers[w.trackId]) return;
       var folder = w.folder || '默认文件夹';
       if (S_HIDDEN_WPT_FOLDERS[folder]) return;
@@ -7124,7 +7172,14 @@
       if (bounds && !bounds.contains(pt)) return;
       var wPhs = photoMap[w.id] ? photoMap[w.id].slice() : [];
       if (w.thumb && wPhs.indexOf(w.thumb) < 0) wPhs.unshift(w.thumb);
-      var ic = wPhs.length ? L.divIcon({
+      if (!showPhotoImg && wPhs.length && wptStep > 0) {
+        var wk = Math.round(w.la / wptStep) + ',' + Math.round(w.lo / wptStep);
+        var wc = wptCells[wk] || (wptCells[wk] = { lat: 0, lng: 0, cnt: 0, wpts: [] });
+        wc.lat += w.la; wc.lng += w.lo; wc.cnt += wPhs.length; wc.wpts.push(w);
+        return;
+      }
+      if (drawn >= maxVisible) return;
+      var ic = (wPhs.length && showPhotoImg) ? L.divIcon({
         className: '', iconSize: wPhs.length > 1 ? [40, 40] : [38, 38], iconAnchor: wPhs.length > 1 ? [20, 44] : [19, 42],
         html: buildPhotoStackHtml(wPhs, wPhs.length, wPhs.length === 1 && !!w.note)
       }) : wptIcon(w);
@@ -7132,6 +7187,24 @@
       m.on('click', function () { showWptQuickPill(w); });
       drawn++;
     });
+    if (!showPhotoImg) {
+      var wKeys = Object.keys(wptCells);
+      for (var wi = 0; wi < wKeys.length && drawn < maxVisible; wi++) {
+        (function (wc) {
+          var la = wc.lat / wc.wpts.length, lo = wc.lng / wc.wpts.length;
+          var ic = L.divIcon({
+            className: '', iconSize: [28, 28], iconAnchor: [14, 14],
+            html: '<div class="ph-cluster-dot">' + (wc.cnt > 99 ? '99+' : wc.cnt) + '</div>'
+          });
+          L.marker(disp(la, lo), { icon: ic, draggable: false }).addTo(S.wptLayer)
+            .on('click', function () {
+              if (wc.wpts.length === 1) showWptQuickPill(wc.wpts[0]);
+              else S.map.setView(disp(la, lo), Math.max(15, z + 2));
+            });
+          drawn++;
+        })(wptCells[wKeys[wi]]);
+      }
+    }
   }
 
   function showWptSheet(w) {

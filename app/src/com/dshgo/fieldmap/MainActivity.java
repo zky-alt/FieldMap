@@ -1049,10 +1049,69 @@ public class MainActivity extends Activity implements GpsService.Listener {
         }
 
         @JavascriptInterface public void speak(String text) {
-            if (!ttsReady || text == null || text.length() == 0) return;
+            if (!ttsReady || tts == null || text == null || text.length() == 0) return;
             try {
                 tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_ADD, null, "fm" + System.currentTimeMillis());
             } catch (Throwable ignored) {}
+        }
+        @JavascriptInterface public void vibrate(int ms) {
+            try {
+                android.os.Vibrator v = (android.os.Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                if (v == null || !v.hasVibrator()) return;
+                int dur = Math.max(20, Math.min(1500, ms));
+                if (Build.VERSION.SDK_INT >= 26) {
+                    v.vibrate(android.os.VibrationEffect.createOneShot(dur, android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+                } else {
+                    v.vibrate(dur);
+                }
+            } catch (Throwable ignored) {}
+        }
+        @JavascriptInterface public void vibratePattern(String csv) {
+            try {
+                android.os.Vibrator v = (android.os.Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                if (v == null || !v.hasVibrator() || csv == null || csv.length() == 0) return;
+                String[] parts = csv.split(",");
+                long[] pat = new long[parts.length];
+                for (int i = 0; i < parts.length; i++) {
+                    pat[i] = Math.max(0L, Long.parseLong(parts[i].trim()));
+                }
+                if (Build.VERSION.SDK_INT >= 26) {
+                    v.vibrate(android.os.VibrationEffect.createWaveform(pat, -1));
+                } else {
+                    v.vibrate(pat, -1);
+                }
+            } catch (Throwable ignored) {}
+        }
+        @JavascriptInterface public boolean isBatteryOptIgnored() {
+            try {
+                if (Build.VERSION.SDK_INT < 23) return true;
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+                return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+            } catch (Throwable ignored) { return true; }
+        }
+        @JavascriptInterface public void requestIgnoreBatteryOpt() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (Build.VERSION.SDK_INT >= 23) {
+                        try {
+                            Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                            i.setData(android.net.Uri.parse("package:" + getPackageName()));
+                            startActivity(i);
+                            return;
+                        } catch (Throwable ignored) {}
+                        try {
+                            Intent i2 = new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                            startActivity(i2);
+                            return;
+                        } catch (Throwable ignored) {}
+                    }
+                    try {
+                        Intent i3 = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                        i3.setData(android.net.Uri.parse("package:" + getPackageName()));
+                        startActivity(i3);
+                    } catch (Throwable ignored) {}
+                }
+            });
         }
 
         @JavascriptInterface public void hrScan() { hr.startScan(); }

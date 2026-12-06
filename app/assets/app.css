@@ -6659,3 +6659,250 @@ body.style-tactical .rp-act.hold-pause .rp-ico.hold {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+
+/* ============================================================================
+   v9.9.9: Ridge UI Unified Design Token System v3.0
+   Standardizes gutters, 4-tier radii, borders, heights, symmetry & alignment
+   ============================================================================ */
+:root {
+  --ui-gutter: 12px;
+  --ui-r-pill: 999px;
+  --ui-r-chip: 8px;
+  --ui-r-card: 16px;
+  --ui-r-sheet: 20px;
+  --ui-chip-h: 26px;
+  --ui-chip-bg: rgba(24, 30, 27, 0.86);
+  --ui-chip-border: rgba(255, 255, 255, 0.14);
+  --ui-grid-line: rgba(255, 255, 255, 0.10);
+  --ui-cell-bg: rgba(28, 34, 30, 0.86);
+}
+body.light, body.style-light {
+  --ui-chip-bg: rgba(246, 247, 244, 0.92);
+  --ui-chip-border: rgba(26, 31, 28, 0.14);
+  --ui-grid-line: rgba(26, 31, 28, 0.10);
+  --ui-cell-bg: rgba(255, 255, 255, 0.88);
+}
+body.style-tactical {
+  --ui-r-pill: 4px;
+  --ui-r-chip: 4px;
+  --ui-r-card: 8px;
+  --ui-r-sheet: 10px;
+}
+
+/* 1. Strict 12px Left Gutter Alignment across Top Bar, Coord, Scale, Nav & Alert Banners */
+#coordChip,
+body.rec-active #coordChip {
+  left: var(--ui-gutter) !important;
+  height: var(--ui-chip-h) !important;
+  padding: 0 10px !important;
+  border-radius: var(--ui-r-chip) !important;
+  border: 1px solid var(--ui-chip-border) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  line-height: 1 !important;
+  font-size: 11.5px !important;
+  box-sizing: border-box !important;
+}
+#scaleHost {
+  height: var(--ui-chip-h) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+#scaleHost .leaflet-control-scale-line {
+  height: var(--ui-chip-h) !important;
+  padding: 0 9px !important;
+  border-radius: var(--ui-r-chip) !important;
+  border: 1px solid var(--ui-chip-border) !important;
+  border-bottom: 1px solid var(--ui-chip-border) !important;
+  background: var(--ui-chip-bg) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  line-height: 1 !important;
+  font-size: 11.5px !important;
+  box-sizing: border-box !important;
+  box-shadow: none !important;
+}
+#navBanner {
+  left: var(--ui-gutter) !important;
+  right: 72px !important;
+  border-radius: var(--ui-r-card) !important;
+  border: 1px solid var(--ui-chip-border) !important;
+  box-sizing: border-box !important;
+}
+#safetyAlertBanner {
+  left: var(--ui-gutter) !important;
+  right: var(--ui-gutter) !important;
+  border-radius: var(--ui-r-card) !important;
+}
+
+/* 2. Dead-Center Vertical & Horizontal Alignment on Altitude & HR Chips */
+.rp-chips-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 0 0 4px !important;
+  margin-bottom: 2px !important;
+}
+.rp-chips-row .rp-alt-chip,
+.rp-chips-row .rp-hr-chip {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 22px !important;
+  padding: 0 9px !important;
+  line-height: 1 !important;
+  font-size: 11px !important;
+  border-radius: var(--ui-r-pill) !important;
+  box-sizing: border-box !important;
+  vertical-align: middle !important;
+}
+
+/* 3. Precision Equal-Width & Equal-Height 3x3 Pro Grid (Zero Uneven Gaps) */
+.rp-pro-grid.rp-pro-grid-9,
+body.style-tactical .rp-pro-grid.rp-pro-grid-9 {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 1px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: var(--ui-grid-line) !important;
+  border: 1px solid var(--ui-grid-line) !important;
+  border-radius: 10px !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+body.style-tactical .rp-pro-grid.rp-pro-grid-9 {
+  border-radius: 5px !important;
+}
+.rp-pro-grid-9 .rp-pro-cell,
+body.light .rp-pro-grid-9 .rp-pro-cell,
+body.style-tactical .rp-pro-grid-9 .rp-pro-cell {
+  border: 0 !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  max-height: 46px !important;
+  padding: 4px 4px !important;
+  background: var(--ui-cell-bg) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 2px !important;
+  box-sizing: border-box !important;
+}
+.rp-pro-grid-9 .rp-pro-cell b {
+  font-size: 13.5px !important;
+  line-height: 1.15 !important;
+}
+.rp-pro-grid-9 .rp-pro-cell small {
+  font-size: 9.5px !important;
+  line-height: 1.15 !important;
+  margin-top: 0 !important;
+}
+
+/* 4. Vertically Balanced 4-Button Bottom Action Row inside #recPanel */
+.rec-panel {
+  padding: 6px 12px calc(10px + var(--safeB)) !important;
+  border-radius: var(--ui-r-card) !important;
+}
+.rp-actions {
+  border-top: 1px solid var(--ui-grid-line) !important;
+  padding: 10px 0 2px !important;
+  margin-top: 2px !important;
+  align-items: center !important;
+}
+.rp-act {
+  justify-content: center !important;
+  gap: 5px !important;
+  padding: 0 !important;
+}
+
+/* 5. Collapsed Paused Bar: Show 继续记录 + 结束 (Hide 拍摄) */
+#rpMiniStop {
+  display: none;
+  background: rgba(214, 107, 88, 0.16);
+  border: 1px solid rgba(214, 107, 88, 0.42);
+  color: #D66B58;
+}
+body.light #rpMiniStop {
+  background: rgba(214, 107, 88, 0.12);
+  color: #C24D3A;
+}
+.rec-panel.collapsed.is-paused #rpMiniPhoto {
+  display: none !important;
+}
+.rec-panel.collapsed.is-paused #rpMiniStop {
+  display: inline-flex !important;
+}
+.rec-panel.collapsed.is-paused #rpMiniPause {
+  background: rgba(112, 167, 123, 0.18) !important;
+  border-color: rgba(112, 167, 123, 0.45) !important;
+  color: #4D8A5A !important;
+}
+body:not(.light) .rec-panel.collapsed.is-paused #rpMiniPause {
+  color: #70A77B !important;
+}
+
+/* 6. Uniform Ambient Shadow on Save / Finish / Celebrate Primary Buttons (Zero Blue Bottom Halo) */
+.fin-modal .fin-primary,
+#finishModal .fin-primary,
+#celebrateModal .fin-primary,
+#finSave,
+#celShare,
+body.light .fin-modal .fin-primary,
+body.light #finSave,
+body.light #celShare {
+  box-shadow: 0 0 0 1px rgba(85, 98, 72, 0.14), 0 4px 12px rgba(24, 30, 24, 0.16) !important;
+}
+
+/* 7. Navigation Full-Route Elevation Profile Mode Toggle */
+.rp-chart-title-grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rp-ele-mode-btn {
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--ui-r-pill);
+  border: 1px solid var(--ui-chip-border);
+  background: rgba(112, 167, 123, 0.16);
+  color: var(--accent, #70A77B);
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  cursor: pointer;
+}
+.rp-ele-mode-btn.hidden { display: none !important; }
+
+/* 8. Track Start / End / Loop Map Badges */
+.trk-ep-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.36);
+  line-height: 1;
+}
+.trk-ep-badge.start { background: #70A77B; }
+.trk-ep-badge.end { background: #D66B58; }
+.trk-ep-badge.loop {
+  width: 38px;
+  border-radius: 999px;
+  font-size: 10px;
+  background: linear-gradient(90deg, #70A77B 50%, #D66B58 50%);
+}

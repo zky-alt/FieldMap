@@ -32,6 +32,22 @@ window.DB = (function () {
     delPhoto: function (id) { return tx('photos', 'readwrite').then(function (s) { return req(s.delete(id)); }); },
     putWpt: function (w) { return tx('waypoints', 'readwrite').then(function (s) { return req(s.put(w)); }); },
     allWpts: function () { return tx('waypoints', 'readonly').then(function (s) { return req(s.getAll()); }); },
-    delWpt: function (id) { return tx('waypoints', 'readwrite').then(function (s) { return req(s.delete(id)); }); }
+    delWpt: function (id) { return tx('waypoints', 'readwrite').then(function (s) { return req(s.delete(id)); }); },
+    putBatch: function (store, items) {
+      if (!items || !items.length) return Promise.resolve();
+      return open().then(function (db) {
+        return new Promise(function (res, rej) {
+          var t = db.transaction(store, 'readwrite');
+          var s = t.objectStore(store);
+          for (var i = 0; i < items.length; i++) s.put(items[i]);
+          t.oncomplete = function () { res(); };
+          t.onerror = function () { rej(t.error); };
+          t.onabort = function () { rej(t.error); };
+        });
+      });
+    },
+    putTracksBatch: function (list) { return this.putBatch('tracks', list); },
+    putPhotosBatch: function (list) { return this.putBatch('photos', list); },
+    putWptsBatch: function (list) { return this.putBatch('waypoints', list); }
   };
 })();

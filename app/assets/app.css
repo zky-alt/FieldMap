@@ -6610,3 +6610,52 @@ body.style-tactical .rp-act.hold-pause .rp-ico.hold {
   content-visibility: auto;
   background: rgba(128, 128, 128, 0.14);
 }
+
+
+/* v9.9.7: Scoped low-zoom lightweight photo cluster badge & overlap picker */
+.ph-cluster-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(24, 32, 28, 0.9);
+  border: 1.5px solid var(--accent, #70A77B);
+  color: #EEF2F0;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.38);
+  font-variant-numeric: tabular-nums;
+}
+.ph-cluster-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 6px 0 12px;
+}
+.ph-cluster-item {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(128, 128, 128, 0.14);
+  cursor: pointer;
+}
+.ph-cluster-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ph-cluster-item span {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  padding: 3px 5px;
+  font-size: 10px;
+  color: #fff;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.72));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

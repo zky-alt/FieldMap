@@ -1423,12 +1423,14 @@
     } else if (mode === 'sig') {
       g = polySignal(t.points).addTo(S.map);
     } else {
-      g = polyOf(t.points, t.color || (t.kind === 'plan' ? '#75A9C9' : PALETTE[0]), 4.5).addTo(S.map);
+      var dispPts = (t.points.length > 600 && typeof simplifyPointsDP === 'function') ? simplifyPointsDP(t.points, 6) : t.points;
+      g = polyOf(dispPts, t.color || (t.kind === 'plan' ? '#75A9C9' : PALETTE[0]), 4.5).addTo(S.map);
     }
-    // 隐形 28px 加宽点击热区，让地图上点路线一戳即中
+    // 隐形 28px 加宽点击热区（长轨迹先按 12m 抽稀，原始 t.points 保持不变）
+    var hitSrc = (t.points.length > 400 && typeof simplifyPointsDP === 'function') ? simplifyPointsDP(t.points, 12) : t.points;
     var hitSeg = [];
-    for (var hi = 0; hi < t.points.length; hi++) {
-      var hp = t.points[hi];
+    for (var hi = 0; hi < hitSrc.length; hi++) {
+      var hp = hitSrc[hi];
       if (!hp || hp.gap || hp.la == null) {
         if (hitSeg.length >= 2) L.polyline(hitSeg, { color: '#000', weight: 28, opacity: 0.001, interactive: true }).addTo(g);
         hitSeg = [];
@@ -1988,7 +1990,7 @@
     h += '<div class="row" id="stSos"><div class="grow"><b>紧急联系人</b><small id="stSosPhone">未设置</small></div><span class="chev">›</span></div>';
     h += '<div class="row" id="stBackup"><div class="grow"><b>备份数据</b><small>轨迹、路点、照片及地图/天气 Key 与设置打包成 JSON</small></div><span class="chev">↓</span></div>';
     h += '<div class="row" id="stRestore"><div class="grow"><b>恢复备份</b><small>从 JSON 备份文件导入</small></div><span class="chev">↑</span></div>';
-    h += '<div class="aboutLine">山脊 · 版本 9.9.6</div>';
+    h += '<div class="aboutLine">山脊 · 版本 9.9.7</div>';
 
     openSheet(h, true);
     S.inDetail = null;
@@ -3916,7 +3918,7 @@
         });
         (data.waypoints || []).forEach(function (w) {
           if (!w.id || haveW[w.id]) return;
-          S.wpts.push(w); DB.putWpt(w);
+          S.wpts.push(w); batchWpts.push(w);
         });
         (data.photos || []).forEach(function (ph) {
           if (!ph.id) return;
@@ -6920,35 +6922,81 @@
       '</div>';
   }
 
+  function showPhotoClusterSheet(items) {
+    if (!items || !items.length) return;
+    var h = '<h3>此处共有 ' + items.length + ' 张照片</h3><div class="ph-cluster-grid">';
+    items.forEach(function (ph, idx) {
+      var lbl = esc(ph.note || ('照片 ' + (idx + 1)));
+      h += '<div class="ph-cluster-item" data-cidx="' + idx + '">' +
+           '<img loading="lazy" decoding="async" src="' + photoSrc(ph.thumb || ph.data) + '">' +
+           '<span>' + lbl + '</span></div>';
+    });
+    h += '</div>';
+    openSheet(h);
+    document.querySelectorAll('.ph-cluster-item').forEach(function (el) {
+      el.onclick = function () {
+        var idx = parseInt(el.getAttribute('data-cidx'), 10);
+        if (items[idx]) showPhotoSheet(items[idx]);
+      };
+    });
+  }
+
+  function isValidLatLon(la, lo) {
+    return typeof la === 'number' && typeof lo === 'number' &&
+           isFinite(la) && isFinite(lo) &&
+           la >= -90 && la <= 90 && lo >= -180 && lo <= 180;
+  }
+
   function drawPhotos() {
+    if (!S.map) return;
     if (!S.photoLayer) S.photoLayer = L.layerGroup().addTo(S.map);
     S.photoLayer.clearLayers();
-    var z = S.map ? S.map.getZoom() : 14;
-    var step = z >= 16 ? 0.00022 : (z >= 14 ? 0.0009 : 0.018);
+    var photos = S.photos || [];
+    if (!photos.length) return;
+    var z = S.map.getZoom();
+    var bounds = S.map.getBounds ? S.map.getBounds().pad(0.28) : null;
+    var trackMap = {};
+    (S.tracks || []).forEach(function (tk) { trackMap[tk.id] = true; });
+    var step = z >= 16 ? 0.00022 : (z >= 14 ? 0.0009 : (z >= 12 ? 0.006 : 0.024));
     var cells = {};
-    (S.photos || []).forEach(function (ph) {
-      if (ph.la == null) return;
-      if (ph.trackId && S.tracks.some(function (tk) { return tk.id === ph.trackId; }) && !S.trackLayers[ph.trackId]) return;
+    for (var i = 0; i < photos.length; i++) {
+      var ph = photos[i];
+      if (!ph || !isValidLatLon(ph.la, ph.lo)) continue;
+      if (ph.trackId && trackMap[ph.trackId] && !S.trackLayers[ph.trackId]) continue;
+      var pt = disp(ph.la, ph.lo);
+      if (bounds && !bounds.contains(pt)) continue;
       var k = Math.round(ph.la / step) + ',' + Math.round(ph.lo / step);
       var c = cells[k] || (cells[k] = { lat: 0, lng: 0, items: [] });
       c.lat += ph.la; c.lng += ph.lo; c.items.push(ph);
-    });
-    Object.keys(cells).forEach(function (k) {
-      var c = cells[k], n = c.items.length;
-      var la = c.lat / n, lo = c.lng / n;
-      var thumbs = c.items.slice(0, 3).map(function (p) { return p.thumb; }).filter(Boolean);
-      var html = buildPhotoStackHtml(thumbs, n, n === 1 && !!c.items[0].note);
-      var icon = L.divIcon({
-        className: '', iconSize: n > 1 ? [40, 40] : [34, 34], iconAnchor: n > 1 ? [20, 44] : [17, 40],
-        html: html
-      });
-      L.marker(disp(la, lo), { icon: icon, zIndexOffset: -180 }).addTo(S.photoLayer)
-        .on('click', function () {
-          if (n === 1) showPhotoSheet(c.items[0]);
-          else if (z < 17) S.map.setView(disp(la, lo), Math.min(18, z + 2));
-          else showPhotoSheet(c.items[0]);
-        });
-    });
+    }
+    var keys = Object.keys(cells);
+    var lowZoom = z < 12;
+    for (var j = 0; j < keys.length; j++) {
+      (function (c) {
+        var n = c.items.length;
+        var la = c.lat / n, lo = c.lng / n;
+        var icon;
+        if (lowZoom && n > 1) {
+          icon = L.divIcon({
+            className: '', iconSize: [28, 28], iconAnchor: [14, 14],
+            html: '<div class="ph-cluster-dot">' + (n > 99 ? '99+' : n) + '</div>'
+          });
+        } else {
+          var thumbs = c.items.slice(0, 3).map(function (p) { return p.thumb; }).filter(Boolean);
+          var html = buildPhotoStackHtml(thumbs, n, n === 1 && !!c.items[0].note);
+          icon = L.divIcon({
+            className: '', iconSize: n > 1 ? [40, 40] : [34, 34], iconAnchor: n > 1 ? [20, 44] : [17, 40],
+            html: html
+          });
+        }
+        L.marker(disp(la, lo), { icon: icon, zIndexOffset: -180 }).addTo(S.photoLayer)
+          .on('click', function () {
+            if (n === 1) showPhotoSheet(c.items[0]);
+            else if (z < 17) S.map.setView(disp(la, lo), Math.min(18, z + (lowZoom ? 3 : 2)));
+            else showPhotoClusterSheet(c.items);
+          });
+      })(cells[keys[j]]);
+    }
   }
 
   var S_QUICK_WPT = null;
@@ -8923,6 +8971,7 @@
         return;
       }
       var addedT = 0, addedW = 0, lastTrack = null, lastWpt = null;
+      var batchTracks = [], batchWpts = [], batchPhotos = [];
       var baseTs = Date.now();
       bundle.tracks.forEach(function (t, idx) {
         t.id = 't' + (baseTs + idx) + '_' + Math.floor(Math.random() * 1000);
@@ -8930,7 +8979,7 @@
         t.dist = calcSmartDist(t.points);
         t.dur = t.dur || 0;
         t.color = t.color || PALETTE[(S.tracks.length + idx) % PALETTE.length];
-        S.tracks.unshift(t); DB.putTrack(t);
+        S.tracks.unshift(t); batchTracks.push(t);
         showTrackOnMap(t, S_BATCH.on || idx > 0);
         lastTrack = t; addedT++;
       });
@@ -8976,7 +9025,7 @@
                 data: hit.data || hit.thumb
               };
               S.photos.push(ph);
-              DB.putPhoto(ph);
+              batchPhotos.push(ph);
               addedP++;
             }
           });
@@ -8992,6 +9041,9 @@
           });
         }
       });
+      if (batchTracks.length && DB.putTracksBatch) DB.putTracksBatch(batchTracks);
+      if (batchWpts.length && DB.putWptsBatch) DB.putWptsBatch(batchWpts);
+      if (batchPhotos.length && DB.putPhotosBatch) DB.putPhotosBatch(batchPhotos);
       if (addedW > 0) drawWpts();
       if (addedP > 0) drawPhotos();
       if (S_BATCH.on) {
@@ -9630,8 +9682,17 @@
       if (S.measure) { measureTap(e.latlng); return; }
       if (ROUTE.on) { routeTap(e.latlng); return; }
     });
-    S.map.on('moveend', function () { updateCoord(); scheduleDrawWpts(); });
-    S.map.on('zoomend', function () { drawPhotos(); drawWpts(); });
+    var _mapOvTimer = null;
+    function scheduleMapOverlays() {
+      if (_mapOvTimer) clearTimeout(_mapOvTimer);
+      _mapOvTimer = setTimeout(function () {
+        _mapOvTimer = null;
+        drawWpts();
+        drawPhotos();
+      }, 80);
+    }
+    S.map.on('moveend', function () { updateCoord(); scheduleMapOverlays(); });
+    S.map.on('zoomend', function () { updateZoomBadge(); scheduleMapOverlays(); });
     var chip = $('coordChip'), chipT = null;
     chip.addEventListener('touchstart', function () {
       chipT = setTimeout(function () {
@@ -11317,7 +11378,7 @@
   setTimeout(function () {
     if (S.map) {
       updateZoomBadge();
-      S.map.on('zoom zoomend', function () { updateZoomBadge(); drawWpts(); });
+      S.map.on('zoom', updateZoomBadge);
       S.map.on('click', function () { hideWptQuickPill(); });
     }
   }, 600);

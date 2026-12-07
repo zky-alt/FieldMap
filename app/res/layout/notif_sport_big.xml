@@ -30,7 +30,7 @@
                     android:layout_width="18dp"
                     android:layout_height="18dp"
                     android:src="@drawable/ic_launcher"
-                    android:contentDescription="山脊" />
+                    android:contentDescription="@string/app_name" />
 
                 <TextView
                     android:id="@+id/nb_status"
@@ -38,7 +38,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginLeft="6dp"
                     android:maxLines="1"
-                    android:text="山脊 · 户外记录中"
+                    android:text="@string/notif_status_rec_big"
                     android:textColor="#70A77B"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -57,7 +57,7 @@
                     android:layout_height="wrap_content"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="0.00"
+                    android:text="@string/notif_dist_zero"
                     android:textColor="#EEF2F0"
                     android:textSize="32sp"
                     android:textStyle="bold" />
@@ -68,7 +68,7 @@
                     android:layout_marginLeft="5dp"
                     android:layout_marginBottom="3dp"
                     android:maxLines="1"
-                    android:text="公里"
+                    android:text="@string/notif_unit_km"
                     android:textColor="#9AA69F"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -84,7 +84,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:maxLines="1"
-                    android:text="用时 00:00:00"
+                    android:text="@string/notif_time_pref"
                     android:textColor="#CFD8D3"
                     android:textSize="12sp" />
 
@@ -94,7 +94,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginLeft="10dp"
                     android:maxLines="1"
-                    android:text="海拔 —"
+                    android:text="@string/notif_alt_empty"
                     android:textColor="#CFD8D3"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -107,7 +107,7 @@
             android:background="@drawable/notif_map_bg"
             android:padding="4dp"
             android:scaleType="fitCenter"
-            android:contentDescription="实时轨迹缩略图" />
+            android:contentDescription="@string/notif_track_desc" />
     </LinearLayout>
 
     <LinearLayout
@@ -124,7 +124,7 @@
             android:background="@drawable/notif_btn_bg"
             android:gravity="center"
             android:maxLines="1"
-            android:text="暂停"
+            android:text="@string/notif_btn_pause"
             android:textColor="#EEF2F0"
             android:textSize="13sp"
             android:textStyle="bold" />
@@ -138,7 +138,7 @@
             android:background="@drawable/notif_btn_bg"
             android:gravity="center"
             android:maxLines="1"
-            android:text="快捷打点"
+            android:text="@string/notif_btn_wpt"
             android:textColor="#D4B66C"
             android:textSize="13sp"
             android:textStyle="bold" />
@@ -152,7 +152,7 @@
             android:background="@drawable/notif_btn_accent"
             android:gravity="center"
             android:maxLines="1"
-            android:text="进入地图"
+            android:text="@string/notif_btn_map"
             android:textColor="#0F1512"
             android:textSize="13sp"
             android:textStyle="bold" />

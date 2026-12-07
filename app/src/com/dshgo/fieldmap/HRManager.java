@@ -1,5 +1,6 @@
 package com.dshgo.fieldmap;
 
+import android.Manifest;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothGatt;
@@ -13,6 +14,7 @@ import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanResult;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -40,6 +42,16 @@ public class HRManager {
         if (bm != null) adapter = bm.getAdapter();
     }
 
+    private boolean hasScanPerm() {
+        return Build.VERSION.SDK_INT < 31
+                || ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean hasConnectPerm() {
+        return Build.VERSION.SDK_INT < 31
+                || ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
+    }
+
     String devicesJson() {
         JSONArray arr = new JSONArray();
         for (Map.Entry<String, String> e : seen.entrySet()) {
@@ -65,27 +77,33 @@ public class HRManager {
 
     void startScan() {
         try {
-            if (adapter == null || !adapter.isEnabled()) { emit("error", "蓝牙未开启"); return; }
-            if (Build.VERSION.SDK_INT >= 21) {
-                scanner = adapter.getBluetoothLeScanner();
-                if (scanner == null) { emit("error", "扫描器不可用"); return; }
-                seen.clear();
-                scanning = true;
-                android.bluetooth.le.ScanSettings st = new android.bluetooth.le.ScanSettings.Builder()
-                        .setScanMode(android.bluetooth.le.ScanSettings.SCAN_MODE_LOW_LATENCY)
-                        .build();
-                scanner.startScan(null, st, cb);
-                emit("scanning", null);
-                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
-                    public void run() { if (scanning) { stopScan(); emit("scan-stop", null); } }
-                }, 15000);
+            if (Build.VERSION.SDK_INT >= 31 && ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
+                emit("error", "缺少蓝牙扫描权限，请在系统权限中允许「附近设备」");
+                return;
             }
+            if (adapter == null || !adapter.isEnabled()) { emit("error", "蓝牙未开启"); return; }
+            scanner = adapter.getBluetoothLeScanner();
+            if (scanner == null) { emit("error", "扫描器不可用"); return; }
+            seen.clear();
+            scanning = true;
+            android.bluetooth.le.ScanSettings st = new android.bluetooth.le.ScanSettings.Builder()
+                    .setScanMode(android.bluetooth.le.ScanSettings.SCAN_MODE_LOW_LATENCY)
+                    .build();
+            scanner.startScan(null, st, cb);
+            emit("scanning", null);
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                public void run() { if (scanning) { stopScan(); emit("scan-stop", null); } }
+            }, 15000);
         } catch (SecurityException e) { emit("error", "缺少蓝牙权限"); }
         catch (Exception e) { emit("error", String.valueOf(e)); }
     }
 
     void stopScan() {
         try {
+            if (Build.VERSION.SDK_INT >= 31 && ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
+                scanning = false;
+                return;
+            }
             if (scanner != null && scanning) scanner.stopScan(cb);
         } catch (Exception ignored) {}
         scanning = false;
@@ -95,9 +113,12 @@ public class HRManager {
         @Override public void onScanResult(int type, ScanResult r) {
             try {
                 BluetoothDevice d = r.getDevice();
-                String name = d.getName();
+                String name = null;
+                if (Build.VERSION.SDK_INT < 31 || ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
+                    name = d.getName();
+                }
                 if (name == null && r.getScanRecord() != null) name = r.getScanRecord().getDeviceName();
-                if (name == null) return;                 // 没名字的忽略
+                if (name == null) return;
                 if (name.trim().length() == 0) return;
                 boolean isHR = false;
                 if (r.getScanRecord() != null && r.getScanRecord().getServiceUuids() != null) {
@@ -105,7 +126,7 @@ public class HRManager {
                         if (SVC_HR.equals(u.getUuid())) { isHR = true; break; }
                     }
                 }
-                String low = name.toLowerCase();
+                String low = name.toLowerCase(Locale.ROOT);
                 if (low.contains("hrm") || low.contains("heart") || low.contains("polar")
                     || low.contains("garmin") || low.contains("coros") || low.contains("forerunner")) isHR = true;
                 String key = d.getAddress();
@@ -121,21 +142,26 @@ public class HRManager {
     };
 
     void connect(String addr) {
-        stopScan();                      // 扫描不停会干扰连接（133 错误）
+        stopScan();
         try {
-            final String target = addr;
+            if (Build.VERSION.SDK_INT >= 31 && ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                emit("error", "缺少蓝牙连接权限，请在系统权限中允许「附近设备」");
+                return;
+            }
+            if (adapter == null) { emit("error", "蓝牙不可用"); return; }
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
                 public void run() {
                     if (gatt != null && !subscribed) {
-                        try { gatt.close(); } catch (Exception ignored) {}
+                        if (Build.VERSION.SDK_INT < 31 || ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
+                            try { gatt.close(); } catch (Exception ignored) {}
+                        }
                         gatt = null;
                         emit("error", "连接超时：确认手表在广播、且没被佳明 Connect 占用");
                     }
                 }
             }, 12000);
             BluetoothDevice d = adapter.getRemoteDevice(addr);
-            if (Build.VERSION.SDK_INT >= 23) gatt = d.connectGatt(ctx, false, gattCb, BluetoothDevice.TRANSPORT_LE);
-            else gatt = d.connectGatt(ctx, false, gattCb);
+            gatt = d.connectGatt(ctx, false, gattCb, BluetoothDevice.TRANSPORT_LE);
             emit("connecting", addr);
         } catch (SecurityException e) {
             emit("error", "缺少蓝牙连接权限");
@@ -143,7 +169,14 @@ public class HRManager {
     }
 
     void disconnect() {
-        try { if (gatt != null) { gatt.disconnect(); gatt.close(); } } catch (Exception ignored) {}
+        try {
+            if (gatt != null) {
+                if (Build.VERSION.SDK_INT < 31 || ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
+                    gatt.disconnect();
+                    gatt.close();
+                }
+            }
+        } catch (Exception ignored) {}
         gatt = null; lastBpm = -1; subscribed = false;
         emit("disconnected", null);
     }
@@ -156,13 +189,19 @@ public class HRManager {
             }
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 emit("connected", null);
-                try { g.discoverServices(); } catch (Exception ignored) {}
+                if (Build.VERSION.SDK_INT < 31 || ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
+                    try { g.discoverServices(); } catch (Exception ignored) {}
+                }
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 emit("disconnected", null);
             }
         }
 
         @Override public void onServicesDiscovered(BluetoothGatt g, int status) {
+            if (Build.VERSION.SDK_INT >= 31 && ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                emit("error", "缺少蓝牙连接权限");
+                return;
+            }
             BluetoothGattService svc = g.getService(SVC_HR);
             if (svc == null) { emit("error", "设备没有心率服务"); return; }
             BluetoothGattCharacteristic ch = svc.getCharacteristic(CH_HR);

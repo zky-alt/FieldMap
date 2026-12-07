@@ -13,7 +13,7 @@
         android:layout_width="22dp"
         android:layout_height="22dp"
         android:src="@drawable/ic_launcher"
-        android:contentDescription="山脊" />
+        android:contentDescription="@string/app_name" />
 
     <TextView
         android:id="@+id/nc_status"
@@ -23,7 +23,7 @@
         android:layout_marginLeft="8dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:text="山脊 · 记录中"
+        android:text="@string/notif_status_rec"
         android:textColor="#EEF2F0"
         android:textSize="13sp"
         android:textStyle="bold" />
@@ -33,7 +33,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:maxLines="1"
-        android:text="0.00 km"
+        android:text="@string/notif_dist_zero_km"
         android:textColor="#70A77B"
         android:textSize="14sp"
         android:textStyle="bold" />
@@ -44,7 +44,7 @@
         android:layout_height="wrap_content"
         android:layout_marginLeft="10dp"
         android:maxLines="1"
-        android:text="00:00:00"
+        android:text="@string/notif_time_zero"
         android:textColor="#B8C4BD"
         android:textSize="12.5sp" />
 </LinearLayout>

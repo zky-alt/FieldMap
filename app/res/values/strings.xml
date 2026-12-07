@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">山脊</string>
+    <string name="notif_status_rec">山脊 · 记录中</string>
+    <string name="notif_status_rec_big">山脊 · 户外记录中</string>
+    <string name="notif_unit_km">公里</string>
+    <string name="notif_dist_zero">0.00</string>
+    <string name="notif_dist_zero_km">0.00 km</string>
+    <string name="notif_time_zero">00:00:00</string>
+    <string name="notif_time_pref">用时 00:00:00</string>
+    <string name="notif_alt_empty">海拔 —</string>
+    <string name="notif_btn_pause">暂停</string>
+    <string name="notif_btn_wpt">快捷打点</string>
+    <string name="notif_btn_map">进入地图</string>
+    <string name="notif_track_desc">实时轨迹缩略图</string>
+</resources>

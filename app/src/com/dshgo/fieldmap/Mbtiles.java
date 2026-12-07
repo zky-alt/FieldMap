@@ -41,7 +41,7 @@ public class Mbtiles {
                 o.put("tiles", c2.getLong(2));
             }
             c2.close();
-            String fmt = o.optString("format", "png").toLowerCase();
+            String fmt = o.optString("format", "png").toLowerCase(java.util.Locale.ROOT);
             o.put("mime", fmt.contains("jpg") || fmt.contains("jpeg") ? "image/jpeg"
                     : fmt.contains("webp") ? "image/webp" : "image/png");
             db.close();

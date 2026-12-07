@@ -574,7 +574,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
                         if (seg != null && seg.contains("/")) seg = seg.substring(seg.lastIndexOf('/') + 1);
                         name = (seg != null && !seg.trim().isEmpty()) ? seg : "import.gpx";
                     }
-                    String low = name.toLowerCase();
+                    String low = name.toLowerCase(java.util.Locale.ROOT);
                     boolean isZipMagic = false;
                     if (!low.endsWith(".kmz") && !low.endsWith(".mbtiles")) {
                         try {
@@ -732,7 +732,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
     }
 
     static String mimeOf(String url) {
-        String u = url.toLowerCase();
+        String u = url.toLowerCase(java.util.Locale.ROOT);
         if (u.contains(".png")) return "image/png";
         if (u.contains(".webp")) return "image/webp";
         return "image/jpeg";
@@ -785,7 +785,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
 
     boolean isCacheableTileUrl(String u) {
         if (u == null) return false;
-        String low = u.toLowerCase();
+        String low = u.toLowerCase(java.util.Locale.ROOT);
         return low.contains("autonavi.com/appmaptile") || low.contains("arcgisonline.com/arcgis/rest/services")
             || low.contains("tianditu.gov.cn") || low.contains("tile.openstreetmap.org")
             || low.contains("tile.opentopomap.org") || low.contains("cyclosm.org") || low.contains("mt1.google.com/vt");
@@ -842,7 +842,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
             java.util.zip.ZipInputStream zin = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(zip));
             java.util.zip.ZipEntry e;
             while ((e = zin.getNextEntry()) != null) {
-                if (e.getName().toLowerCase().endsWith(".kml")) {
+                if (e.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".kml")) {
                     ByteArrayOutputStream o = new ByteArrayOutputStream();
                     byte[] b = new byte[8192]; int n;
                     while ((n = zin.read(b)) > 0) o.write(b, 0, n);
@@ -877,7 +877,7 @@ public class MainActivity extends Activity implements GpsService.Listener {
                 String norm = ename.replace('\\', '/');
                 while (norm.startsWith("./")) norm = norm.substring(2);
                 while (norm.startsWith("/")) norm = norm.substring(1);
-                String low = norm.toLowerCase();
+                String low = norm.toLowerCase(java.util.Locale.ROOT);
                 if (low.endsWith(".kml") && !res.has("kml")) {
                     ByteArrayOutputStream o = new ByteArrayOutputStream();
                     int n, tot = 0;
@@ -1695,14 +1695,27 @@ public class MainActivity extends Activity implements GpsService.Listener {
             } catch (Throwable e) { return "{\"err\":" + JSONObject.quote(e.toString()) + "}"; }
         }
         @JavascriptInterface public void btSendPayload(final String addr, final String payload) {
+            if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(new Runnable() { public void run() {
+                    try { requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN}, 912); } catch (Throwable ignored) {}
+                }});
+                js("window.onBtSendDone&&window.onBtSendDone(false,'缺少蓝牙连接权限，请先允许「附近设备」')");
+                return;
+            }
             new Thread(new Runnable() { public void run() {
                 android.bluetooth.BluetoothSocket sock = null;
                 try {
+                    if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                        js("window.onBtSendDone&&window.onBtSendDone(false,'缺少蓝牙连接权限')");
+                        return;
+                    }
                     android.bluetooth.BluetoothAdapter ba = android.bluetooth.BluetoothAdapter.getDefaultAdapter();
                     if (ba == null || !ba.isEnabled()) { js("window.onBtSendDone&&window.onBtSendDone(false,'请先开启蓝牙')"); return; }
                     android.bluetooth.BluetoothDevice dev = ba.getRemoteDevice(addr);
                     sock = dev.createInsecureRfcommSocketToServiceRecord(RIDGE_BT_UUID);
-                    try { ba.cancelDiscovery(); } catch (Throwable ignored) {}
+                    if (Build.VERSION.SDK_INT < 31 || checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED) {
+                        try { ba.cancelDiscovery(); } catch (Throwable ignored) {}
+                    }
                     sock.connect();
                     byte[] data = payload.getBytes("UTF-8");
                     java.io.DataOutputStream dos = new java.io.DataOutputStream(sock.getOutputStream());
@@ -1719,10 +1732,21 @@ public class MainActivity extends Activity implements GpsService.Listener {
             }}).start();
         }
         @JavascriptInterface public void btStartListen() {
+            if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(new Runnable() { public void run() {
+                    try { requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN}, 912); } catch (Throwable ignored) {}
+                }});
+                js("window.onBtListenErr&&window.onBtListenErr('缺少蓝牙连接权限，请先允许「附近设备」')");
+                return;
+            }
             btStopListen();
             btListening = true;
             new Thread(new Runnable() { public void run() {
                 try {
+                    if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                        js("window.onBtListenErr&&window.onBtListenErr('缺少蓝牙连接权限')");
+                        return;
+                    }
                     android.bluetooth.BluetoothAdapter ba = android.bluetooth.BluetoothAdapter.getDefaultAdapter();
                     if (ba == null || !ba.isEnabled()) { js("window.onBtListenErr&&window.onBtListenErr('请先开启手机蓝牙')"); return; }
                     btServerSock = ba.listenUsingInsecureRfcommWithServiceRecord("RidgeNearby", RIDGE_BT_UUID);

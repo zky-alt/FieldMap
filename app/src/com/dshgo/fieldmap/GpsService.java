@@ -1,5 +1,6 @@
 package com.dshgo.fieldmap;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -7,6 +8,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -110,7 +112,10 @@ public class GpsService extends Service implements LocationListener, SensorEvent
             sm.registerListener(this, pressureSensor, SensorManager.SENSOR_DELAY_NORMAL);
         }
         try {
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0f, this);
+            boolean hasFine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+            boolean hasCoarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+            if (!hasFine && !hasCoarse) { stopSelf(); return START_NOT_STICKY; }
+            if (hasFine) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0f, this);
             lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 2000, 0f, this);
         } catch (SecurityException e) {
             stopSelf();
@@ -391,7 +396,7 @@ public class GpsService extends Service implements LocationListener, SensorEvent
             nm.createNotificationChannel(ch);
         }
 
-        int pFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+        int pFlags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         Intent mainIt = new Intent(this, MainActivity.class);
         mainIt.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent piMain = PendingIntent.getActivity(this, 200, mainIt, pFlags);
